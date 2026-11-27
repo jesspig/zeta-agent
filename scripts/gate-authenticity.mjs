@@ -14,7 +14,17 @@ const EXTENSIONS = [".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.mjs
 
 function collect(dir, output = []) {
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === ".git" || entry === "dist" || entry === "reports") continue;
+    // T-08：排除 worktree 副本与 .handoff 本地快照，避免同一测试文件被重复计数
+    if (
+      entry === "node_modules" ||
+      entry === ".git" ||
+      entry === "dist" ||
+      entry === "reports" ||
+      entry === ".worktrees" ||
+      entry === ".handoff"
+    ) {
+      continue;
+    }
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) collect(full, output);
     else if (EXTENSIONS.some((ext) => entry.endsWith(ext))) output.push(full);
@@ -46,7 +56,7 @@ try {
       category: "authenticity",
       name: "去伪棘轮：公共 API / 真实异步 / 真实并行 / 真实故障注入",
       status: "pass",
-      detail: `${scan.files} files / publicApi ${scan.publicApiImports} / async ${scan.realAsyncFiles} / parallel ${scan.parallelFiles} / fault ${scan.faultInjectionFiles} / mockOnly ${scan.mockOnlyFiles} / fakeTimer ${scan.fakeTimerFiles}`,
+      detail: `${scan.files} files / publicApi ${scan.publicApiImports} / async ${scan.realAsyncFiles} / parallel ${scan.parallelFiles} / fault ${scan.faultInjectionFiles} / mockOnly ${scan.mockOnlyFiles} / fakeTimer ${scan.fakeTimerFiles}/${config.authenticity.baseline.fakeTimerFilesMax ?? "∞"} / emptyAssert ${scan.emptyAssertionFiles}`,
       evidence: [{ kind: "file", ref: "reports/test-authenticity.json" }],
     })
   );
@@ -62,6 +72,21 @@ try {
     })
   );
 }
+
+// 空断言独立门（T-08）：expect(字面量).toBe(字面量) 不具备验证力，命中即 fail。
+gates.push(
+  makeGate({
+    id: "authenticity:empty-assertions",
+    category: "authenticity",
+    name: "空断言扫描：expect(字面量).toBe(字面量)",
+    status: scan.emptyAssertionFiles === 0 ? "pass" : "fail",
+    detail:
+      scan.emptyAssertionFiles === 0
+        ? "0 个文件命中空断言（注释与字符串/模板字面量内容已排除）"
+        : `${scan.emptyAssertionFiles} 个文件命中空断言，见 reports/test-authenticity.json`,
+    evidence: [{ kind: "file", ref: "reports/test-authenticity.json" }],
+  })
+);
 
 for (const requirement of config.authenticity.requiredMarkers) {
   const source = sources.find((item) => item.path === requirement.file);

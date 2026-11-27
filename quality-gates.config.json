@@ -3,49 +3,76 @@
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
-      "files": 284,
-      "publicApiImports": 59,
-      "realAsyncFiles": 189,
-      "parallelFiles": 33,
-      "faultInjectionFiles": 40,
+      "files": 341,
+      "publicApiImports": 101,
+      "realAsyncFiles": 231,
+      "parallelFiles": 40,
+      "faultInjectionFiles": 67,
       "mockOnlyFiles": 0,
-      "fakeTimerFiles": 1
+      "fakeTimerFiles": 1,
+      "fakeTimerFilesMax": 1,
+      "emptyAssertionFiles": 0
     },
     "requiredMarkers": [
       {
         "file": "packages/agent/src/plugins/mcp/conformance.spec.ts",
         "kind": "conformance 公共 API + 真实异步",
-        "markers": ["createMcpProtocol", "await", "expect("]
+        "markers": [
+          "createMcpProtocol",
+          "await",
+          "expect("
+        ]
       },
       {
         "file": "packages/components/security/src/egress.dataplane.spec.ts",
         "kind": "egress 安全门真实异步",
-        "markers": ["assertEgressAllowed", "await", "expect("]
+        "markers": [
+          "assertEgressAllowed",
+          "await",
+          "expect("
+        ]
       },
       {
         "file": "packages/agent/src/tools/backend.contract.spec.ts",
         "kind": "backend 契约 + 真实故障注入",
-        "markers": ["await", "expect(", "rmSync"]
+        "markers": [
+          "await",
+          "expect(",
+          "rmSync"
+        ]
       },
       {
         "file": "packages/agent/src/assembly/runtime.session-store.spec.ts",
         "kind": "持久化崩溃恢复故障注入",
-        "markers": ["await", "expect(", "rmSync"]
+        "markers": [
+          "await",
+          "expect(",
+          "rmSync"
+        ]
       },
       {
         "file": "packages/agent/src/plugins/permissions/approval.spec.ts",
         "kind": "权限审批真实异步",
-        "markers": ["await", "expect("]
+        "markers": [
+          "await",
+          "expect("
+        ]
       },
       {
         "file": "packages/tui/src/osc-security.spec.ts",
         "kind": "红队终端注入断言",
-        "markers": ["expect("]
+        "markers": [
+          "expect("
+        ]
       },
       {
         "file": "packages/agent/src/facade.tenant.spec.ts",
         "kind": "真实并行多租户测试",
-        "markers": ["Promise.all", "await", "expect("]
+        "markers": [
+          "Promise.all",
+          "await",
+          "expect("
+        ]
       }
     ]
   },
@@ -221,7 +248,10 @@
   "supplyChain": {
     "minSbomComponents": 120,
     "releaseAgeMinDays": 7,
-    "forbiddenPackages": ["cordis", "@cordisjs"],
+    "forbiddenPackages": [
+      "cordis",
+      "@cordisjs"
+    ],
     "requiredCiWorkflow": ".github/workflows/quality-gates.yml",
     "targets": [
       "linux-x64",
@@ -237,6 +267,10 @@
       "win32-arm64",
       "win32-x64-baseline"
     ],
-    "ciPlatforms": ["ubuntu-latest", "macos-latest", "windows-latest"]
+    "ciPlatforms": [
+      "ubuntu-latest",
+      "macos-latest",
+      "windows-latest"
+    ]
   }
 }
