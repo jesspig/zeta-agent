@@ -112,6 +112,55 @@ export const ITEMS = [
 
 export const ACCEPTANCE_SCHEMA = SCHEMA;
 export const ITEM_IDS = ITEMS.map((item) => item.id);
+export const ACCEPTANCE_MAP_PATH = ".handoff/evidence/T-10/acceptance-map.json";
+const SPEC_ACC_PATH = ".handoff/spec/03-acceptance.md";
+
+/**
+ * AC→用例映射校验（T-10）：49 条唯一；mapped 条目的仓库内测试锚点必须可读。
+ * .handoff/ 下的锚点是规划宿主本地产物（D-07：不纳入 Git），缺席记 warning 不算失败；
+ * 仓库内锚点缺席即失败（fail-closed）。
+ */
+export function validateAcceptanceMap(root = ROOT, readBytes = (p) => readFileSync(p), anchorRoot = root) {
+  const mapPath = resolve(root, ACCEPTANCE_MAP_PATH);
+  if (!existsSync(mapPath)) throw new Error(`ACCEPTANCE_MAP_MISSING: ${ACCEPTANCE_MAP_PATH}`);
+  const map = JSON.parse(readBytes(mapPath));
+  if (map?.schema !== 1 || map?.specAcCount !== 49 || !Array.isArray(map.entries) || map.entries.length !== 49) {
+    throw new Error("ACCEPTANCE_MAP_INVALID");
+  }
+  const failures = [];
+  const warnings = [];
+  const seen = new Set();
+  for (const entry of map.entries) {
+    if (typeof entry.ac !== "string" || !/^AC-\d{2}$/.test(entry.ac)) failures.push(`ACCEPTANCE_MAP_BAD_ID:${entry.ac}`);
+    if (seen.has(entry.ac)) failures.push(`ACCEPTANCE_MAP_DUPLICATE:${entry.ac}`);
+    seen.add(entry.ac);
+    if (entry.status !== "mapped" && entry.status !== "pending") failures.push(`ACCEPTANCE_MAP_BAD_STATUS:${entry.ac}`);
+    if (entry.status !== "mapped") continue;
+    for (const test of entry.tests ?? []) {
+      if (!test.file) { failures.push(`ACCEPTANCE_MAP_TEST_MISSING:${entry.ac}`); continue; }
+      if (test.file.startsWith(".handoff/")) {
+        if (!existsSync(resolve(anchorRoot, test.file))) warnings.push(`ACCEPTANCE_MAP_LOCAL_ARTIFACT_ABSENT:${entry.ac}:${test.file}`);
+        continue;
+      }
+      if (!existsSync(resolve(anchorRoot, test.file))) failures.push(`ACCEPTANCE_MAP_FILE_MISSING:${entry.ac}:${test.file}`);
+    }
+  }
+  let specAnchorChecked = false;
+  try {
+    const spec = String(readBytes(resolve(root, SPEC_ACC_PATH))).split(/\r?\n/);
+    for (const entry of map.entries) {
+      const lineNo = Number(entry.specAnchor?.split(":")[1]);
+      if (!Number.isInteger(lineNo) || !spec[lineNo - 1]?.includes(`| ${entry.ac} |`)) {
+        warnings.push(`ACCEPTANCE_MAP_SPEC_ANCHOR_UNVERIFIED:${entry.ac}`);
+      }
+    }
+    specAnchorChecked = true;
+  } catch {
+    warnings.push(`ACCEPTANCE_MAP_SPEC_FILE_ABSENT:${SPEC_ACC_PATH}`);
+  }
+  if (failures.length > 0) throw new Error(`ACCEPTANCE_MAP_VALIDATION_FAILED: ${failures.join("; ")}`);
+  return Object.freeze({ path: ACCEPTANCE_MAP_PATH, entries: map.entries.length, specAcCount: 49, specAnchorChecked, failures, warnings });
+}
 
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -509,6 +558,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     mkdir = (path) => mkdirSync(path, { recursive: true }),
   } = deps;
   const context = deps.context ?? collectRunContext({ root, baselineArg: args.baseline, runIdArg: args.runId, runGit, now });
+  // AC→用例映射启动校验（T-10）：映射缺失或不可读即拒绝生成报告
+  const acceptanceMap = deps.acceptanceMap ?? validateAcceptanceMap(root);
+  if (acceptanceMap.warnings.length > 0) {
+    console.warn(`acceptance-map warnings: ${acceptanceMap.warnings.join("; ")}`);
+  }
 
   // 骨架模式（T-04）：只生成结构与判据清单，不执行任何命令；
   // 全部条目 unverified 且 reasonCodes 标记 SKELETON_NOT_EXECUTED，退出码非零，
@@ -530,6 +584,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       ciEvidence: unverifiedCiEvidence("CI_EVIDENCE_NOT_PROVIDED"),
       partialRerun: skeletonPlan,
       acceptedRisks: [],
+      acceptanceMap: { path: acceptanceMap.path, entries: acceptanceMap.entries, specAcCount: acceptanceMap.specAcCount, specAnchorChecked: acceptanceMap.specAnchorChecked, warnings: acceptanceMap.warnings },
     };
     mkdir(reportDir);
     writeText(join(reportDir, "acceptance-report.json"), `${JSON.stringify(report, null, 2)}\n`);
@@ -584,6 +639,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     ciEvidence,
     partialRerun: plan,
     acceptedRisks,
+    acceptanceMap: { path: acceptanceMap.path, entries: acceptanceMap.entries, specAcCount: acceptanceMap.specAcCount, specAnchorChecked: acceptanceMap.specAnchorChecked, warnings: acceptanceMap.warnings },
   };
   mkdir(reportDir);
   writeText(join(reportDir, "acceptance-report.json"), `${JSON.stringify(report, null, 2)}\n`);

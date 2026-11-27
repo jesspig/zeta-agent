@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ACCEPTANCE_SCHEMA,
   CRITERION_VERSION,
@@ -10,6 +11,8 @@ import {
   ITEMS,
   applyCiEvidenceBinding,
   applyAcceptedRisks,
+  validateAcceptanceMap,
+  ACCEPTANCE_MAP_PATH,
   assertAcceptedRisksDoNotUpgrade,
   buildSummaryFromLogs,
   evaluateItem,
@@ -165,6 +168,7 @@ describe("T-01 acceptance v2 故障注入与退出码", () => {
         context: context(),
         plan,
         runAcceptanceFn: async () => injected,
+        acceptanceMap: { path: "acceptance-map.json", entries: 49, specAcCount: 49, specAnchorChecked: false, failures: [], warnings: [] },
       });
       expect(code).toBe(1);
       const report = JSON.parse(readFileSync(join(dir, "acceptance-report.json"), "utf8"));
@@ -174,6 +178,7 @@ describe("T-01 acceptance v2 故障注入与退出码", () => {
       expect(report.items[0].commands[0].exitCode).toBe(7);
       expect(report.items[0].commands[0].log.sha256).toBe(sha256Hex(Buffer.from(logText)));
       expect(report.ciEvidence.result).toBe("unverified");
+      expect(report.acceptanceMap.entries).toBe(49);
       const markdown = readFileSync(join(dir, "acceptance-report.md"), "utf8");
       for (const line of summary.split("\n")) expect(markdown).toContain(line);
       expect(markdown).toContain(report.run.baseline.commit);
@@ -380,5 +385,46 @@ describe("T-06 平台跳过门与 CI 绑定门", () => {
     expect(md.startsWith("# 验收报告 v2（AC-01..AC-25）")).toBe(true);
     expect(md).not.toMatch(/A36/);
     expect(md).toContain("historical，不可补证当前结论");
+  });
+});
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+ describe("T-10 AC→用例映射校验", () => {
+  function writeMap(root, map) {
+    const file = join(root, ACCEPTANCE_MAP_PATH);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(map), "utf8");
+  }
+  const entry = (ac, status, files = []) => ({ ac, task: "T-01", title: "t", specAnchor: `.handoff/spec/03-acceptance.md:20`, evidencePlan: "evidence/", status, tests: files.map((file) => ({ file, assertion: "a" })) });
+
+  test("49 条唯一映射通过；mapped 仓库锚点可读；本地产物缺席降级为 warning", () => {
+    const root = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    try {
+      const rows = Array.from({ length: 49 }, (_, i) => entry(`AC-${String(i + 1).padStart(2, "0")}`, i === 0 ? "mapped" : "pending", i === 0 ? ["scripts/check-current-ci.mjs", ".handoff/evidence/T-99/not-exist.mjs"] : []));
+      writeMap(root, { schema: 1, specAcCount: 49, entries: rows });
+      const result = validateAcceptanceMap(root, undefined, repoRoot);
+      expect(result.entries).toBe(49);
+      expect(result.failures).toEqual([]);
+      expect(result.warnings.some((w) => w.startsWith("ACCEPTANCE_MAP_LOCAL_ARTIFACT_ABSENT"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("映射缺失、重复、仓库锚点缺失与数量不符均拒绝", () => {
+    const root = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    const root2 = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    try {
+      expect(() => validateAcceptanceMap(root)).toThrow(/ACCEPTANCE_MAP_MISSING/);
+      const dupRows = Array.from({ length: 49 }, (_, i) => entry(i === 1 ? "AC-01" : `AC-${String(i + 1).padStart(2, "0")}`, i === 0 ? "mapped" : "pending", i === 0 ? ["scripts/nope.mjs"] : []));
+      writeMap(root, { schema: 1, specAcCount: 49, entries: dupRows });
+      expect(() => validateAcceptanceMap(root)).toThrow(/ACCEPTANCE_MAP_VALIDATION_FAILED/);
+      writeMap(root2, { schema: 1, specAcCount: 48, entries: Array.from({ length: 48 }, (_, i) => entry(`AC-${String(i + 1).padStart(2, "0")}`, "pending")) });
+      expect(() => validateAcceptanceMap(root2)).toThrow(/ACCEPTANCE_MAP_INVALID/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(root2, { recursive: true, force: true });
+    }
   });
 });
