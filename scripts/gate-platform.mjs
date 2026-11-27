@@ -146,6 +146,7 @@ if (host !== undefined && existsSync(join(root, "dist/local", host, "manifest.js
 }
 
 // T-24：构建矩阵与运行矩阵分列；emulated/skipped 不计为 pass。
+// T-09：矩阵证据缺失时判 fail（失败关闭），不再允许 skipped——缺证据不能成为默认状态。
 const evidencePath = join(root, "reports/target-evidence.json");
 if (!existsSync(evidencePath)) {
   gates.push(
@@ -153,9 +154,9 @@ if (!existsSync(evidencePath)) {
       id: "platform:evidence-matrix",
       category: "platform",
       name: "12 target 构建/运行矩阵分列报告",
-      status: "skipped",
+      status: "fail",
       scope: "cross-platform",
-      detail: "reports/target-evidence.json 缺失；请先运行 bun scripts/target-evidence.mjs",
+      detail: "reports/target-evidence.json 缺失：12 target 静态构建矩阵与 3 宿主原生运行矩阵无运行证据；请先运行 bun scripts/target-evidence.mjs。缺失不判 skipped（skipped≠pass，缺证据≠豁免）",
       evidence: [{ kind: "file", ref: "reports/target-evidence.json" }],
     })
   );
@@ -179,7 +180,7 @@ if (!existsSync(evidencePath)) {
         category: "platform",
         name: "12 target 构建/运行矩阵分列报告",
         status: buildOk ? "pass" : "fail",
-        detail: `build pass=${matrix.summary.build.pass}/skipped=${matrix.summary.build.skipped}/fail=${matrix.summary.build.fail}；run native=${matrix.summary.run.native}/emulated=${matrix.summary.run.emulated}/skipped=${matrix.summary.run.skipped}/fail=${matrix.summary.run.fail}；emulated 与 skipped 均不计 pass`,
+        detail: `分层：12 target 静态构建（cross-build/static，非 native）——build pass=${matrix.summary.build.pass}/skipped=${matrix.summary.build.skipped}/fail=${matrix.summary.build.fail}；3 宿主原生运行 + 其余 emulated/skipped——run native=${matrix.summary.run.native}/emulated=${matrix.summary.run.emulated}/skipped=${matrix.summary.run.skipped}/fail=${matrix.summary.run.fail}；emulated 与 skipped 均不计 pass`,
         evidence: [{ kind: "file", ref: "reports/target-evidence.json" }],
       })
     );

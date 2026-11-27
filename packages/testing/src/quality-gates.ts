@@ -9,7 +9,8 @@ export type GateCategory =
   | "security"
   | "platform"
   | "supply-chain"
-  | "authenticity";
+  | "authenticity"
+  | "pty";
 /** local 门必须在当前机器通过；cross-platform/network 门可如实标记 skipped 或 unverified。 */
 export type GateScope = "local" | "cross-platform" | "network";
 
@@ -59,6 +60,7 @@ const CATEGORIES: readonly GateCategory[] = [
   "platform",
   "supply-chain",
   "authenticity",
+  "pty",
 ];
 
 function emptyCounts(): { pass: number; fail: number; skipped: number; unverified: number } {
