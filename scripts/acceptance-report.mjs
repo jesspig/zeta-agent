@@ -4,6 +4,7 @@
  * 报告只从本次运行的命令日志与退出码渲染：每项命令的原始输出落盘并记录 sha256，
  * Markdown 由同一份 JSON 生成，禁止合并历史报告或手工改判 pass。
  * 运行：bun scripts/acceptance-report.mjs [Axx ...] [--baseline=<sha>] [--ci-evidence=<path>] [--run-id=<id>]
+ * 骨架：bun scripts/acceptance-report.mjs --skeleton（只出结构与判据清单，不执行命令）
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -148,18 +149,20 @@ export function parseArgs(argv = []) {
   let runId;
   let acceptedRisks;
   let expectedDigests;
+  let skeleton = false;
   for (const arg of argv) {
     if (arg.startsWith("--baseline=")) baseline = arg.slice("--baseline=".length);
     else if (arg.startsWith("--ci-evidence=")) ciEvidence = arg.slice("--ci-evidence=".length);
     else if (arg.startsWith("--run-id=")) runId = arg.slice("--run-id=".length);
     else if (arg.startsWith("--accepted-risks=")) acceptedRisks = arg.slice("--accepted-risks=".length);
     else if (arg.startsWith("--expected-digests=")) expectedDigests = arg.slice("--expected-digests=".length);
+    else if (arg === "--skeleton") skeleton = true;
     else if (arg.startsWith("--")) throw new Error(`UNKNOWN_OPTION: ${arg}`);
     else ids.push(arg);
   }
   const unknown = ids.filter((id) => !ITEM_IDS.includes(id));
   if (unknown.length > 0) throw new Error(`UNKNOWN_ITEM_ID: ${unknown.join(", ")}`);
-  return { ids, baseline, ciEvidence, runId, acceptedRisks, expectedDigests };
+  return { ids, baseline, ciEvidence, runId, acceptedRisks, expectedDigests, skeleton };
 }
 
 export function defaultRunGit(root = ROOT) {
@@ -484,6 +487,39 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     mkdir = (path) => mkdirSync(path, { recursive: true }),
   } = deps;
   const context = deps.context ?? collectRunContext({ root, baselineArg: args.baseline, runIdArg: args.runId, runGit, now });
+
+  // 骨架模式（T-04）：只生成结构与判据清单，不执行任何命令；
+  // 全部条目 unverified 且 reasonCodes 标记 SKELETON_NOT_EXECUTED，退出码非零，
+  // 骨架永远不能被当作验收结论（partialRerun 也会因缺日志哈希强制全量重跑）。
+  if (args.skeleton) {
+    const skeletonPlan = { mode: "skeleton", reusedIds: [], rerunIds: ITEM_IDS.slice(), reasonCodes: ["SKELETON_NOT_EXECUTED"] };
+    const skeletonItems = ITEMS.map((item) => ({
+      id: item.id,
+      title: item.title,
+      criterionVersion: context.criterionVersion,
+      status: "unverified",
+      commands: [],
+      evidence: [],
+      summary: "骨架条目：未执行（T-04 生成结构，T-46 全量重跑出具结论）",
+      reasonCodes: ["SKELETON_NOT_EXECUTED"],
+      note: item.note,
+    }));
+    const report = {
+      schema: SCHEMA,
+      run: context,
+      items: skeletonItems,
+      ciEvidence: unverifiedCiEvidence("CI_EVIDENCE_NOT_PROVIDED"),
+      partialRerun: skeletonPlan,
+      acceptedRisks: [],
+    };
+    mkdir(reportDir);
+    writeText(join(reportDir, "acceptance-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    writeText(join(reportDir, "acceptance-report.md"), renderAcceptanceMarkdown(report));
+    const code = exitCodeForReport(report);
+    console.log(`acceptance v2 skeleton: run=${context.id} baseline=${context.baseline.commit} items=${skeletonItems.length} exit=${code}`);
+    return code;
+  }
+
   const previousPath = join(reportDir, "acceptance-report.json");
   const previous = existsSync(previousPath) ? JSON.parse(readText(previousPath)) : undefined;
   const plan = deps.plan ?? planPartialRerun({ ids: args.ids, previous, context, root });
