@@ -19,6 +19,10 @@ jobs:
           bun-version: 1.4.2
       - name: Install (all optional platform packages)
         run: bun install --frozen-lockfile --os=* --cpu=*
+      # T-46/T-47：check 的 gates:platform 门要求 reports/target-evidence.json；
+      # 该文件是本地产物（gitignore），必须在本 job 自生成，不能依赖 run-matrix job 的上传。
+      - name: Generate platform evidence (self-contained for quality gates)
+        run: bun scripts/target-evidence.mjs
       - name: Full check (architecture, types, build, tests, docs, zero-regression)
         run: bun run check
       - name: Quality gates
