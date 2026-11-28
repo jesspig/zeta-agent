@@ -134,6 +134,9 @@ function walk(dir, predicate = () => true) {
   for (const entry of readdirSync(dir)) {
     if (ignoredDirectories.has(entry)) continue;
     const full = join(dir, entry);
+    // T-48：构建生成物（*.generated.ts）不是源码——build:local 产出的 embedded assets
+    // 含跨包相对路径，扫描它会产生假违规；生成的 seam 由产物清单校验而非架构守护。
+    if (!statSync(full).isDirectory() && full.endsWith(".generated.ts")) continue;
     if (statSync(full).isDirectory()) result.push(...walk(full, predicate));
     else if (predicate(full)) result.push(full);
   }
