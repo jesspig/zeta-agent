@@ -1,6 +1,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import {
+  evaluatePluginSource,
+  translateIsolatedContributions,
+  type InvocationGate,
+  type IsolatedPlugin,
+} from "@zeta-agent/agent-framework";
+import { compatDigest, wrapCompatSource } from "./isolated-compat";
+import {
   createHmrController,
   defineComponent,
   type BuildArtifact,
@@ -30,6 +37,13 @@ export interface PluginHotReloaderOptions<THandle = unknown> {
   readonly units?: readonly HotReloadUnit[];
   readonly readFile?: (path: string) => string | Uint8Array | undefined;
   readonly build?: (unit: HmrUnit, version: number, digest: string) => BuildArtifact | Promise<BuildArtifact>;
+  /**
+   * 信任审查（T-14/T-15 接线点）：对本次构建产物返回 true 才允许求值注册；
+   * 缺省一律不可信——未授权热替换默认拒绝（fail-closed，D-04/T-13）。
+   */
+  readonly trustReview?: (artifact: BuildArtifact) => boolean;
+  /** IPC 门禁装配（IF-06/T-11）：注入后隔离插件的全部 handler 调用经此门禁收口。 */
+  readonly invocationGate?: InvocationGate;
   readonly evaluate?: (artifact: BuildArtifact) => UnitInstance | Promise<UnitInstance>;
   readonly classify?: (unit: HmrUnit, changed: readonly string[]) => SkipReason | undefined;
   readonly critical?: readonly string[];
@@ -101,7 +115,7 @@ export function discoverHotReloadUnits(dirs: readonly string[]): readonly HotRel
   return [...found.values()].sort((left, right) => left.id.localeCompare(right.id));
 }
 
-/** Bun 内存构建：独立产物 id + digest，绕过 ESM 缓存；不落盘。 */
+/** Bun 内存构建：独立产物 id + digest，绕过 ESM 缓存；不落盘。cjs 产物供隔离求值包装。 */
 export async function buildWithBun(
   unit: HmrUnit,
   version: number,
@@ -109,7 +123,7 @@ export async function buildWithBun(
 ): Promise<BuildArtifact> {
   const built = await Bun.build({
     entrypoints: [unit.entry],
-    format: "esm",
+    format: "cjs",
     target: "bun",
   });
   if (!built.success) {
@@ -126,12 +140,66 @@ export async function buildWithBun(
   };
 }
 
-/** data URL 求值：每次全新模块实例，旧导出引用不被破坏。 */
-export async function evaluateWithBun(artifact: BuildArtifact): Promise<UnitInstance> {
+/** 隔离求值的 unit 实例：value 为数据投影（default-export 风味）或 IsolatedPlugin（compat 风味）。 */
+export interface IsolatedUnitInstance extends UnitInstance {
+  /** 隔离求值句柄：贡献翻译（translateIsolatedContributions）与 IPC 调用/终止入口。 */
+  readonly plugin: IsolatedPlugin;
+}
+
+/**
+ * 隔离求值（T-13 接线）：artifact.code 经 PluginSource（SHA-256 摘要）在子进程
+ * node:vm 空 realm 中求值，宿主不 import() 插件代码；函数调用一律 IPC。
+ * cjs 产物一律经 wrapCompatSource 包装调用（见 isolated-compat）：compat 风味
+ * 注册真实贡献（value 为 IsolatedPlugin）；default-export 数据风味过桥为纯数据，
+ * value 投影为反序列化后的默认导出（函数丢弃，诚实）。信任判定缺省拒绝
+ * ——未授权热替换 fail-closed（D-04）。
+ */
+export async function evaluateWithBun(
+  artifact: BuildArtifact,
+  options: { trusted?: boolean; invocationGate?: InvocationGate } = {}
+): Promise<IsolatedUnitInstance> {
   if (artifact.code === undefined) throw new Error("EVALUATE_FAILED: artifact has no code");
-  const url = `data:text/javascript;base64,${Buffer.from(artifact.code).toString("base64")}`;
-  const loaded = (await import(url)) as Record<string, unknown>;
-  return { artifact: artifact.id, value: loaded.default ?? loaded };
+  const source = wrapCompatSource(artifact.code, artifact.id);
+  const digest = compatDigest(source);
+  const isolated = await evaluatePluginSource(
+    {
+      kind: "PluginSource",
+      name: artifact.id,
+      source,
+      digest,
+      trusted: options.trusted ?? false,
+      origin: `hmr:${artifact.id}`,
+    },
+    {
+      allowUntrustedEvaluation: false,
+      ...(options.invocationGate === undefined ? {} : { invocationGate: options.invocationGate }),
+    },
+  );
+  // default-export 风味：service "default" 的 value 是 { __esModule, default } 包装。
+  const service = isolated.contributions.find(
+    (item) => item.kind === "service" && item.name === "default"
+  ) as { value?: unknown } | undefined;
+  const wrapped = service?.value as { default?: unknown } | undefined;
+  const data =
+    wrapped !== null && typeof wrapped === "object" && "default" in wrapped
+      ? wrapped.default
+      : undefined;
+  return { artifact: artifact.id, value: data === undefined ? isolated : data, plugin: isolated };
+}
+
+/** 热替换桥的便捷封装：把隔离求值句柄翻译为真实 AgentPlugin 贡献（工具/hook 走 IPC）。 */
+export function isolatedPluginContribution(instance: IsolatedUnitInstance, fallbackName: string): {
+  kind: "AgentPlugin";
+  name: string;
+  contributions: ReturnType<typeof translateIsolatedContributions>;
+  install: () => () => void;
+} {
+  return {
+    kind: "AgentPlugin",
+    name: instance.plugin.name ?? fallbackName,
+    contributions: translateIsolatedContributions(instance.plugin),
+    install: () => () => {},
+  };
 }
 
 function defaultReadFile(path: string): string | Uint8Array | undefined {
@@ -156,12 +224,28 @@ export function createPluginHotReloader<THandle = unknown>(
   const root =
     options.root ??
     (options.units?.[0] === undefined ? process.cwd() : dirname(options.units[0].entry));
+  // 隔离求值成功的 worker 句柄在此登记；close 时统一 terminate（对账由 IsolatedPlugin 承诺）。
+  const livePlugins: IsolatedPlugin[] = [];
+  const baseEvaluate =
+    options.evaluate ??
+    ((artifact: BuildArtifact) =>
+      evaluateWithBun(artifact, {
+        trusted: options.trustReview?.(artifact) ?? false,
+        ...(options.invocationGate === undefined ? {} : { invocationGate: options.invocationGate }),
+      }));
   const controller = createHmrController({
     root,
     units: options.units ?? [],
     readFile: options.readFile ?? defaultReadFile,
     build: options.build ?? buildWithBun,
-    evaluate: options.evaluate ?? evaluateWithBun,
+    evaluate: async (artifact: BuildArtifact) => {
+      const instance = await baseEvaluate(artifact);
+      const plugin = (instance as { plugin?: IsolatedPlugin }).plugin;
+      if (plugin !== null && typeof plugin === "object" && typeof plugin.terminate === "function") {
+        livePlugins.push(plugin);
+      }
+      return instance;
+    },
     classify: options.classify,
     critical: options.critical,
     ...(options.shadowApply === undefined ? {} : { shadowApply: options.shadowApply }),
@@ -266,6 +350,7 @@ export function createPluginHotReloader<THandle = unknown>(
       controller.close();
       for (const handle of handles.values()) handle.fiber.remove();
       handles.clear();
+      await Promise.allSettled(livePlugins.splice(0).map((plugin) => plugin.terminate()));
     },
   };
 }
