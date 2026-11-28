@@ -195,7 +195,12 @@ function requestedPlans(argv: readonly string[]): LocalBuildPlan[] {
   return [buildPlanFor(host)];
 }
 
-const originalGenerated = existsSync(generatedFile) ? readFileSync(generatedFile, "utf8") : undefined;
+// T-46：若进入时 generated 文件已引用 dist/local（上次构建异常残留），不把它当作「原始版本」写回——
+// 否则构建幂等性被污染锁死（每次 finally 恢复污染，再被 POLLUTION 检查拒绝）。
+const existingGenerated = existsSync(generatedFile) ? readFileSync(generatedFile, "utf8") : undefined;
+const originalGenerated = existingGenerated !== undefined && !existingGenerated.includes("dist/local")
+  ? existingGenerated
+  : undefined;
 try {
   const plans = requestedPlans(process.argv.slice(2));
   for (const plan of plans) {
