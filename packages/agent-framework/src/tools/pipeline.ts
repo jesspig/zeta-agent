@@ -92,7 +92,7 @@ export interface ToolDescriptor {
     input: Readonly<Record<string, unknown>>,
     exec: ToolExecuteContext
   ) => unknown | Promise<unknown>;
-  /** 兼容 shim：在校验前把原始参数投影为工具期望的形状。 */
+  /** 校验前把原始参数投影为工具期望的形状；与 AgentTool.prepareArguments（T-20 契约）语义统一。 */
   readonly prepareArguments?: (args: unknown) => unknown | Promise<unknown>;
   readonly executionMode?: ToolExecutionMode;
   readonly timeoutMs?: number;
