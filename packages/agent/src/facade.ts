@@ -468,6 +468,46 @@ function isIsolatedPlugin(value: AgentPlugin): value is AgentPlugin & IsolatedPl
 }
 
 /**
+ * 宿主审查入口的唯一 source 构造（T-14）：初始安装与热替换共用同一函数，
+ * 保证「同一审查入口」是结构事实而非注释口号。宿主显式传入且未标记来源的
+ * 插件视为可信；标记外部来源但未 trusted 的由策略裁决。
+ */
+function extensionSourceOf(plugin: AgentPlugin): ExtensionSource {
+  const hostDigest = plugin.source === undefined
+    ? `host:${stableHash(JSON.stringify({
+        name: plugin.name,
+        version: plugin.version,
+        contributions: plugin.contributions.map((item) =>
+          `${item.kind}:${"name" in item ? String(item.name) : "text" in item ? String(item.text) : ""}`),
+      }))}`
+    : undefined;
+  return {
+    origin: (plugin.source as ExtensionSource["origin"]) ?? "user",
+    digest: plugin.digest ?? hostDigest,
+    ...(plugin.capabilities === undefined ? {} : { capabilities: plugin.capabilities }),
+    trusted: plugin.trusted ?? (plugin.source === undefined),
+  };
+}
+
+/**
+ * 热替换入口的隔离插件字段校验（T-14）：isolated 插件必须带齐
+ * source/trusted/digest/isolated/report/invoke，缺任一拒绝热替换
+ * （AC-14 的 isIsolatedPlugin 生效面）；非隔离插件原样通过。
+ */
+function asHotPlugin(plugin: AgentPlugin): AgentPlugin {
+  if ((plugin as { isolated?: unknown }).isolated !== true) return plugin;
+  const candidate = plugin as AgentPlugin & Partial<IsolatedPlugin>;
+  const missing: string[] = [];
+  if (candidate.source === undefined) missing.push("source");
+  if (typeof candidate.trusted !== "boolean") missing.push("trusted");
+  if (typeof candidate.digest !== "string" || candidate.digest.length === 0) missing.push("digest");
+  if (candidate.report === undefined) missing.push("report");
+  if (typeof candidate.invoke !== "function") missing.push("invoke");
+  if (missing.length > 0) throw new Error(`HOT_PLUGIN_ISOLATION_INCOMPLETE: ${missing.join(",")}`);
+  return plugin;
+}
+
+/**
  * 隔离插件 IPC 调用的宿主门禁：直接复用 T-11 出站策略/T-12 文件边界，
  * 不另起炉灶。任何携带网络目标或文件路径的参数都先过这两条既有边界。
  */
@@ -1554,22 +1594,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
   const stagedInputs = [];
   for (const plugin of plugins) {
     // 宿主显式传入的插件对象按贡献内容生成 digest；标记外部来源的插件必须自带 digest。
-    const hostDigest = plugin.source === undefined
-      ? `host:${stableHash(JSON.stringify({
-          name: plugin.name,
-          version: plugin.version,
-          contributions: plugin.contributions.map((item) =>
-            `${item.kind}:${"name" in item ? String(item.name) : "text" in item ? String(item.text) : ""}`),
-        }))}`
-      : undefined;
-    const source: ExtensionSource = {
-      origin: (plugin.source as ExtensionSource["origin"]) ?? "user",
-      digest: plugin.digest ?? hostDigest,
-      ...(plugin.capabilities === undefined ? {} : { capabilities: plugin.capabilities }),
-      // 宿主显式传入且未标记来源的插件视为可信；标记外部来源但未 trusted 的由策略裁决。
-      trusted: plugin.trusted ?? (plugin.source === undefined),
-    };
-    const review = reviewExtension(source, pluginPolicy);
+    // T-14：source 构造与热替换共用 extensionSourceOf（同一审查入口）。
+    const review = reviewExtension(extensionSourceOf(plugin), pluginPolicy);
     pluginReviews.push({ plugin, review });
     if (review.decision === "denied") continue;
     // T-13：隔离插件的可执行项只能经 IPC 调用；把 T-11/T-12 边界注入到调用门禁。
@@ -2470,19 +2496,26 @@ export function createAgent(options: AgentOptions = {}): Agent {
       item.kind === "service" ? [{ name: item.name, realm: item.realm ?? defaultRealm }] : []
     );
 
-  /** 热重载插件的独立安装事务：新世代先完整安装成功，才替换旧世代。 */
+  /** 热替换插件的独立安装事务：新世代先完整安装成功，才替换旧世代。 */
   function hotSwapPlugin(id: string, plugin: AgentPlugin): HotPluginGeneration {
     if (disposed) throw new Error("AGENT_DISPOSED");
     if (typeof id !== "string" || id.length === 0) throw new Error("HOT_PLUGIN_ID_REQUIRED");
+    const candidate = asHotPlugin(plugin);
     const previous = hotGenerations.get(id);
     // 替换前保留旧 service 槽：事务中途失败时连带恢复，避免同名注册覆盖后留下空洞。
     const oldServiceSlots = previous === undefined ? [] : serviceRegistry.snapshot().filter((slot) =>
       previous.serviceSlots.some((owned) => owned.name === slot.name && owned.realm === slot.realm)
     );
+    // T-14：热替换与初始安装走同一审查入口 reviewExtension；未批准只放行数据型 section。
+    const review = reviewExtension(extensionSourceOf(candidate), pluginPolicy);
+    const approved = review.decision === "allowed";
     const hotGeneration = ++pluginGeneration;
     const tx = createPluginTransaction<AgentPlugin>({ generation: () => hotGeneration });
-    // 热重载来源是宿主本地文件，与初始宿主插件一致按可信处理；贡献仍走同一审查/注册入口。
-    tx.stage([{ item: plugin, meta: { name: plugin.name, trusted: true } }]);
+    // T-13：隔离插件热替换同样注入 T-11/T-12 调用门禁（IPC gate 生效面）。
+    if (isIsolatedPlugin(candidate)) {
+      candidate.setInvocationGate(createPluginInvocationGate(egressPolicy, allowedDirectories));
+    }
+    tx.stage([{ item: candidate, meta: { name: candidate.name, trusted: approved } }]);
     const issues = tx.validate();
     if (issues.length > 0) throw new Error(`PLUGIN_VALIDATION_FAILED: ${issues.map((issue) => issue.reason).join(",")}`);
     const contributionStops: Disposer[] = [];
@@ -2500,9 +2533,9 @@ export function createAgent(options: AgentOptions = {}): Agent {
           dispose: record.dispose,
           realm: defaultRealm,
           review: {
-            decision: "allowed",
-            reason: "HOT_RELOAD",
-            source: { origin: "user", trusted: true },
+            decision: review.decision,
+            reason: `HOT_RELOAD:${review.reason}`,
+            source: review.source,
           },
           status: "ACTIVE",
         };
@@ -2511,7 +2544,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
         const contributionDisposers: Disposer[] = [];
         installationContributionDisposers.set(installation, contributionDisposers);
         for (const item of entry.item.contributions) {
-          if (!entry.trusted && item.kind !== "section" && item.kind !== "hook") continue;
+          // T-14：未经批准的热替换只允许数据型 section；hook/tool/service 一律不注册。
+          if (!entry.trusted && item.kind !== "section") continue;
           const stop = contributionHost.apply(item, {
             realm: item.realm ?? defaultRealm,
             order: item.order ?? entry.order,
@@ -2561,21 +2595,21 @@ export function createAgent(options: AgentOptions = {}): Agent {
     const state: HotGenerationState = {
       id,
       generation: hotGeneration,
-      plugin,
+      plugin: candidate,
       superseded: previous?.plugin,
       status: "ACTIVE",
       inFlight: 0,
       disposeCount: 0,
       disposers: [...result.installed.map((record) => record.dispose), ...contributionStops].map(addDisposer),
       installations,
-      toolNames: plugin.contributions.flatMap((item) => item.kind === "tool" ? [item.tool.name] : []),
-      serviceSlots: serviceSlotsOf(plugin),
+      toolNames: candidate.contributions.flatMap((item) => item.kind === "tool" ? [item.tool.name] : []),
+      serviceSlots: serviceSlotsOf(candidate),
       handle: undefined as unknown as HotPluginGeneration,
     };
     state.handle = {
       id,
       generation: hotGeneration,
-      plugin,
+      plugin: candidate,
       get superseded() { return state.superseded; },
       get status() { return state.status; },
       get inFlight() { return state.inFlight; },

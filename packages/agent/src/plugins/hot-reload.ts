@@ -193,12 +193,19 @@ export function isolatedPluginContribution(instance: IsolatedUnitInstance, fallb
   name: string;
   contributions: ReturnType<typeof translateIsolatedContributions>;
   install: () => () => void;
+  /** 溯源：宿主侧安装物携带隔离求值的 origin/digest/信任级别，走同一审查入口（T-14）。 */
+  source: string | undefined;
+  digest: string;
+  trusted: boolean;
 } {
   return {
     kind: "AgentPlugin",
     name: instance.plugin.name ?? fallbackName,
     contributions: translateIsolatedContributions(instance.plugin),
     install: () => () => {},
+    source: instance.plugin.source,
+    digest: instance.plugin.digest,
+    trusted: instance.plugin.trusted,
   };
 }
 
