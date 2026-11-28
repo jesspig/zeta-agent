@@ -6,6 +6,7 @@ import { createExperienceStore } from "../research/experience";
 import { createFileEvidenceFiles, createFileFrozenPersistence, createFrozenStore } from "../research/frozen";
 import { createRegressionGate } from "../research/pipeline";
 import { createEditableSurface, createStrategyPlugin } from "../research/orchestration";
+import { createFixtureTask, createFixtureEvaluator } from "../research/orchestration";
 import { createDefaultRuntime } from "./runtime";
 
 const dirs: string[] = [];
@@ -52,6 +53,8 @@ function researchConfig(root: string) {
       }),
     },
     rounds: 2,
+    researchTask: createFixtureTask("runtime-e2e"),
+    researchEvaluator: createFixtureEvaluator(),
   };
 }
 

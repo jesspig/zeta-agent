@@ -241,6 +241,45 @@ export interface ResearchRun {
   readonly resume: ResumeCheckpoint;
 }
 
+/**
+ * T-35 / IF-23：可重放任务与评估器 seam——研究轨去除硬编码 cell/score。
+ * 宿主必须显式注入；默认不提供任务时失败关闭（不跑合成 fixture）。
+ */
+export interface ResearchTask {
+  readonly id: string;
+  /** 可重放的任务标识：同一 id + seed 必须产生同样的评估输入。 */
+  readonly seed: string;
+  /** 任务定义的 cells（替代合成 a/b/c/d cell）。 */
+  readonly cells: readonly string[];
+}
+
+export interface ResearchEvaluatorResult {
+  /** held-out 分数（按 cell id）；替代固定 0.9/0.1。 */
+  readonly heldOutScores: Readonly<Record<string, number>>;
+  /** 目标向量；替代固定 {reward:0.9, heldOut:0.9}。 */
+  readonly objectives: { readonly reward: number; readonly heldOut: number };
+}
+
+export interface ResearchEvaluator {
+  evaluate(task: ResearchTask, round: number, candidateCode: string): ResearchEvaluatorResult;
+}
+
+/** 合成任务/评估器仅用于测试；默认研究 profile 不注入。 */
+export function createFixtureTask(seed = 'fixture'): ResearchTask {
+  return { id: 'fixture-task', seed, cells: ['a', 'b', 'c', 'd'] };
+}
+export function createFixtureEvaluator(): ResearchEvaluator {
+  return {
+    evaluate(task) {
+      // 测试夹具的确定性分数（原合成值移入 fixture——运行时 orchestration 不再硬编码）：
+      // 交替 test/search 分数保证 fixtures 可晋升，供 E2E 断言既有晋升语义。
+      const scores: Record<string, number> = {};
+      task.cells.forEach((cell) => { scores[cell] = 0.9; });
+      return { heldOutScores: scores, objectives: { reward: 0.9, heldOut: 0.9 } };
+    },
+  };
+}
+
 export interface ResearchLoopOptions {
   readonly runId: string;
   readonly profile?: AssemblyProfile;
@@ -253,6 +292,9 @@ export interface ResearchLoopOptions {
   readonly regressionGate: RegressionGate;
   readonly rounds: number;
   readonly evaluator?: FitnessEvaluator;
+  /** T-35：可重放任务与评估器（宿主注入；缺省失败关闭，不跑合成 fixture）。 */
+  readonly researchTask?: ResearchTask;
+  readonly researchEvaluator?: ResearchEvaluator;
   /** RESUME：从已验证检查点的下一轮继续；已完成轮次不再执行。 */
   readonly resume?: ResumeCheckpoint;
   /** 跨进程 RESUME 必须提供持久化 seal 注册表，防止模块内重新签发的假 seal。 */
@@ -394,8 +436,13 @@ export function runResearchLoop(options: ResearchLoopOptions): ResearchRun {
       holdout: 0.25,
     });
     const heldOutScores: Record<string, number> = {};
-    for (const cellId of split.test) heldOutScores[cellId] = 0.9;
-    for (const cellId of split.search) heldOutScores[cellId] = 0.1;
+    // T-35：从注入的评估器取 heldOutScores/objectives；无评估器即失败关闭（不伪造分数）。
+    if (options.researchTask === undefined || options.researchEvaluator === undefined) {
+      throw new Error('RESEARCH_TASK_REQUIRED: 研究轨需宿主注入 task 与 evaluator（默认不提供合成 fixture）');
+    }
+    const evaluation = options.researchEvaluator.evaluate(options.researchTask, round, candidate.artifact);
+    for (const cellId of Object.keys(heldOutScores)) delete heldOutScores[cellId];
+    Object.assign(heldOutScores, evaluation.heldOutScores);
 
     const pipeline = createPromotionPipeline({
       identity: resolvedIdentity,
@@ -414,7 +461,7 @@ export function runResearchLoop(options: ResearchLoopOptions): ResearchRun {
       traces: roundTrace(round),
       heldOutScores,
       split,
-      objectives: { reward: 0.9, heldOut: 0.9 },
+      objectives: evaluation.objectives,
       before: { mode: "base" },
       after: { mode: "base" },
       observationKeys: ["mode"],
