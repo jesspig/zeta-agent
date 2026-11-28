@@ -142,6 +142,7 @@ import {
   createSocketAuditSink,
   isCriticalLayerDegraded,
   isEgressAllowed,
+  resolveEgressTarget,
   resolveStructuredBackend,
   verifyAuditChain,
   type AuditRecord,
@@ -420,7 +421,12 @@ function stableHash(input: string): string {
   return (value >>> 0).toString(16);
 }
 
-/** 从发射工具参数推导 egress 目标；支持显式 target 或 url。无法推导时返回 undefined（fail-closed）。 */
+/**
+ * 从发射工具参数推导 egress 目标（T-16 步骤 3）：覆盖不携带 url 参数的出站调用——
+ * target{host,port} / url / endpoint / baseUrl / hostname / host+port / domain / server
+ * 逐一尝试；URL 走数据面归一化（协议白名单 + 默认端口补齐）。无法推导时返回
+ * undefined（fail-closed：不携带可推导目标的调用按无出站处理，由白名单裁决兜底）。
+ */
 function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
   const target = args.target;
   if (typeof target === "object" && target !== null) {
@@ -429,12 +435,18 @@ function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarg
       return { host: record.host, port: record.port };
     }
   }
-  const url = args.url;
-  if (typeof url === "string" && url.length > 0) {
+  const hostPort = args.host;
+  if (typeof hostPort === "string" && hostPort.length > 0 && typeof args.port === "number") {
+    return { host: hostPort, port: args.port };
+  }
+  for (const key of ["url", "endpoint", "baseUrl", "hostname", "domain", "server"] as const) {
+    const value = args[key];
+    if (typeof value !== "string" || value.length === 0) continue;
     try {
-      const parsed = new URL(url);
-      const port = parsed.port !== "" ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
-      return { host: parsed.hostname, port };
+      // 数据面统一归一化：http/https 白名单 + 默认端口；非法输入 fail-closed。
+      return resolveEgressTarget(
+        value.includes("://") ? value : `https://${value}`
+      );
     } catch {
       return undefined;
     }
