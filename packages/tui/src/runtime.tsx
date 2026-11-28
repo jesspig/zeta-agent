@@ -833,6 +833,20 @@ async function renderTuiWithBackendApp(
   };
 }
 
+/**
+ * 宿主 SIGWINCH 订阅（T-18）：注册/退订使用同一函数引用，destroy 后无 listener
+ * 残留。ConPTY 在部分平台只触发 SIGWINCH 不派发 RESIZE——宿主 PTY 尺寸先于
+ * 渲染器更新时由该订阅上报。返回退订函数；多实例各自持有，互不影响。
+ */
+export function subscribeHostResize(
+  reportResize: (width?: number, height?: number) => void
+): () => void {
+  const reportResizeFromHost = (): void =>
+    reportResize(process.stdout.columns, process.stdout.rows);
+  process.on("SIGWINCH", reportResizeFromHost);
+  return () => process.off("SIGWINCH", reportResizeFromHost);
+}
+
 export async function renderTui(options: RuntimeTuiOptions = {}): Promise<RuntimeTuiHandle> {
   if (options.backend !== undefined) {
     return typeof options.backend.renderApp === "function"
@@ -881,7 +895,8 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
     reportResize(renderer.terminalWidth, renderer.terminalHeight);
   renderer.on(CliRenderEvents.RESIZE, reportResizeFromRenderer);
   // ConPTY 在部分平台只触发 SIGWINCH，不派发 RESIZE；此时宿主 PTY 尺寸先于渲染器更新。
-  process.on("SIGWINCH", () => reportResize(process.stdout.columns, process.stdout.rows));
+  // T-18：订阅/退订同一函数引用（匿名回调无法 off，曾致 destroy 后残留）。
+  const offHostResize = subscribeHostResize(reportResize);
   // 响应式模型状态：宿主拉取 /v1/models 后经 handle.setModelOptions/setModel 刷新 UI。
   const [modelList, setModelList] = createSignal<readonly RuntimeModelOption[]>([]);
   const [currentModel, setCurrentModel] = createSignal<string | undefined>(options.model);
@@ -928,7 +943,7 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
     if (destroyed) return;
     destroyed = true;
     renderer.off(CliRenderEvents.RESIZE, reportResizeFromRenderer);
-    process.off("SIGWINCH", reportResizeFromRenderer);
+    offHostResize();
     releaseUsage?.();
     releaseOsc?.();
     signals?.dispose();
