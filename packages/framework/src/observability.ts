@@ -43,3 +43,12 @@ export {
   type FileLogSink,
   type FileLogSinkOptions,
 } from "@zeta-agent/observability";
+
+// T-28 默认脱敏插件（IF-18）：从 observability 组件转发。
+export {
+  createRedactorPlugin,
+  DEFAULT_REDACT_RULES,
+  redactSensitive,
+  type RedactorPlugin,
+  type RedactorPluginOptions,
+} from "@zeta-agent/observability";

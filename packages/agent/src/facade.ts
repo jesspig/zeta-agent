@@ -124,6 +124,7 @@ import {
   createFileTelemetrySpool,
   createLogger,
   createOtlpHttpExporter,
+  DEFAULT_REDACT_RULES,
   createOtlpSpanExporter,
   createSpanCollector,
   createTelemetryPipeline,
@@ -413,7 +414,8 @@ function defaultSecurityBackend(
 }
 
 function defaultLoggerOptions(): LoggerOptions {
-  return { runId: "agent", sink: () => {} };
+  // T-28：默认脱敏不可关闭——默认规则集恒在，用户后续 addRedactor 只能追加。
+  return { runId: "agent", sink: () => {}, redactors: [...DEFAULT_REDACT_RULES] };
 }
 
 /** 与 @zeta-agent/security 默认审计哈希一致（FNV-1a 32），用于本地链校验与摘要。 */
