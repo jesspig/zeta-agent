@@ -79,7 +79,25 @@ export interface EventBus {
 
 export type Converter = (input: unknown) => AgentEvent | undefined;
 export type ContextTransform = (context: unknown) => unknown;
-export type BeforeHook = (event: AgentEvent, signal?: AbortSignal) => void | Promise<void>;
+/**
+ * beforeToolCall 钩子的门禁决策（T-23 / IF-14）：返回即生效——
+ * block 拒绝执行、terminate 终止本轮、args 覆盖后续管线的参数视图。
+ */
+export interface GateDecision {
+  readonly block?: boolean;
+  readonly reason?: string;
+  readonly terminate?: boolean;
+  readonly args?: Record<string, unknown>;
+}
+
+/** before 钩子：返回 void（无裁决）或 GateDecision（门禁生效）。 */
+export type BeforeHook = (event: AgentEvent, signal?: AbortSignal) => void | GateDecision | Promise<void | GateDecision>;
+
+/** addBeforeToolCall 的顺序声明：priority 静态分层；before 声明必须先执行的条目（参与 HookChain 拓扑排序与环检测，成环即插件 FAILED）。 */
+export interface BeforeToolCallOptions {
+  readonly priority?: number;
+  readonly before?: readonly string[];
+}
 /** after 钩子可返回字段覆盖：facade 会把 content/structuredContent/details 等投影到流水线结果。 */
 export type AfterHookResult = {
   readonly content?: unknown;
@@ -114,7 +132,7 @@ export interface AgentPluginApi {
   onEvent(handler: (event: AgentEvent, signal?: AbortSignal) => void | Promise<void>): () => void;
   addConverter(fn: Converter): () => void;
   addContextTransform(fn: ContextTransform): () => void;
-  addBeforeToolCall(fn: BeforeHook): () => void;
+  addBeforeToolCall(fn: BeforeHook, options?: BeforeToolCallOptions): () => void;
   addAfterToolCall(fn: AfterHook): () => void;
   addTurnBoundary(fn: FinishTurn): () => void;
   addPrepareRequest(fn: PrepareRequest): () => void;

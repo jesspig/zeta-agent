@@ -40,13 +40,15 @@ describe("T-16 tool pipeline, monotonic guard and forced output", () => {
     expect(guard.evaluate([{ behavior: "ASK" }, allow]).behavior).toBe("ASK");
   });
 
-  test("bypass cannot flip a bypass-immune deny", () => {
+  test("bypass cannot flip any deny（T-23 收紧：非免疫 DENY 也不再被 bypass 跳过）", () => {
     const guard = createPermissionGuard();
     const immune: PermissionVerdict = { behavior: "DENY", bypassImmune: true };
     const normal: PermissionVerdict = { behavior: "DENY" };
     expect(guard.evaluate([immune], { bypass: true }).behavior).toBe("DENY");
-    expect(guard.evaluate([normal], { bypass: true }).behavior).toBe("PASSTHROUGH");
+    // T-23/AC-23：旧实现 bypass 可跳过非免疫 DENY（提权漏洞），收紧后一律 DENY。
+    expect(guard.evaluate([normal], { bypass: true }).behavior).toBe("DENY");
     expect(guard.evaluate([immune, { behavior: "ALLOW" }], { bypass: true }).behavior).toBe("DENY");
+    expect(guard.evaluate([normal, { behavior: "ALLOW" }], { bypass: true }).behavior).toBe("DENY");
   });
 
   test("input allowlist rejects extra fields", async () => {

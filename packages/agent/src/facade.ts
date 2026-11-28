@@ -83,6 +83,7 @@ import {
   type BatchContext,
   type BeforeToolCallHook,
   type AfterToolCallHook,
+  type GateDecision,
   type PluginToolParameter,
   type ToolAuditEvent,
   type ToolDescriptor,
@@ -477,6 +478,14 @@ function checkEgress(args: Readonly<Record<string, unknown>>, policy: EgressPoli
 /** 运行时识别隔离插件：品牌字段与隔离求值器一一对应，不能靠字符串猜测。 */
 function isIsolatedPlugin(value: AgentPlugin): value is AgentPlugin & IsolatedPlugin {
   return (value as { isolated?: unknown }).isolated === true;
+}
+
+/** beforeToolCall 链的 GateDecision 传递槽：事件对象为同一引用，链上各 listener 写入、管线统一裁决。 */
+const GATE_DECISION = Symbol("zeta:gateDecision");
+
+function readGateDecision(event: AgentEvent): GateDecision | undefined {
+  const decision = (event as Record<symbol, unknown>)[GATE_DECISION];
+  return decision !== null && typeof decision === "object" ? (decision as GateDecision) : undefined;
 }
 
 /**
@@ -1458,9 +1467,17 @@ export function createAgent(options: AgentOptions = {}): Agent {
   function registerHook<I>(
     chain: string,
     fn: (input: I, signal?: AbortSignal) => unknown | Promise<unknown>,
+    hookOptions?: { readonly priority?: number; readonly before?: readonly string[] },
     name?: string
   ): Disposer {
-    return pluginManager.addHook<I>(chain, fn, undefined, name ?? nextHookName(chain));
+    return pluginManager.addHook<I>(
+      chain,
+      fn,
+      hookOptions?.priority,
+      name ?? nextHookName(chain),
+      // T-23：before 声明参与 HookChain 拓扑排序与环检测（成环条目 FAILED，其余插件继续加载）。
+      hookOptions?.before === undefined ? undefined : { dependsOn: hookOptions.before }
+    );
   }
 
   // legacy 字段赋值转换为 `legacy:<field>` 条目，参与同一链（最低优先级），不再旁路执行。
@@ -1917,8 +1934,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
   };
 
   const before: BeforeToolCallHook = async (input, toolSignal) => {
-    const name = input.tool;
-    const args = input.args;
+    let name = input.tool;
+    let args = input.args;
     const argsDigest = stableHash(JSON.stringify(args));
     if (toolSignal?.aborted === true || activeSignal?.aborted === true) {
       return { block: true, reason: "ABORTED" };
@@ -1978,6 +1995,21 @@ export function createAgent(options: AgentOptions = {}): Agent {
     };
     await hookRun("beforeToolCall", startEvent, toolSignal ?? activeSignal, { failClosed: true });
     await hookRun("wrap", startEvent, toolSignal ?? activeSignal, { failClosed: true });
+    // T-23：beforeToolCall 链返回的 GateDecision 在此统一裁决——
+    // block/terminate 拒绝执行（无工具调用 → turn 自然终止，即 terminate 语义）；
+    // args 覆盖后续管线（egress/emission）的参数视图。
+    const gate = readGateDecision(startEvent);
+    if (gate !== undefined) {
+      if (gate.args !== null && typeof gate.args === "object") {
+        args = { ...(args as Record<string, unknown>), ...gate.args };
+        input.args = args;
+      }
+      if (gate.block === true || gate.terminate === true) {
+        const reason = gate.reason ?? "GATE_DECISION";
+        recordAudit(name, stableHash(JSON.stringify(args)), "GATE_DENIED", reason, input.call.id);
+        return { block: true, reason };
+      }
+    }
     return {};
   };
 
@@ -2046,8 +2078,20 @@ export function createAgent(options: AgentOptions = {}): Agent {
     addContextTransform(fn) {
       return registerHook<unknown>("contextTransform", (input) => fn(input));
     },
-    addBeforeToolCall(fn) {
-      return registerHook<AgentEvent>("beforeToolCall", (event, signal) => fn(event, signal));
+    addBeforeToolCall(fn, options) {
+      // T-23：BeforeHook 返回 GateDecision 时写入事件槽（before 管线统一裁决）；
+      // {priority, before} 透传 HookChain（before 参与拓扑排序与环检测）。
+      return registerHook<AgentEvent>(
+        "beforeToolCall",
+        (event, signal) => {
+          const decision = fn(event, signal);
+          if (decision !== undefined && decision !== null && typeof decision === "object") {
+            (event as Record<symbol, unknown>)[GATE_DECISION] = decision;
+          }
+          return decision;
+        },
+        options
+      );
     },
     addAfterToolCall(fn) {
       return registerHook<AfterHookAccumulator>("afterToolCall", async (input, signal) => {
