@@ -3,6 +3,7 @@ export * from "./agent-error";
 export * from "./runtime/agent";
 export * from "./runtime/inbox";
 export * from "./runtime/loop";
+export * from "./runtime/agent-loop";
 export * from "./runtime/decision";
 export * from "./runtime/core";
 export * from "./plugins/types";
