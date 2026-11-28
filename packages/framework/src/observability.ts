@@ -52,3 +52,15 @@ export {
   type RedactorPlugin,
   type RedactorPluginOptions,
 } from "@zeta-agent/observability";
+
+// T-29 OTLP 资源与上下文传播（IF-19）：从 observability 组件转发。
+export {
+  createContextManager,
+  filterSpansByDimension,
+  resourceAttributes,
+  withSpanDimensions,
+  type ContextManager,
+  type ResourceOptions,
+  type SpanContext,
+  type SpanDimensions,
+} from "@zeta-agent/observability";
