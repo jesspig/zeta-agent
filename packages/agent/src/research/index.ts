@@ -19,6 +19,7 @@ export {
   type PromotionState,
 } from "./promotion";
 export * from "./experience";
+export * from "./experience-contract";
 export * from "./fitness";
 export * from "./pipeline";
 export * from "./orchestration";
