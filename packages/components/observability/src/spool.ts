@@ -115,10 +115,12 @@ async function acquirePortLock(port: number, identity: string, timeoutMs: number
     if (Date.now() >= deadline) throw new Error("TELEMETRY_SPOOL_LOCK_TIMEOUT");
     await sleep(retryMs);
   }
-  // EACCES（Windows excludedportrange / 保留端口）时改用相邻端口：进程内互斥已按
-  // 真实路径 identity 保证，端口只承担跨进程互斥，换端口不破坏同路径语义。
+  // EACCES（Windows excludedportrange / 保留端口）时跳跃换端口：保留区间是连续的，
+  // 逐个 +1 重试 64 次仍会落在同一区间内；用质数 97 大跨度，64 次覆盖 6000+ 端口，
+  // 足以跳出任何保留区间。进程内互斥已按真实路径 identity 保证，端口只承担跨进程互斥，
+  // 跳跃换端口不破坏同路径语义。
   let effectivePort = port;
-  let retries = 0;
+  let eaccesRetries = 0;
   for (;;) {
     const server = createServer((socket) => socket.destroy());
     try {
@@ -128,9 +130,9 @@ async function acquirePortLock(port: number, identity: string, timeoutMs: number
       return server;
     } catch (error) {
       const code = errorCode(error);
-      if (code === "EACCES" && retries < 64) {
-        effectivePort = effectivePort >= 65000 ? 20000 : effectivePort + 1;
-        retries += 1;
+      if (code === "EACCES" && eaccesRetries < 64) {
+        effectivePort = 20000 + ((effectivePort - 20000 + 97) % 40000);
+        eaccesRetries += 1;
         continue;
       }
       if (code !== "EADDRINUSE") throw error;
