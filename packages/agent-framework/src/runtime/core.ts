@@ -10,7 +10,10 @@ import type {
   StreamFn,
 } from "../types";
 import { AgentPluginManager, type PluginPipelineConfig } from "../plugins/manager";
+import { createContributionHost, type ContributionHost } from "../plugins/contribution-host";
+import { DEFAULT_PLUGIN_REALM } from "../plugins/registry";
 import type { AgentPlugin } from "../plugins/types";
+import type { CoeffectKey, Effect } from "@zeta-agent/framework";
 import {
   createEventStream,
   type AgentEvent,
@@ -41,6 +44,95 @@ const UNSUPPORTED_CAPABILITIES: Capabilities = Object.freeze({
   auditSink: "unsupported",
   egressDefaultDeny: "unsupported",
 });
+
+/**
+ * core context 适配器（T-24 步骤 2）：注入的 base（旧形状 {get, effect}）优先代理，
+ * use/set/onDispose 为 core 提供的实现——set 写本地值（get 在 base 未命中时回落），
+ * use/onDispose 的逆操作按 LIFO 撤销（dispose 逆序执行）。
+ */
+export function createCoreContext(
+  base?:
+    | CoreContextLike
+    | { get<T>(key: CoeffectKey<T>): T; effect(callback: (ctx: CoreContextLike) => Effect, label?: string): Disposer }
+    | undefined
+): CoreContextLike & { dispose: () => void } {
+  const values = new Map<symbol, unknown>();
+  const reversals: (() => void)[] = [];
+  return {
+    get(key) {
+      if (base !== undefined) {
+        try {
+          return base.get(key);
+        } catch (error) {
+          if (values.has(key.symbol)) return values.get(key.symbol) as never;
+          throw error;
+        }
+      }
+      if (values.has(key.symbol)) return values.get(key.symbol) as never;
+      throw new Error(`CORE_CONTEXT_KEY_MISSING: ${String(key.namespace)}/${String(key.name)}`);
+    },
+    effect(callback, label) {
+      if (base !== undefined) return base.effect(callback, label);
+      // 无 base 时没有 framework Effect 运行时：同步执行回调并返回空逆（如实不假装有 fiber 语义）。
+      callback(undefined as never);
+      return () => {};
+    },
+    use(component) {
+      const reversal = component.apply();
+      const wrapped = () => {
+        if (typeof reversal === "function") reversal();
+      };
+      reversals.push(wrapped);
+      let armed = true;
+      // 全仓 Disposer 惯例：调用即撤销（先移出 LIFO 栈，再执行逆操作；dispose() 只撤销剩余项）。
+      return () => {
+        if (!armed) return;
+        armed = false;
+        const index = reversals.indexOf(wrapped);
+        if (index >= 0) reversals.splice(index, 1);
+        wrapped();
+      };
+    },
+    set(key, value) {
+      values.set(key.symbol, value);
+    },
+    onDispose(fn) {
+      const wrapped = () => fn();
+      reversals.push(wrapped);
+      let armed = true;
+      return () => {
+        if (!armed) return;
+        armed = false;
+        const index = reversals.indexOf(wrapped);
+        if (index >= 0) reversals.splice(index, 1);
+        wrapped();
+      };
+    },
+    dispose() {
+      for (const reversal of [...reversals].reverse()) reversal();
+      reversals.length = 0;
+    },
+  };
+}
+
+/**
+ * 批量/单条入参归一（T-21 步骤 3）：非法参数显式抛错（调用方 reject/上抛），
+ * 避免运行时把非法输入静默当成 0 条或 1 条处理。
+ */
+function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], api: string): readonly AgentMessage[] {
+  if (Array.isArray(input)) {
+    for (const message of input) {
+      if (message === null || typeof message !== "object" || typeof (message as AgentMessage).role !== "string") {
+        throw new Error(`${api}: expected AgentMessage[] entries`);
+      }
+    }
+    return input;
+  }
+  if (input === null || typeof input !== "object" || typeof (input as AgentMessage).role !== "string") {
+    throw new Error(`${api}: expected AgentMessage or AgentMessage[]`);
+  }
+  return [input as AgentMessage];
+}
 
 function createSharedEventBus(): EventBus {
   const listeners = new Map<string, Set<(event: AgentEvent) => void>>();
@@ -121,6 +213,17 @@ export class Agent {
   private readonly loopHooks: CoreLoopHooks;
   private readonly turnBudget: number | undefined;
   private readonly inbox: Inbox = createInbox();
+  // T-24：六类贡献中 section/wrap/task/service 的 core 级注册表（tool 走 tools，hook 走事件流）。
+  private readonly sections: { readonly text: string; readonly order: number; readonly realm: symbol }[] = [];
+  private readonly wraps: {
+    readonly name: string;
+    readonly handler: ((event: AgentEvent, signal?: AbortSignal) => void | Promise<void>) | undefined;
+    readonly order: number;
+    readonly realm: symbol;
+  }[] = [];
+  private readonly tasks = new Map<string, (() => void | Promise<void>) | undefined>();
+  private readonly services = new Map<string, unknown>();
+  private readonly contributionHost: ContributionHost;
   private activeSignal: AbortSignal | undefined;
 
   private abortedValue = false;
@@ -135,7 +238,11 @@ export class Agent {
     this.manager = options.pluginManager ?? new AgentPluginManager({ config: options.pipeline });
     this.plugins = this.manager;
     this.baseStreamFn = options.streamFn;
-    this.coreContextValue = options.coreContext;
+    // T-24：core context 总是经 core 适配器（use/set/onDispose 为 core 提供的实现）；
+    // 注入的 base（旧形状 {get, effect}）优先代理，缺失能力由适配器补齐。
+    const coreContext = createCoreContext(options.coreContext);
+    this.coreContextValue = coreContext;
+    this.manager.addDisposer(coreContext.dispose);
     this.bus = options.eventBus ?? createSharedEventBus();
     this.capabilitiesFn = options.capabilities ?? (() => UNSUPPORTED_CAPABILITIES);
     this.onEffectFn = options.onEffect ?? (() => () => {});
@@ -144,6 +251,61 @@ export class Agent {
     this.systemPrompt = options.systemPrompt;
     this.loopHooks = options.loopHooks ?? {};
     this.turnBudget = options.turnBudget;
+    // T-24：六类贡献经 createContributionHost 装配（apply 精确 disposer、disposeAll LIFO）。
+    this.contributionHost = createContributionHost(
+      {
+        tool: (item) => {
+          const name = item.tool.name;
+          this.tools.set(name, item.tool as CoreTool);
+          return () => {
+            // 仅回滚仍是本引用的条目（不误删后续同名替换者）。
+            if (this.tools.get(name) === item.tool) this.tools.delete(name);
+          };
+        },
+        hook: (item) => {
+          const event = item.event;
+          const handler = item.handler;
+          const stop = this.stream.subscribe(async (flow) => {
+            if (flow.type === event) await handler(flow);
+          });
+          return this.manager.addDisposer(stop);
+        },
+        section: (item, ctx) => {
+          const entry = { text: item.text, order: ctx.order, realm: ctx.realm };
+          this.sections.push(entry);
+          return () => {
+            const index = this.sections.indexOf(entry);
+            if (index >= 0) this.sections.splice(index, 1);
+          };
+        },
+        wrap: (item, ctx) => {
+          const entry = {
+            name: item.name,
+            handler: item.handler,
+            order: ctx.order,
+            realm: ctx.realm,
+          };
+          this.wraps.push(entry);
+          return () => {
+            const index = this.wraps.indexOf(entry);
+            if (index >= 0) this.wraps.splice(index, 1);
+          };
+        },
+        task: (item) => {
+          this.tasks.set(item.name, item.handler);
+          return () => {
+            if (this.tasks.get(item.name) === item.handler) this.tasks.delete(item.name);
+          };
+        },
+        service: (item) => {
+          this.services.set(item.name, item.value);
+          return () => {
+            if (this.services.get(item.name) === item.value) this.services.delete(item.name);
+          };
+        },
+      },
+      { generation: () => this.generation }
+    );
 
     // legacy 字段 hook 经 setLegacy 进入同一链（最低优先级），生产路径不再旁路调用。
     const legacyHooks = this.loopHooks;
@@ -207,15 +369,18 @@ export class Agent {
     };
 
     for (const plugin of options.plugins ?? []) {
+      // T-24：六类贡献全量走 contributionHost（apply 精确 disposer；旧插件只声明
+      // tool/hook 时行为与迁移前一致——tool 进 tools、hook 订阅事件流）。
       for (const contribution of plugin.contributions) {
-        if (contribution.kind === "tool") this.tools.set(contribution.tool.name, contribution.tool);
-        else if (contribution.kind === "hook") {
-          const event = contribution.event;
-          const handler = contribution.handler;
-          this.manager.addDisposer(this.stream.subscribe(async (item) => {
-            if (item.type === event) await handler(item);
-          }));
-        }
+        this.contributionHost.apply(contribution, {
+          realm: contribution.realm ?? DEFAULT_PLUGIN_REALM,
+          order: contribution.order ?? plugin.order ?? 100,
+          owner: plugin.name,
+          ...(contribution.priority === undefined ? {} : { priority: contribution.priority }),
+          ...(contribution.dependsOn === undefined ? {} : { dependsOn: contribution.dependsOn }),
+          replaceable: contribution.replaceable ?? true,
+          required: contribution.required ?? false,
+        });
       }
     }
   }
@@ -230,6 +395,33 @@ export class Agent {
 
   get toolNames(): readonly string[] {
     return [...this.tools.keys()];
+  }
+
+  /** T-24：六类贡献注册表的只读视图（消费者按层取用；语义解释权在宿主层）。 */
+  get pluginSections(): readonly { readonly text: string; readonly order: number; readonly realm: symbol }[] {
+    return [...this.sections];
+  }
+
+  get pluginWraps(): readonly {
+    readonly name: string;
+    readonly handler: ((event: AgentEvent, signal?: AbortSignal) => void | Promise<void>) | undefined;
+    readonly order: number;
+    readonly realm: symbol;
+  }[] {
+    return [...this.wraps];
+  }
+
+  get pluginTasks(): readonly { readonly name: string; readonly handler: (() => void | Promise<void>) | undefined }[] {
+    return [...this.tasks.entries()].map(([name, handler]) => ({ name, handler }));
+  }
+
+  get pluginServices(): ReadonlyMap<string, unknown> {
+    return new Map(this.services);
+  }
+
+  /** 贡献宿主视图：disposeAll 为 LIFO；单项 disposer 幂等（T-24 AC-24 撤销面）。 */
+  get contributions(): ContributionHost {
+    return this.contributionHost;
   }
 
   subscribe(listener: AgentListener): Disposer {
@@ -252,12 +444,21 @@ export class Agent {
     this.stream.reset();
   }
 
-  steer(message: AgentMessage): void {
-    this.inbox.steer(message);
+  /**
+   * 批量/单条 steer（T-21 / IF-12）：数组按顺序逐条入队（nextTurn push 保序），
+   * inbox 顺序语义与单条完全一致；非法参数显式抛错，不做运行时静默猜测。
+   */
+  steer(messages: AgentMessage | readonly AgentMessage[]): void {
+    for (const message of normalizeInboxMessages(messages, "steer")) {
+      this.inbox.steer(message);
+    }
   }
 
-  followUp(message: AgentMessage): void {
-    this.inbox.followUp(message);
+  /** 批量/单条 followUp：同 steer 的保序与校验语义（followUp 队列 push 保序）。 */
+  followUp(messages: AgentMessage | readonly AgentMessage[]): void {
+    for (const message of normalizeInboxMessages(messages, "followUp")) {
+      this.inbox.followUp(message);
+    }
   }
 
   inject(message: AgentMessage): InboxMessage {
@@ -293,10 +494,26 @@ export class Agent {
     this.emitEffectFn?.(meta);
   }
 
-  prompt(text: string, signal?: AbortSignal): Promise<readonly AgentMessage[]> {
-    if (typeof text !== "string") return Promise.reject(new Error("prompt: expected a string"));
+  /**
+   * 批量/单条 prompt（T-21 / IF-12，runtime.md §3.4）：字符串走既有单条路径；
+   * 数组按顺序逐条 steer 入队后开一次 run 消费（顺序与 terminate 语义不变）。
+   * 非法参数（非字符串非数组、数组含非法项、空数组）显式 reject。
+   */
+  prompt(input: string | readonly AgentMessage[], signal?: AbortSignal): Promise<readonly AgentMessage[]> {
+    if (typeof input === "string") {
+      try {
+        return this.startRun(input, signal);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     try {
-      return this.startRun(text, signal);
+      const messages = normalizeInboxMessages(input, "prompt");
+      if (messages.length === 0) throw new Error("prompt: messages array must not be empty");
+      for (const message of messages) {
+        this.inbox.steer(message);
+      }
+      return this.startRun(undefined, signal);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -351,7 +568,16 @@ export class Agent {
   private async executeRun(lease: RunLease, userText?: string): Promise<readonly AgentMessage[]> {
     const signal = lease.controller.signal;
     this.activeSignal = signal;
-    if (userText === undefined && this.stream.getState().messages.length === 0) return this.stream.getState().messages;
+    // 空守卫：transcript 与 inbox 都为空才短路（T-21 批量 prompt 经 inbox 入队，
+    // 新会话 transcript 为空但 inbox 非空时必须开跑）。
+    if (
+      userText === undefined &&
+      this.stream.getState().messages.length === 0 &&
+      this.inbox.size("nextTurn") === 0 &&
+      this.inbox.size("followUp") === 0
+    ) {
+      return this.stream.getState().messages;
+    }
     await this.stream.emit({ type: "agent_start" }, signal);
 
     const inbox = this.inbox;

@@ -37,6 +37,8 @@ export interface PtyScenarioResult {
   readonly rawModeMarkers: boolean;
   readonly resizeSequence: boolean;
   readonly abnormalFixture: boolean;
+  /** T-18：exit 发出后的二次 resize 是否又写入 window-change 序列（true = 残留泄漏）。 */
+  readonly postExitResizeSequence: boolean;
 }
 
 export interface PtyScenarioOptions {
@@ -96,6 +98,8 @@ export async function runPtyScenario(
   let entered = false;
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
   let resizeWaitTimer: ReturnType<typeof setInterval> | undefined;
+  // T-18：exit 后二次 resize 的采样基线（此后 raw 的新增不得再含 window-change 序列）。
+  let rawLengthAtExit: number | undefined;
   const killTimer = setTimeout(() => {
     try {
       proc?.kill();
@@ -135,6 +139,16 @@ export async function runPtyScenario(
               if (!raw.includes("\x1b[8;40;120t")) return;
               if (resizeWaitTimer !== undefined) clearInterval(resizeWaitTimer);
               if (exitTimer !== undefined) clearTimeout(exitTimer);
+              // T-18：exit 发出后（destroy 完成）二次 resize——destroyed guard
+              // 应拦截，不再写入新的 window-change 序列（残留泄漏即 true）。
+              setTimeout(() => {
+                rawLengthAtExit = raw.length;
+                try {
+                  proc?.terminal?.resize(140, 50);
+                } catch {
+                  // 进程已完全退出时 ConPTY resize 可能失败：无写入即通过。
+                }
+              }, 120);
               sendExit();
             }, 10);
             exitTimer = setTimeout(() => {
@@ -148,6 +162,7 @@ export async function runPtyScenario(
       },
     });
     const exitCode = await proc.exited;
+    const postExitTail = rawLengthAtExit === undefined ? "" : raw.slice(rawLengthAtExit);
     return {
       scenario,
       exitCode,
@@ -158,6 +173,7 @@ export async function runPtyScenario(
       rawModeMarkers: raw.includes(BRACKETED_PASTE_ON) && raw.includes(MOUSE_TRACKING_ON),
       resizeSequence: raw.includes("\x1b[8;40;120t"),
       abnormalFixture: raw.includes("ABNORMAL_FIXTURE") || exitCode === 1,
+      postExitResizeSequence: postExitTail.includes("\x1b[8;"),
     };
   } finally {
     if (exitTimer !== undefined) clearTimeout(exitTimer);
@@ -182,6 +198,9 @@ export function checkPtyResult(result: PtyScenarioResult): string[] {
   if (!result.restoredAlternate) failures.push("未观测到真实备用屏退出/复位序列");
   if (!result.rawModeMarkers) failures.push("未观测到 raw 模式启用标记（bracketed paste / mouse tracking）");
   if (result.scenario === "resize" && !result.resizeSequence) failures.push("未观测到 resize window-change 上报");
+  if (result.scenario === "resize" && result.postExitResizeSequence) {
+    failures.push("T-18 残留：exit 后二次 resize 仍写入 window-change 序列（SIGWINCH 监听未随 destroy 退订）");
+  }
   if (result.scenario === "abnormal" && !result.abnormalFixture) failures.push("异常夹具未走异常退出路径");
   return failures;
 }

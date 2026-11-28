@@ -51,7 +51,8 @@ const RANK: Readonly<Record<PermissionBehavior, number>> = {
 function legacyEvaluate(verdicts: readonly PermissionVerdict[], bypass = false): PermissionVerdict {
   let winner: PermissionVerdict = { behavior: "PASSTHROUGH" };
   for (const verdict of verdicts) {
-    if (bypass && verdict.bypassImmune !== true && (verdict.behavior === "DENY" || verdict.behavior === "ASK")) {
+    // T-23 收紧后的生产语义快照：bypass 只跳过非免疫 ASK，DENY 一律参与竞争。
+    if (bypass && verdict.behavior === "ASK" && verdict.bypassImmune !== true) {
       continue;
     }
     if (RANK[verdict.behavior] > RANK[winner.behavior]) winner = verdict;
@@ -439,7 +440,8 @@ const INVARIANTS: readonly Invariant[] = [
     name: "bypass-immune",
     check(adapter) {
       expect(adapter.evaluate([{ behavior: "DENY", bypassImmune: true }], true).behavior).toBe("DENY");
-      expect(adapter.evaluate([{ behavior: "DENY" }], true).behavior).not.toBe("DENY");
+      // T-23 收紧：bypass 不得跳过任何 DENY（免疫与否），DENY 一律单调保留。
+      expect(adapter.evaluate([{ behavior: "DENY" }], true).behavior).toBe("DENY");
     },
   },
 ];

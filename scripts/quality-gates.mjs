@@ -8,7 +8,7 @@ import {
 import { readConfig, root, run, writeJson } from "./gate-lib.mjs";
 
 const config = readConfig();
-const order = ["tests", "security", "performance", "authenticity", "platform", "supply-chain"];
+const order = ["tests", "security", "performance", "authenticity", "platform", "pty", "supply-chain"];
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.split("=")[1];
 const selected = only === undefined ? order : order.filter((name) => name === only);
 if (selected.length === 0) throw new Error(`UNKNOWN_GATE_GROUP: ${only}`);

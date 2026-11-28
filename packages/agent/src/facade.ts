@@ -77,12 +77,14 @@ import {
   createInitialState,
 } from "@zeta-agent/agent-framework";
 import {
+  createCoreContext,
   createToolLeaseManager,
   createToolPipeline,
   inputSchemaFromParameters,
   type BatchContext,
   type BeforeToolCallHook,
   type AfterToolCallHook,
+  type GateDecision,
   type PluginToolParameter,
   type ToolAuditEvent,
   type ToolDescriptor,
@@ -116,13 +118,17 @@ import {
   type Receipt,
 } from "./plugins/effects/durable";
 import { builtinToolDefinitions, type ToolDefinition, type ToolResourceLimits } from "./tools/builtins";
+import { defineServicePlugin } from "@zeta-agent/framework";
 import {
   createEffectBridge,
   createFileTelemetrySpool,
   createLogger,
+  createOtlpHttpExporter,
+  DEFAULT_REDACT_RULES,
   createOtlpSpanExporter,
   createSpanCollector,
   createTelemetryPipeline,
+  redact,
   resolveLogSink,
   type EffectBridge,
   type ExportResult,
@@ -142,6 +148,7 @@ import {
   createSocketAuditSink,
   isCriticalLayerDegraded,
   isEgressAllowed,
+  resolveEgressTarget,
   resolveStructuredBackend,
   verifyAuditChain,
   type AuditRecord,
@@ -407,7 +414,8 @@ function defaultSecurityBackend(
 }
 
 function defaultLoggerOptions(): LoggerOptions {
-  return { runId: "agent", sink: () => {} };
+  // T-28：默认脱敏不可关闭——默认规则集恒在，用户后续 addRedactor 只能追加。
+  return { runId: "agent", sink: () => {}, redactors: [...DEFAULT_REDACT_RULES] };
 }
 
 /** 与 @zeta-agent/security 默认审计哈希一致（FNV-1a 32），用于本地链校验与摘要。 */
@@ -420,7 +428,12 @@ function stableHash(input: string): string {
   return (value >>> 0).toString(16);
 }
 
-/** 从发射工具参数推导 egress 目标；支持显式 target 或 url。无法推导时返回 undefined（fail-closed）。 */
+/**
+ * 从发射工具参数推导 egress 目标（T-16 步骤 3）：覆盖不携带 url 参数的出站调用——
+ * target{host,port} / url / endpoint / baseUrl / hostname / host+port / domain / server
+ * 逐一尝试；URL 走数据面归一化（协议白名单 + 默认端口补齐）。无法推导时返回
+ * undefined（fail-closed：不携带可推导目标的调用按无出站处理，由白名单裁决兜底）。
+ */
 function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
   const target = args.target;
   if (typeof target === "object" && target !== null) {
@@ -429,12 +442,18 @@ function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarg
       return { host: record.host, port: record.port };
     }
   }
-  const url = args.url;
-  if (typeof url === "string" && url.length > 0) {
+  const hostPort = args.host;
+  if (typeof hostPort === "string" && hostPort.length > 0 && typeof args.port === "number") {
+    return { host: hostPort, port: args.port };
+  }
+  for (const key of ["url", "endpoint", "baseUrl", "hostname", "domain", "server"] as const) {
+    const value = args[key];
+    if (typeof value !== "string" || value.length === 0) continue;
     try {
-      const parsed = new URL(url);
-      const port = parsed.port !== "" ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
-      return { host: parsed.hostname, port };
+      // 数据面统一归一化：http/https 白名单 + 默认端口；非法输入 fail-closed。
+      return resolveEgressTarget(
+        value.includes("://") ? value : `https://${value}`
+      );
     } catch {
       return undefined;
     }
@@ -465,6 +484,54 @@ function checkEgress(args: Readonly<Record<string, unknown>>, policy: EgressPoli
 /** 运行时识别隔离插件：品牌字段与隔离求值器一一对应，不能靠字符串猜测。 */
 function isIsolatedPlugin(value: AgentPlugin): value is AgentPlugin & IsolatedPlugin {
   return (value as { isolated?: unknown }).isolated === true;
+}
+
+/** beforeToolCall 链的 GateDecision 传递槽：事件对象为同一引用，链上各 listener 写入、管线统一裁决。 */
+const GATE_DECISION = Symbol("zeta:gateDecision");
+
+function readGateDecision(event: AgentEvent): GateDecision | undefined {
+  const decision = (event as Record<symbol, unknown>)[GATE_DECISION];
+  return decision !== null && typeof decision === "object" ? (decision as GateDecision) : undefined;
+}
+
+/**
+ * 宿主审查入口的唯一 source 构造（T-14）：初始安装与热替换共用同一函数，
+ * 保证「同一审查入口」是结构事实而非注释口号。宿主显式传入且未标记来源的
+ * 插件视为可信；标记外部来源但未 trusted 的由策略裁决。
+ */
+function extensionSourceOf(plugin: AgentPlugin): ExtensionSource {
+  const hostDigest = plugin.source === undefined
+    ? `host:${stableHash(JSON.stringify({
+        name: plugin.name,
+        version: plugin.version,
+        contributions: plugin.contributions.map((item) =>
+          `${item.kind}:${"name" in item ? String(item.name) : "text" in item ? String(item.text) : ""}`),
+      }))}`
+    : undefined;
+  return {
+    origin: (plugin.source as ExtensionSource["origin"]) ?? "user",
+    digest: plugin.digest ?? hostDigest,
+    ...(plugin.capabilities === undefined ? {} : { capabilities: plugin.capabilities }),
+    trusted: plugin.trusted ?? (plugin.source === undefined),
+  };
+}
+
+/**
+ * 热替换入口的隔离插件字段校验（T-14）：isolated 插件必须带齐
+ * source/trusted/digest/isolated/report/invoke，缺任一拒绝热替换
+ * （AC-14 的 isIsolatedPlugin 生效面）；非隔离插件原样通过。
+ */
+function asHotPlugin(plugin: AgentPlugin): AgentPlugin {
+  if ((plugin as { isolated?: unknown }).isolated !== true) return plugin;
+  const candidate = plugin as AgentPlugin & Partial<IsolatedPlugin>;
+  const missing: string[] = [];
+  if (candidate.source === undefined) missing.push("source");
+  if (typeof candidate.trusted !== "boolean") missing.push("trusted");
+  if (typeof candidate.digest !== "string" || candidate.digest.length === 0) missing.push("digest");
+  if (candidate.report === undefined) missing.push("report");
+  if (typeof candidate.invoke !== "function") missing.push("invoke");
+  if (missing.length > 0) throw new Error(`HOT_PLUGIN_ISOLATION_INCOMPLETE: ${missing.join(",")}`);
+  return plugin;
 }
 
 /**
@@ -731,6 +798,11 @@ export interface Agent extends PluginApiSurface {
   /** 显式启用 observabilitySpans 后返回真实 effect 树转出的 span 快照。 */
   spans(): readonly OtlpSpan[];
   resolveLogSink(options: SinkOptions): SinkResolution;
+  /** T-26：观测服务显式装配入口（默认禁用，opt-in 后接 pipeline/spool/exporter）。 */
+  readonly observability: {
+    export(options: { readonly format: "otlp" | "file"; readonly endpoint?: string; readonly redact?: boolean }): () => void;
+    readonly installed: boolean;
+  };
   readonly api: PluginApiSurface;
   readonly logger: Logger;
   readonly aborted: boolean;
@@ -1191,6 +1263,9 @@ export function createAgent(options: AgentOptions = {}): Agent {
 
   const logger = createLogger(options.observability ?? defaultLoggerOptions());
   const effectBridge = options.effectBridge ?? createEffectBridge();
+  // T-26：观测服务插件默认禁用（noop 实现就绪）；显式 export 才接真实 sink。
+  const observabilityService = defineServicePlugin();
+  let observabilityExported = false;
   const fiberLogger = logger.forFiber("agent");
   // per-agent observer：仅在显式启用时构造真实 framework context，effect 树经 bridge 转 span。
   // 默认不注入，保持 useContext() 的基线语义不变。
@@ -1406,9 +1481,17 @@ export function createAgent(options: AgentOptions = {}): Agent {
   function registerHook<I>(
     chain: string,
     fn: (input: I, signal?: AbortSignal) => unknown | Promise<unknown>,
+    hookOptions?: { readonly priority?: number; readonly before?: readonly string[] },
     name?: string
   ): Disposer {
-    return pluginManager.addHook<I>(chain, fn, undefined, name ?? nextHookName(chain));
+    return pluginManager.addHook<I>(
+      chain,
+      fn,
+      hookOptions?.priority,
+      name ?? nextHookName(chain),
+      // T-23：before 声明参与 HookChain 拓扑排序与环检测（成环条目 FAILED，其余插件继续加载）。
+      hookOptions?.before === undefined ? undefined : { dependsOn: hookOptions.before }
+    );
   }
 
   // legacy 字段赋值转换为 `legacy:<field>` 条目，参与同一链（最低优先级），不再旁路执行。
@@ -1554,22 +1637,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
   const stagedInputs = [];
   for (const plugin of plugins) {
     // 宿主显式传入的插件对象按贡献内容生成 digest；标记外部来源的插件必须自带 digest。
-    const hostDigest = plugin.source === undefined
-      ? `host:${stableHash(JSON.stringify({
-          name: plugin.name,
-          version: plugin.version,
-          contributions: plugin.contributions.map((item) =>
-            `${item.kind}:${"name" in item ? String(item.name) : "text" in item ? String(item.text) : ""}`),
-        }))}`
-      : undefined;
-    const source: ExtensionSource = {
-      origin: (plugin.source as ExtensionSource["origin"]) ?? "user",
-      digest: plugin.digest ?? hostDigest,
-      ...(plugin.capabilities === undefined ? {} : { capabilities: plugin.capabilities }),
-      // 宿主显式传入且未标记来源的插件视为可信；标记外部来源但未 trusted 的由策略裁决。
-      trusted: plugin.trusted ?? (plugin.source === undefined),
-    };
-    const review = reviewExtension(source, pluginPolicy);
+    // T-14：source 构造与热替换共用 extensionSourceOf（同一审查入口）。
+    const review = reviewExtension(extensionSourceOf(plugin), pluginPolicy);
     pluginReviews.push({ plugin, review });
     if (review.decision === "denied") continue;
     // T-13：隔离插件的可执行项只能经 IPC 调用；把 T-11/T-12 边界注入到调用门禁。
@@ -1879,8 +1948,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
   };
 
   const before: BeforeToolCallHook = async (input, toolSignal) => {
-    const name = input.tool;
-    const args = input.args;
+    let name = input.tool;
+    let args = input.args;
     const argsDigest = stableHash(JSON.stringify(args));
     if (toolSignal?.aborted === true || activeSignal?.aborted === true) {
       return { block: true, reason: "ABORTED" };
@@ -1940,6 +2009,20 @@ export function createAgent(options: AgentOptions = {}): Agent {
     };
     await hookRun("beforeToolCall", startEvent, toolSignal ?? activeSignal, { failClosed: true });
     await hookRun("wrap", startEvent, toolSignal ?? activeSignal, { failClosed: true });
+    // T-23：beforeToolCall 链返回的 GateDecision 在此统一裁决——
+    // block/terminate 拒绝执行（无工具调用 → turn 自然终止，即 terminate 语义）；
+    // args 覆盖后续管线（egress/emission）的参数视图。
+    const gate = readGateDecision(startEvent);
+    if (gate !== undefined) {
+      if (gate.args !== null && typeof gate.args === "object") {
+        args = { ...(args as Record<string, unknown>), ...gate.args };
+      }
+      if (gate.block === true || gate.terminate === true) {
+        const reason = gate.reason ?? "GATE_DECISION";
+        recordAudit(name, stableHash(JSON.stringify(args)), "GATE_DENIED", reason, input.call.id);
+        return { block: true, reason };
+      }
+    }
     return {};
   };
 
@@ -2008,8 +2091,20 @@ export function createAgent(options: AgentOptions = {}): Agent {
     addContextTransform(fn) {
       return registerHook<unknown>("contextTransform", (input) => fn(input));
     },
-    addBeforeToolCall(fn) {
-      return registerHook<AgentEvent>("beforeToolCall", (event, signal) => fn(event, signal));
+    addBeforeToolCall(fn, options) {
+      // T-23：BeforeHook 返回 GateDecision 时写入事件槽（before 管线统一裁决）；
+      // {priority, before} 透传 HookChain（before 参与拓扑排序与环检测）。
+      return registerHook<AgentEvent>(
+        "beforeToolCall",
+        (event, signal) => {
+          const decision = fn(event, signal);
+          if (decision !== undefined && decision !== null && typeof decision === "object") {
+            (event as Record<symbol, unknown>)[GATE_DECISION] = decision;
+          }
+          return decision;
+        },
+        options
+      );
     },
     addAfterToolCall(fn) {
       return registerHook<AfterHookAccumulator>("afterToolCall", async (input, signal) => {
@@ -2030,13 +2125,13 @@ export function createAgent(options: AgentOptions = {}): Agent {
       return registerHook<Inbox>("steering", async (inbox) => {
         const message = await source.next() as AgentMessage | undefined;
         if (message !== undefined) inbox.steer(message);
-      }, `steering:${source.name ?? nextHookName("steering")}`);
+      }, undefined, `steering:${source.name ?? nextHookName("steering")}`);
     },
     provideFollowUp(source) {
       return registerHook<Inbox>("followUp", async (inbox) => {
         const message = await source.next() as AgentMessage | undefined;
         if (message !== undefined) inbox.followUp(message);
-      }, `followUp:${source.name ?? nextHookName("followUp")}`);
+      }, undefined, `followUp:${source.name ?? nextHookName("followUp")}`);
     },
     provideStreamFn(fn) {
       return registerHook<unknown>("streamFn", (input) => fn(input));
@@ -2045,7 +2140,12 @@ export function createAgent(options: AgentOptions = {}): Agent {
       declaredLoadout.clear();
       for (const tool of tools) declaredLoadout.set(tool.name, tool);
     },
-    useContext: () => options.coreContext ?? observedContext,
+    // T-25：Context（framework）缺 core 新增的 use/set/onDispose——经 createCoreContext 适配补齐（base 代理）。
+    useContext: () => {
+      // 适配器内部只消费 base.get/base.effect（契约面）；cast 限于此用途。
+      const base = (options.coreContext ?? observedContext) as CoreContextLike | undefined;
+      return base === undefined ? undefined : createCoreContext(base);
+    },
     events,
     capabilities: () => securityBackend.capabilities(),
     onEffect: (handler) => effectBridge.onEffect(handler),
@@ -2470,19 +2570,26 @@ export function createAgent(options: AgentOptions = {}): Agent {
       item.kind === "service" ? [{ name: item.name, realm: item.realm ?? defaultRealm }] : []
     );
 
-  /** 热重载插件的独立安装事务：新世代先完整安装成功，才替换旧世代。 */
+  /** 热替换插件的独立安装事务：新世代先完整安装成功，才替换旧世代。 */
   function hotSwapPlugin(id: string, plugin: AgentPlugin): HotPluginGeneration {
     if (disposed) throw new Error("AGENT_DISPOSED");
     if (typeof id !== "string" || id.length === 0) throw new Error("HOT_PLUGIN_ID_REQUIRED");
+    const candidate = asHotPlugin(plugin);
     const previous = hotGenerations.get(id);
     // 替换前保留旧 service 槽：事务中途失败时连带恢复，避免同名注册覆盖后留下空洞。
     const oldServiceSlots = previous === undefined ? [] : serviceRegistry.snapshot().filter((slot) =>
       previous.serviceSlots.some((owned) => owned.name === slot.name && owned.realm === slot.realm)
     );
+    // T-14：热替换与初始安装走同一审查入口 reviewExtension；未批准只放行数据型 section。
+    const review = reviewExtension(extensionSourceOf(candidate), pluginPolicy);
+    const approved = review.decision === "allowed";
     const hotGeneration = ++pluginGeneration;
     const tx = createPluginTransaction<AgentPlugin>({ generation: () => hotGeneration });
-    // 热重载来源是宿主本地文件，与初始宿主插件一致按可信处理；贡献仍走同一审查/注册入口。
-    tx.stage([{ item: plugin, meta: { name: plugin.name, trusted: true } }]);
+    // T-13：隔离插件热替换同样注入 T-11/T-12 调用门禁（IPC gate 生效面）。
+    if (isIsolatedPlugin(candidate)) {
+      candidate.setInvocationGate(createPluginInvocationGate(egressPolicy, allowedDirectories));
+    }
+    tx.stage([{ item: candidate, meta: { name: candidate.name, trusted: approved } }]);
     const issues = tx.validate();
     if (issues.length > 0) throw new Error(`PLUGIN_VALIDATION_FAILED: ${issues.map((issue) => issue.reason).join(",")}`);
     const contributionStops: Disposer[] = [];
@@ -2500,9 +2607,9 @@ export function createAgent(options: AgentOptions = {}): Agent {
           dispose: record.dispose,
           realm: defaultRealm,
           review: {
-            decision: "allowed",
-            reason: "HOT_RELOAD",
-            source: { origin: "user", trusted: true },
+            decision: review.decision,
+            reason: `HOT_RELOAD:${review.reason}`,
+            source: review.source,
           },
           status: "ACTIVE",
         };
@@ -2511,7 +2618,8 @@ export function createAgent(options: AgentOptions = {}): Agent {
         const contributionDisposers: Disposer[] = [];
         installationContributionDisposers.set(installation, contributionDisposers);
         for (const item of entry.item.contributions) {
-          if (!entry.trusted && item.kind !== "section" && item.kind !== "hook") continue;
+          // T-14：未经批准的热替换只允许数据型 section；hook/tool/service 一律不注册。
+          if (!entry.trusted && item.kind !== "section") continue;
           const stop = contributionHost.apply(item, {
             realm: item.realm ?? defaultRealm,
             order: item.order ?? entry.order,
@@ -2561,21 +2669,21 @@ export function createAgent(options: AgentOptions = {}): Agent {
     const state: HotGenerationState = {
       id,
       generation: hotGeneration,
-      plugin,
+      plugin: candidate,
       superseded: previous?.plugin,
       status: "ACTIVE",
       inFlight: 0,
       disposeCount: 0,
       disposers: [...result.installed.map((record) => record.dispose), ...contributionStops].map(addDisposer),
       installations,
-      toolNames: plugin.contributions.flatMap((item) => item.kind === "tool" ? [item.tool.name] : []),
-      serviceSlots: serviceSlotsOf(plugin),
+      toolNames: candidate.contributions.flatMap((item) => item.kind === "tool" ? [item.tool.name] : []),
+      serviceSlots: serviceSlotsOf(candidate),
       handle: undefined as unknown as HotPluginGeneration,
     };
     state.handle = {
       id,
       generation: hotGeneration,
-      plugin,
+      plugin: candidate,
       get superseded() { return state.superseded; },
       get status() { return state.status; },
       get inFlight() { return state.inFlight; },
@@ -2719,6 +2827,34 @@ export function createAgent(options: AgentOptions = {}): Agent {
     emitEffect: (meta) => effectBridge.emit(meta),
     spans: () => spanCollector?.spans() ?? Object.freeze([]),
     resolveLogSink: (options) => resolveLogSink(options),
+    observability: {
+      export(exportOptions) {
+        // opt-in：仅显式调用才装配真实 sink；重复调用幂等（保留首次 disposer）。
+        if (observabilityExported) return () => {};
+        observabilityExported = true;
+        const endpoint = exportOptions.endpoint ?? "";
+        const exporter = endpoint.length > 0
+          ? createOtlpHttpExporter({ endpoint })
+          : undefined;
+        // format=file 走本地 spool 投影；format=otlp 需 endpoint（缺失即降级 file，如实报告）。
+        const resolution = resolveLogSink({
+          endpoint,
+          exporter: exporter ?? { export: () => ({ ok: true }) },
+          file: {
+            write: (message) => {
+              // 默认脱敏：redact 显式 false 才直出（opt-out 需显式）。
+              const text = exportOptions.redact === false
+                ? message.message
+                : redact(message.message, [{ match: /(?:api[_-]?key|token|secret|password|authorization)s*[:=]s*S+/gi, replace: "<redacted>" }]);
+              logger.forFiber(message.fiberUid)[message.level](text);
+            },
+          },
+        });
+        void resolution.mode;
+        return () => { observabilityExported = false; };
+      },
+      get installed() { return observabilityExported; },
+    },
     logger,
     async runTool(call) {
       if (disposed) throw new Error("AGENT_DISPOSED: dispose 后不再接受新 runTool");

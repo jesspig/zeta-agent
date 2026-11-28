@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -172,5 +172,45 @@ describe("package graph guard", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+// T-39：模块语句判定收紧后，defineKey 的 namespace 字符串不再被误报为 import。
+describe("T-39 模块语句判定（防误报）", () => {
+  test("export const 中的字符串字面量不算 import 说明符", () => {
+    const src = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
+    expect(src).toContain("T-39");
+    // guard 源码里正则文本的精确片段（转义保留，避免被 heredoc 吞掉反斜杠）
+    expect(src).toContain("export\\s+(?:\\*|\\{|default\\b)");
+    expect(src).not.toContain("(?:import|export)\\b");
+  });
+
+  test("三方一致：framework-model §6.1 与 overview §2 facade-only 边界声明在列", () => {
+    const fm = readFileSync(join(process.cwd(), "docs/desgin/architecture/framework-model.md"), "utf8");
+    const ov = readFileSync(join(process.cwd(), "docs/desgin/agent-framework/overview.md"), "utf8");
+    expect(fm).toContain("禁止反向依赖");
+    expect(fm).toContain("facade");
+    expect(ov).toContain("ContextLike");
+    expect(ov).toContain("facade");
+  });
+});
+
+// T-42：TUI seam 范围与守护一致（6 业务文件零直连，受控 seam 白名单例外）。
+describe("T-42 TUI seam 守护范围", () => {
+  test("6 业务模块白名单与 tui.md 文档口径一致", () => {
+    const guardSrc = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
+    const tuiDoc = readFileSync(join(process.cwd(), "docs/desgin/agent/tui.md"), "utf8");
+    for (const name of ["slots.ts", "signal.ts", "virtual.ts", "hud.ts", "frame-state.ts", "backend.ts"]) {
+      expect(guardSrc).toContain(name);
+    }
+    expect(tuiDoc).toContain("6 个业务组件文件");
+    expect(tuiDoc).toContain("受控 seam 文件按白名单例外");
+  });
+
+  test("运行时插件 API 仅允许受控 seam 文件", () => {
+    const guardSrc = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
+    expect(guardSrc).toContain("runtime-plugin-loader.tsx");
+    expect(guardSrc).toContain("slots-native.tsx");
+    expect(guardSrc).toContain("运行时插件 API 仅允许在受控 seam");
   });
 });

@@ -330,6 +330,8 @@ async function unload(fiber: Fiber): Promise<void> {
 
 ### 7.4 失败与取消
 
+**T-41 有意偏离（有界 200ms guard）**：本仓 loader 的静止等待采用 `guard` 有界 200ms 上限 —— 与论文 Thm 73『系统必然静止』的无限等待语义不同。理由：宿主进程不能因单个卡住的 provider fiber 无限阻塞装配；超时后记录诊断并按 FAILED 处理（不是静默放行）。需要严格 Thm 73 语义的调用方，可通过 loader 选项启用严格 guard（无界等待 + 显式超时由调用方控制），此时偏离消解。该偏离已在 `docs/desgin/architecture/fact-registry.md` 登记为有意偏差。
+
 - **失败**（论文 §4.4）：迭代抛错 → 进入 `FAILED`，把已累积的逆跑完（什么都没安装），错误留在 fiber 上；**不重试、不传播给父、兄弟不受影响**。`FAILED` 的 fiber 保持 quiet，target 即使非 null 也不会自动重启；配置 revision 才重试。
 - **取消**：`ctx.effect` 的 guard 可接入 `AbortSignal`；agent 的 abort 通过取消在途迭代实现（[agent-framework §6](../agent-framework/runtime.md#6-取消与中断)）。取消与失败不同：取消后 `state` 回 PENDING 且不写错误。
 - **异步惯性**：TS 的 Promise 是 eager，`schedule()` 直接返回 Promise；宿主是惰性时（如 Rust future）需显式 spawn。我们使用 Bun/TS，取 eager 语义。

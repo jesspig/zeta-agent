@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ACCEPTANCE_SCHEMA,
   CRITERION_VERSION,
   GENERATOR_VERSION,
   ITEM_IDS,
+  ITEMS,
+  applyCiEvidenceBinding,
   applyAcceptedRisks,
+  validateAcceptanceMap,
+  ACCEPTANCE_MAP_PATH,
   assertAcceptedRisksDoNotUpgrade,
   buildSummaryFromLogs,
   evaluateItem,
@@ -163,6 +168,7 @@ describe("T-01 acceptance v2 故障注入与退出码", () => {
         context: context(),
         plan,
         runAcceptanceFn: async () => injected,
+        acceptanceMap: { path: "acceptance-map.json", entries: 49, specAcCount: 49, specAnchorChecked: false, failures: [], warnings: [] },
       });
       expect(code).toBe(1);
       const report = JSON.parse(readFileSync(join(dir, "acceptance-report.json"), "utf8"));
@@ -172,6 +178,7 @@ describe("T-01 acceptance v2 故障注入与退出码", () => {
       expect(report.items[0].commands[0].exitCode).toBe(7);
       expect(report.items[0].commands[0].log.sha256).toBe(sha256Hex(Buffer.from(logText)));
       expect(report.ciEvidence.result).toBe("unverified");
+      expect(report.acceptanceMap.entries).toBe(49);
       const markdown = readFileSync(join(dir, "acceptance-report.md"), "utf8");
       for (const line of summary.split("\n")) expect(markdown).toContain(line);
       expect(markdown).toContain(report.run.baseline.commit);
@@ -302,5 +309,122 @@ describe("T-01 Markdown 摘要与 acceptedRisk 边界", () => {
     expect(args.runId).toBe("r1");
     expect(() => parseArgs(["NOT_AN_ITEM"])).toThrow();
     expect(parseArgs([]).ids).toEqual([]);
+  });
+});
+
+describe("T-06 平台跳过门与 CI 绑定门", () => {
+  function commandResult(overrides = {}) {
+    return {
+      argv: ["bun", "test"],
+      cwd: ".",
+      exitCode: 0,
+      signal: null,
+      timedOut: false,
+      spawnError: null,
+      log: { path: "reports/evidence/acceptance/x.log", sha256: "0".repeat(64), bytes: 1 },
+      output: "exit=0\n",
+      expected: true,
+      ...overrides,
+    };
+  }
+
+  test("platformSensitive 条目在平台跳过时 fail，非平台条目不受影响", () => {
+    const sensitive = ITEMS.find((item) => item.id === "AC-23");
+    expect(sensitive.platformSensitive).toBe(true);
+    const item = { ...sensitive, note: undefined };
+    const result = evaluateItem(item, [commandResult()], { platformSkipped: ["linux-x64", "darwin-arm64"] });
+    expect(result.status).toBe("fail");
+    expect(result.reasonCodes.some((code) => code.startsWith("PLATFORM_TARGETS_SKIPPED"))).toBe(true);
+
+    const plain = evaluateItem({ id: "AC-01", title: "t" }, [commandResult()], { platformSkipped: ["linux-x64"] });
+    expect(plain.status).toBe("pass");
+    expect(plain.reasonCodes).toEqual([]);
+  });
+
+  test("平台门对全部平台敏感条目生效（AC-23/AC-24 都有对应门）", () => {
+    for (const id of ITEM_IDS) {
+      const item = ITEMS.find((candidate) => candidate.id === id);
+      const evaluated = evaluateItem({ ...item, note: undefined }, [], { platformSkipped: ["win32-arm64"] });
+      if (item.platformSensitive === true) {
+        expect(evaluated.status).toBe("fail");
+      }
+    }
+    expect(ITEMS.filter((item) => item.platformSensitive === true).map((item) => item.id))
+      .toEqual(["AC-23", "AC-24"]);
+  });
+
+  test("ciBound 条目在 CI 证据非 pass 时降级为 fail，绝不升级", () => {
+    const items = [
+      { id: "AC-23", ciBound: true, status: "pass", reasonCodes: [] },
+      { id: "AC-24", ciBound: true, status: "unverified", reasonCodes: ["SKELETON_NOT_EXECUTED"] },
+      { id: "AC-01", status: "pass", reasonCodes: [] },
+    ];
+    const unverified = { result: "unverified", verifier: "ci-evidence/1", reasonCodes: ["CI_EVIDENCE_NOT_PROVIDED"] };
+    const bound = applyCiEvidenceBinding(items, unverified);
+    expect(bound.find((item) => item.id === "AC-23").status).toBe("fail");
+    expect(bound.find((item) => item.id === "AC-23").reasonCodes).toContain("CI_EVIDENCE_NOT_BOUND");
+    expect(bound.find((item) => item.id === "AC-24").status).toBe("fail");
+    expect(bound.find((item) => item.id === "AC-01").status).toBe("pass");
+
+    const passingCi = { result: "pass", verifier: "ci-evidence/1", reasonCodes: [] };
+    expect(applyCiEvidenceBinding(items, passingCi).every((item) => item.status !== "fail" || items.find((o) => o.id === item.id).status === "fail"))
+      .toBe(true);
+    const failing = applyCiEvidenceBinding([{ id: "AC-23", ciBound: true, status: "fail", reasonCodes: ["X"] }], passingCi);
+    expect(failing[0].status).toBe("fail");
+  });
+
+  test("v2 文案：标题为 AC-01..AC-25，无 A36 残留", () => {
+    const report = {
+      schema: ACCEPTANCE_SCHEMA,
+      run: { id: "r", baseline: { ref: "b", commit: HEAD, sourceTreeHash: TREE, worktreeClean: true }, toolchain: {}, generator: { version: GENERATOR_VERSION, sourceHash: "h" } },
+      items: [{ id: "AC-01", title: "t", criterionVersion: CRITERION_VERSION, status: "unverified", evidence: [], summary: "", reasonCodes: ["SKELETON_NOT_EXECUTED"] }],
+      ciEvidence: { result: "unverified", verifier: "ci-evidence/1", reasonCodes: ["CI_EVIDENCE_NOT_PROVIDED"] },
+      partialRerun: { mode: "skeleton", reusedIds: [], rerunIds: ITEM_IDS, reasonCodes: ["SKELETON_NOT_EXECUTED"] },
+    };
+    const md = renderAcceptanceMarkdown(report);
+    expect(md.startsWith("# 验收报告 v2（AC-01..AC-25）")).toBe(true);
+    expect(md).not.toMatch(/A36/);
+    expect(md).toContain("historical，不可补证当前结论");
+  });
+});
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+ describe("T-10 AC→用例映射校验", () => {
+  function writeMap(root, map) {
+    const file = join(root, ACCEPTANCE_MAP_PATH);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(map), "utf8");
+  }
+  const entry = (ac, status, files = []) => ({ ac, task: "T-01", title: "t", specAnchor: `.handoff/spec/03-acceptance.md:20`, evidencePlan: "evidence/", status, tests: files.map((file) => ({ file, assertion: "a" })) });
+
+  test("49 条唯一映射通过；mapped 仓库锚点可读；本地产物缺席降级为 warning", () => {
+    const root = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    try {
+      const rows = Array.from({ length: 49 }, (_, i) => entry(`AC-${String(i + 1).padStart(2, "0")}`, i === 0 ? "mapped" : "pending", i === 0 ? ["scripts/check-current-ci.mjs", ".handoff/evidence/T-99/not-exist.mjs"] : []));
+      writeMap(root, { schema: 1, specAcCount: 49, entries: rows });
+      const result = validateAcceptanceMap(root, undefined, repoRoot);
+      expect(result.entries).toBe(49);
+      expect(result.failures).toEqual([]);
+      expect(result.warnings.some((w) => w.startsWith("ACCEPTANCE_MAP_LOCAL_ARTIFACT_ABSENT"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("映射缺失、重复、仓库锚点缺失与数量不符均拒绝", () => {
+    const root = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    const root2 = mkdtempSync(join(tmpdir(), "zeta-map-"));
+    try {
+      expect(() => validateAcceptanceMap(root)).toThrow(/ACCEPTANCE_MAP_MISSING/);
+      const dupRows = Array.from({ length: 49 }, (_, i) => entry(i === 1 ? "AC-01" : `AC-${String(i + 1).padStart(2, "0")}`, i === 0 ? "mapped" : "pending", i === 0 ? ["scripts/nope.mjs"] : []));
+      writeMap(root, { schema: 1, specAcCount: 49, entries: dupRows });
+      expect(() => validateAcceptanceMap(root)).toThrow(/ACCEPTANCE_MAP_VALIDATION_FAILED/);
+      writeMap(root2, { schema: 1, specAcCount: 48, entries: Array.from({ length: 48 }, (_, i) => entry(`AC-${String(i + 1).padStart(2, "0")}`, "pending")) });
+      expect(() => validateAcceptanceMap(root2)).toThrow(/ACCEPTANCE_MAP_INVALID/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(root2, { recursive: true, force: true });
+    }
   });
 });

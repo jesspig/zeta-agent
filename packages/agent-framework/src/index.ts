@@ -1,7 +1,9 @@
 export * from "./types";
+export * from "./agent-error";
 export * from "./runtime/agent";
 export * from "./runtime/inbox";
 export * from "./runtime/loop";
+export * from "./runtime/agent-loop";
 export * from "./runtime/decision";
 export * from "./runtime/core";
 export * from "./plugins/types";
@@ -35,6 +37,8 @@ export {
   isPreparedToolCall,
   resolveToolExecutionMode,
 } from "./tools/pipeline";
+export { fromPluginTool } from "./tools/contract";
+export * from "./tools/loadout";
 export type {
   PermissionBehavior,
   PermissionVerdict,

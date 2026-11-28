@@ -600,6 +600,27 @@ export function createView<T extends object>(ctx: Context): T {
   return ctx.proxy<T>();
 }
 
+/**
+ * 旧写法兼容访问器（T-25 / AC-25）：compat.registry.get(key) 与
+ * compat[someSymbol] 两种旧写法均可用——内部仍走 ctx.proxy() 的 committed
+ * view，UNDECLARED_ACCESS 门禁语义不变（兼容不旁路门禁）。
+ */
+export function createCompatAccessor<T extends object>(ctx: Context): T {
+  const view = ctx.proxy<T>();
+  const registryAccessor = {
+    get<K>(key: CoeffectKey<K>): K {
+      // committed view 的 symbol 索引：已声明键必有值（UNDECLARED_ACCESS 已在 proxy 层拦截）。
+      return (view as unknown as Record<PropertyKey, K>)[key.symbol] as K;
+    },
+  };
+  return new Proxy(view, {
+    get(target, prop, receiver) {
+      if (prop === "registry") return registryAccessor;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
 /** 可导入的函数式入口：use(ctx, component, config) 等价于 ctx.use(component, config)。 */
 export function use<P>(ctx: Context, component: Component<P>, config?: P): ContextFiber {
   return ctx.use(component, config);

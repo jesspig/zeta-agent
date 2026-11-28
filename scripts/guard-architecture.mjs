@@ -32,7 +32,9 @@ const moduleSpecifierPattern = /["']([^"']+)["']/g;
 
 // 只有模块语句行才可能包含真实的模块说明符。普通代码字符串、JSDoc 注释、
 // 测试夹具字符串中的说明符-shaped 字面量一律跳过，避免误报。
-const staticImportExportLine = /^\s*(?:import|export)\b/;
+// T-39：只认真实模块语句——排除 `export const/function/class/type` 中的普通字符串字面量
+// （如 defineKey("@zeta-agent/research", ...) 的 namespace 参数不是 import 说明符）。
+const staticImportExportLine = /^\s*(?:import\b|export\s+(?:\*|\{|default\b)|export\s+type\s*\{)/;
 const multilineFromLine = /^\s*\}\s*from\b/;
 const dynamicImportLine = /\bimport\s*\(/;
 const isModuleStatementLine = (line) =>
@@ -132,6 +134,9 @@ function walk(dir, predicate = () => true) {
   for (const entry of readdirSync(dir)) {
     if (ignoredDirectories.has(entry)) continue;
     const full = join(dir, entry);
+    // T-48：构建生成物（*.generated.ts）不是源码——build:local 产出的 embedded assets
+    // 含跨包相对路径，扫描它会产生假违规；生成的 seam 由产物清单校验而非架构守护。
+    if (!statSync(full).isDirectory() && full.endsWith(".generated.ts")) continue;
     if (statSync(full).isDirectory()) result.push(...walk(full, predicate));
     else if (predicate(full)) result.push(full);
   }

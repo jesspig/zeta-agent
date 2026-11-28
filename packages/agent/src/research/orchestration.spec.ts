@@ -15,7 +15,9 @@ import {
   createResumeController,
   createStrategyPlugin,
   resolveResearchEnablement,
-  runResearchLoop,
+  runResearchLoop as runResearchLoopRaw,
+  createFixtureTask,
+  createFixtureEvaluator,
 } from "./orchestration";
 import { createFilePromotionSealRegistry } from "./seal-registry";
 
@@ -65,6 +67,20 @@ function setup() {
     experienceStore: createExperienceStore(),
     surface: createEditableSurface("const target = 1; // @VERSION@\n"),
   };
+}
+
+
+
+/**
+ * T-35：既有 E2E 测试统一注入 fixture task/evaluator（合成仅在测试中使用）；
+ * 默认研究 profile 不注入 seam 时 orchestration 仍 fail-closed。
+ */
+function runResearchLoop(options: Parameters<typeof runResearchLoopRaw>[0]): ReturnType<typeof runResearchLoopRaw> {
+  return runResearchLoopRaw({
+    ...options,
+    ...(options.researchTask === undefined ? { researchTask: createFixtureTask("e2e-fixture") } : {}),
+    ...(options.researchEvaluator === undefined ? { researchEvaluator: createFixtureEvaluator() } : {}),
+  });
 }
 
 describe("T-22 ResearchProfile 默认禁用与显式启用", () => {

@@ -4,6 +4,7 @@
  * 报告只从本次运行的命令日志与退出码渲染：每项命令的原始输出落盘并记录 sha256，
  * Markdown 由同一份 JSON 生成，禁止合并历史报告或手工改判 pass。
  * 运行：bun scripts/acceptance-report.mjs [Axx ...] [--baseline=<sha>] [--ci-evidence=<path>] [--run-id=<id>]
+ * 骨架：bun scripts/acceptance-report.mjs --skeleton（只出结构与判据清单，不执行命令）
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -21,11 +22,10 @@ export const GENERATOR_VERSION = "2.1.0";
 export const CRITERION_VERSION = "zeta-criteria/ac01-ac25/1";
 const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000;
 
-const ITEMS = [
+export const ITEMS = [
   { id: "AC-01", title: "验收/发布报告绑定 commit、runId、日志哈希，fail 非零退出", commands: [
     { args: ["test", "scripts/acceptance-report.spec.mjs", "scripts/ci-evidence.spec.mjs", "scripts/release-check.spec.mjs", "scripts/check-current-ci.spec.mjs"], expect: "0 fail" },
-  ] },
-  { id: "AC-02", title: "RED 反例先失败，文档基线与研究映射无断链", commands: [
+  ] },  { id: "AC-02", title: "RED 反例先失败，文档基线与研究映射无断链", commands: [
     { args: ["scripts/red-gates.mjs"], expect: "0 RED" },
     { args: ["scripts/check_docs_links.mjs"], expect: "0 断链" },
   ] },
@@ -91,12 +91,12 @@ const ITEMS = [
   { id: "AC-22", title: "证据库不可变、effect span/OTLP 与两轮研究闭环", commands: [
     { args: ["test", "packages/agent/src/research", "packages/components/observability/src"], expect: "0 fail" },
   ] },
-  { id: "AC-23", title: "三平台真实 PTY 无 skip 与 CLI/RPC 全方法", commands: [
+  { id: "AC-23", title: "三平台真实 PTY 无 skip 与 CLI/RPC 全方法", platformSensitive: true, ciBound: true, commands: [
     { args: ["scripts/gate-pty.mjs"], expect: "PASS pty:host" },
     { args: ["test", "apps/zeta-cli/src", "packages/deploy/src/rpc.spec.ts"], expect: "0 fail" },
     { args: ["scripts/check-current-ci.mjs"], expect: "PASS current-ci" },
   ] },
-  { id: "AC-24", title: "12 target 运行证据、embedded bytes 与升级回滚", commands: [
+  { id: "AC-24", title: "12 target 运行证据、embedded bytes 与升级回滚", platformSensitive: true, ciBound: true, commands: [
     { args: ["run", "build:local"] },
     { args: ["scripts/guard-architecture.mjs"], expect: "架构守护通过" },
     { args: ["scripts/target-evidence.mjs"], expect: "PASS" },
@@ -112,6 +112,55 @@ const ITEMS = [
 
 export const ACCEPTANCE_SCHEMA = SCHEMA;
 export const ITEM_IDS = ITEMS.map((item) => item.id);
+export const ACCEPTANCE_MAP_PATH = ".handoff/evidence/T-10/acceptance-map.json";
+const SPEC_ACC_PATH = ".handoff/spec/03-acceptance.md";
+
+/**
+ * AC→用例映射校验（T-10）：49 条唯一；mapped 条目的仓库内测试锚点必须可读。
+ * .handoff/ 下的锚点是规划宿主本地产物（D-07：不纳入 Git），缺席记 warning 不算失败；
+ * 仓库内锚点缺席即失败（fail-closed）。
+ */
+export function validateAcceptanceMap(root = ROOT, readBytes = (p) => readFileSync(p), anchorRoot = root) {
+  const mapPath = resolve(root, ACCEPTANCE_MAP_PATH);
+  if (!existsSync(mapPath)) throw new Error(`ACCEPTANCE_MAP_MISSING: ${ACCEPTANCE_MAP_PATH}`);
+  const map = JSON.parse(readBytes(mapPath));
+  if (map?.schema !== 1 || map?.specAcCount !== 49 || !Array.isArray(map.entries) || map.entries.length !== 49) {
+    throw new Error("ACCEPTANCE_MAP_INVALID");
+  }
+  const failures = [];
+  const warnings = [];
+  const seen = new Set();
+  for (const entry of map.entries) {
+    if (typeof entry.ac !== "string" || !/^AC-\d{2}$/.test(entry.ac)) failures.push(`ACCEPTANCE_MAP_BAD_ID:${entry.ac}`);
+    if (seen.has(entry.ac)) failures.push(`ACCEPTANCE_MAP_DUPLICATE:${entry.ac}`);
+    seen.add(entry.ac);
+    if (entry.status !== "mapped" && entry.status !== "pending") failures.push(`ACCEPTANCE_MAP_BAD_STATUS:${entry.ac}`);
+    if (entry.status !== "mapped") continue;
+    for (const test of entry.tests ?? []) {
+      if (!test.file) { failures.push(`ACCEPTANCE_MAP_TEST_MISSING:${entry.ac}`); continue; }
+      if (test.file.startsWith(".handoff/")) {
+        if (!existsSync(resolve(anchorRoot, test.file))) warnings.push(`ACCEPTANCE_MAP_LOCAL_ARTIFACT_ABSENT:${entry.ac}:${test.file}`);
+        continue;
+      }
+      if (!existsSync(resolve(anchorRoot, test.file))) failures.push(`ACCEPTANCE_MAP_FILE_MISSING:${entry.ac}:${test.file}`);
+    }
+  }
+  let specAnchorChecked = false;
+  try {
+    const spec = String(readBytes(resolve(root, SPEC_ACC_PATH))).split(/\r?\n/);
+    for (const entry of map.entries) {
+      const lineNo = Number(entry.specAnchor?.split(":")[1]);
+      if (!Number.isInteger(lineNo) || !spec[lineNo - 1]?.includes(`| ${entry.ac} |`)) {
+        warnings.push(`ACCEPTANCE_MAP_SPEC_ANCHOR_UNVERIFIED:${entry.ac}`);
+      }
+    }
+    specAnchorChecked = true;
+  } catch {
+    warnings.push(`ACCEPTANCE_MAP_SPEC_FILE_ABSENT:${SPEC_ACC_PATH}`);
+  }
+  if (failures.length > 0) throw new Error(`ACCEPTANCE_MAP_VALIDATION_FAILED: ${failures.join("; ")}`);
+  return Object.freeze({ path: ACCEPTANCE_MAP_PATH, entries: map.entries.length, specAcCount: 49, specAnchorChecked, failures, warnings });
+}
 
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -148,18 +197,20 @@ export function parseArgs(argv = []) {
   let runId;
   let acceptedRisks;
   let expectedDigests;
+  let skeleton = false;
   for (const arg of argv) {
     if (arg.startsWith("--baseline=")) baseline = arg.slice("--baseline=".length);
     else if (arg.startsWith("--ci-evidence=")) ciEvidence = arg.slice("--ci-evidence=".length);
     else if (arg.startsWith("--run-id=")) runId = arg.slice("--run-id=".length);
     else if (arg.startsWith("--accepted-risks=")) acceptedRisks = arg.slice("--accepted-risks=".length);
     else if (arg.startsWith("--expected-digests=")) expectedDigests = arg.slice("--expected-digests=".length);
+    else if (arg === "--skeleton") skeleton = true;
     else if (arg.startsWith("--")) throw new Error(`UNKNOWN_OPTION: ${arg}`);
     else ids.push(arg);
   }
   const unknown = ids.filter((id) => !ITEM_IDS.includes(id));
   if (unknown.length > 0) throw new Error(`UNKNOWN_ITEM_ID: ${unknown.join(", ")}`);
-  return { ids, baseline, ciEvidence, runId, acceptedRisks, expectedDigests };
+  return { ids, baseline, ciEvidence, runId, acceptedRisks, expectedDigests, skeleton };
 }
 
 export function defaultRunGit(root = ROOT) {
@@ -284,7 +335,9 @@ export function evaluateItem(item, commandResults, options = {}) {
     if (commandStatus === "fail") status = "fail";
     else if (commandStatus === "blocked" && status !== "fail") status = "blocked";
   }
-  if (item.id === "A36") {
+  // 平台跳过门（T-06）：声明 platformSensitive 的条目（AC-23/AC-24）在平台 target 被跳过时必须 fail，
+  // skipped 不得逃逸为 pass；非平台条目不经过本门。
+  if (item.platformSensitive === true) {
     const skipped = options.platformSkipped ?? defaultPlatformSkip(options.root ?? ROOT);
     if (skipped.length > 0) {
       status = "fail";
@@ -417,6 +470,27 @@ export function applyAcceptedRisks(items, risks = []) {
   });
 }
 
+/**
+ * CI 绑定门（T-06）：声明 ciBound 的条目（AC-23/AC-24）必须绑定「本次基线 commit 的
+ * 已验证 CI 证据」；ciEvidence 非 pass（unverified/fail 或 headSha 不符）时降级为 fail。
+ * 只降级不升级：绝不会把 fail 改回 pass。
+ */
+export function applyCiEvidenceBinding(items, ciEvidence) {
+  const bound = ciEvidence?.result === "pass";
+  return items.map((item) => {
+    if (item.ciBound !== true || bound) return item;
+    if (item.status === "pass" || item.status === "unverified") {
+      return {
+        ...item,
+        status: "fail",
+        reasonCodes: [...new Set([...(item.reasonCodes ?? []), "CI_EVIDENCE_NOT_BOUND"])],
+        note: `${item.note ?? ""}；CI 绑定缺失：${(ciEvidence?.reasonCodes ?? ["CI_EVIDENCE_NOT_PROVIDED"]).join(", ")}`,
+      };
+    }
+    return item;
+  });
+}
+
 export function assertAcceptedRisksDoNotUpgrade(before, after) {
   const beforeById = new Map(before.map((item) => [item.id, item]));
   for (const item of after) {
@@ -440,7 +514,7 @@ export function renderAcceptanceMarkdown(report) {
   const blocked = count("blocked");
   const unverified = count("unverified");
   const lines = [
-    "# A1–A40 最终验收报告（v2）",
+    "# 验收报告 v2（AC-01..AC-25）",
     "",
     `- Schema：\`${report.schema}\``,
     `- Run ID：\`${report.run.id}\``,
@@ -463,8 +537,8 @@ export function renderAcceptanceMarkdown(report) {
     "",
     "## 待裁决项",
     "",
-    "- A36：本机仅 win32-x64 可安装/启动/升级/回滚，其余非宿主 target 不计 pass；需 CI 三平台矩阵补证。",
-    "- 供应链与 CI 证据未通过项保持 fail/unverified，不作为 A 项 pass 依据。",
+    "- 平台与 CI 绑定：AC-23/AC-24 声明 platformSensitive/ciBound，平台 target 被跳过或 CI 证据未绑定本次基线 commit 时必须 fail；历史 CI 证据（headSha 不符）一律 historical，不可补证当前结论。",
+    "- 供应链与 CI 证据未通过项保持 fail/unverified，不作为任何条目 pass 依据。",
     "",
   ];
   return lines.join("\n");
@@ -484,6 +558,42 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     mkdir = (path) => mkdirSync(path, { recursive: true }),
   } = deps;
   const context = deps.context ?? collectRunContext({ root, baselineArg: args.baseline, runIdArg: args.runId, runGit, now });
+  // AC→用例映射启动校验（T-10）：映射缺失或不可读即拒绝生成报告
+  const acceptanceMap = deps.acceptanceMap ?? validateAcceptanceMap(root);
+  if (acceptanceMap.warnings.length > 0) {
+    console.warn(`acceptance-map warnings: ${acceptanceMap.warnings.join("; ")}`);
+  }
+
+  // 骨架模式（T-04）：只生成结构与判据清单，不执行任何命令；
+  // 全部条目 unverified 且 reasonCodes 标记 SKELETON_NOT_EXECUTED，退出码非零，
+  // 骨架永远不能被当作验收结论（partialRerun 也会因缺日志哈希强制全量重跑）。
+  if (args.skeleton) {
+    const skeletonPlan = { mode: "skeleton", reusedIds: [], rerunIds: ITEM_IDS.slice(), reasonCodes: ["SKELETON_NOT_EXECUTED"] };
+    const skeletonItems = ITEMS.map((item) => ({
+      ...item,
+      status: "unverified",
+      commands: [],
+      evidence: [],
+      summary: "骨架条目：未执行（T-04 生成结构，T-46 全量重跑出具结论）",
+      reasonCodes: ["SKELETON_NOT_EXECUTED"],
+    }));
+    const report = {
+      schema: SCHEMA,
+      run: context,
+      items: skeletonItems,
+      ciEvidence: unverifiedCiEvidence("CI_EVIDENCE_NOT_PROVIDED"),
+      partialRerun: skeletonPlan,
+      acceptedRisks: [],
+      acceptanceMap: { path: acceptanceMap.path, entries: acceptanceMap.entries, specAcCount: acceptanceMap.specAcCount, specAnchorChecked: acceptanceMap.specAnchorChecked, warnings: acceptanceMap.warnings },
+    };
+    mkdir(reportDir);
+    writeText(join(reportDir, "acceptance-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    writeText(join(reportDir, "acceptance-report.md"), renderAcceptanceMarkdown(report));
+    const code = exitCodeForReport(report);
+    console.log(`acceptance v2 skeleton: run=${context.id} baseline=${context.baseline.commit} items=${skeletonItems.length} exit=${code}`);
+    return code;
+  }
+
   const previousPath = join(reportDir, "acceptance-report.json");
   const previous = existsSync(previousPath) ? JSON.parse(readText(previousPath)) : undefined;
   const plan = deps.plan ?? planPartialRerun({ ids: args.ids, previous, context, root });
@@ -517,7 +627,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const riskPath = isAbsolute(args.acceptedRisks) ? args.acceptedRisks : resolve(root, args.acceptedRisks);
     acceptedRisks = JSON.parse(readText(riskPath));
   }
-  const beforeRisks = items;
+  const beforeRisks = applyCiEvidenceBinding(items, ciEvidence);
+  items = beforeRisks;
   items = applyAcceptedRisks(items, acceptedRisks);
   assertAcceptedRisksDoNotUpgrade(beforeRisks, items);
 
@@ -528,6 +639,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     ciEvidence,
     partialRerun: plan,
     acceptedRisks,
+    acceptanceMap: { path: acceptanceMap.path, entries: acceptanceMap.entries, specAcCount: acceptanceMap.specAcCount, specAnchorChecked: acceptanceMap.specAnchorChecked, warnings: acceptanceMap.warnings },
   };
   mkdir(reportDir);
   writeText(join(reportDir, "acceptance-report.json"), `${JSON.stringify(report, null, 2)}\n`);

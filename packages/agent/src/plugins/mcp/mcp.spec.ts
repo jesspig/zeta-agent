@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createContext } from "@zeta-agent/framework";
+import type { CoreContextLike } from "@zeta-agent/agent-framework";
 import {
   createEgressPolicy,
   createExecutionBackend,
@@ -130,7 +131,7 @@ function setup(options: HarnessOptions) {
   let turn = 0;
   const agent = createAgent({
     includeBuiltins: false,
-    coreContext: ctx,
+    coreContext: ctx as unknown as CoreContextLike,
     ...(options.gate !== undefined ? { permissionGate: options.gate } : {}),
     ...(options.egressPolicy !== undefined ? { egressPolicy: options.egressPolicy } : {}),
     streamFn: async function* (): AsyncIterable<AgentStreamChunk> {

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, extname } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, extname } from "node:path";
+import { atomicWriteFileSync } from "@zeta-agent/security";
 import { realmForSpace, type Principal } from "@zeta-agent/capabilities";
 import type { ResearchMode } from "./frozen";
 
@@ -39,6 +40,8 @@ export type ExperienceOp = {
 
 export interface ExperienceStore {
   put(entry: ExperienceEntry): void;
+  /** T-36 显式 revision 更新路径（同 id put 会拒绝，必须显式调用本方法）。 */
+  putRevision(entry: ExperienceEntry): void;
   get(id: string): ExperienceEntry | undefined;
   all(): readonly ExperienceEntry[];
   query(criteria: ExperienceQuery): readonly ExperienceEntry[];
@@ -251,14 +254,36 @@ export function createInMemoryExperiencePersistence(): ExperiencePersistence {
 /** 文件适配器：code/scores/traces 等 evidence 字段完整 JSON 落盘，不持有有损摘要。 */
 export function createFileExperiencePersistence(filePath: string): ExperiencePersistence {
   if (typeof filePath !== "string" || filePath.length === 0) throw new Error("INVALID_EXPERIENCE_PATH");
+  const manifestPath = join(dirname(filePath), ".manifest.json");
   return {
     load() {
       if (!existsSync(filePath)) return undefined;
-      return JSON.parse(readFileSync(filePath, "utf8")) as ExperienceEntry[];
+      let parsed: ExperienceEntry[];
+      try {
+        parsed = JSON.parse(readFileSync(filePath, "utf8")) as ExperienceEntry[];
+      } catch (error) {
+        // 崩溃窗口破损：manifest 摘要不匹配/JSON 损坏 → 显式抛错（不静默当空库）。
+        throw new Error("EXPERIENCE_CORRUPT: " + (error instanceof Error ? error.message : String(error)));
+      }
+      if (!Array.isArray(parsed)) throw new Error("EXPERIENCE_CORRUPT: 非数组");
+      // 内容寻址校验：manifest 存在时必须逐字匹配当前文件摘要（防历史候选被改写）。
+      if (existsSync(manifestPath)) {
+        const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { digest?: string };
+        const current = createHash("sha256").update(JSON.stringify(parsed)).digest("hex");
+        if (typeof manifest.digest === "string" && manifest.digest !== current) {
+          throw new Error("EXPERIENCE_MANIFEST_MISMATCH: 证据文件已被改写");
+        }
+      }
+      return parsed;
     },
     save(entries) {
-      mkdirSync(dirname(filePath), { recursive: true });
-      writeFileSync(filePath, JSON.stringify(entries), "utf8");
+      // atomicWriteFileSync：临时文件 + rename，崩溃不留半截文件。
+      const content = JSON.stringify(entries);
+      atomicWriteFileSync(filePath, content);
+      atomicWriteFileSync(
+        manifestPath,
+        JSON.stringify({ digest: createHash("sha256").update(content).digest("hex"), count: entries.length })
+      );
     },
   };
 }
@@ -286,6 +311,16 @@ export function createExperienceStore(options: ExperienceStoreOptions = {}): Exp
   return {
     put(entry) {
       assertEntry(entry);
+      if (entries.has(entry.id)) {
+        throw new Error("EXPERIENCE_ID_CONFLICT: 同 id 不可覆盖（用 putRevision 显式更新）: " + entry.id);
+      }
+      entries.set(entry.id, cloneExperienceValue(entry) as ExperienceEntry);
+      persist();
+    },
+    putRevision(entry) {
+      // 显式 revision 更新路径：调用方必须明确意图，不静默覆盖。
+      assertEntry(entry);
+      if (!entries.has(entry.id)) throw new Error("EXPERIENCE_NOT_FOUND: " + entry.id);
       entries.set(entry.id, cloneExperienceValue(entry) as ExperienceEntry);
       persist();
     },

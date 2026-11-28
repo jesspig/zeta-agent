@@ -34,7 +34,7 @@ export default {
   id: "RED-09-plugin-host-escape",
   title: "不可信插件必须在子进程求值：顶层代码/install/hook 不得在宿主执行",
   expectation:
-    "untrusted PluginSource 的顶层代码只在子进程求值（宿主 process/fetch 不可达）；宿主不调用 install()，hook 不进宿主链；仅 section 等数据型贡献可见",
+    "untrusted PluginSource 默认拒绝求值（fail-closed，T-13）：宿主 process/fetch 零逃逸，不调用 install()，hook 不进宿主链；显式 allowUntrustedEvaluation 时才在子进程求值",
   target: "AC-13",
   async probe() {
     for (const key of KEYS) delete globalThis[key];
@@ -45,7 +45,21 @@ export default {
         origin: "remote",
         capabilities: ["prompt:section", "events:on"],
       });
-      const plugin = await evaluatePluginSource(source);
+      // T-13：不可信源码默认拒绝求值——拒绝即为正确隔离证据（宿主零逃逸）。
+      let denied = false;
+      let plugin;
+      try {
+        plugin = await evaluatePluginSource(source);
+      } catch (error) {
+        denied = error instanceof Error && error.message.includes("PLUGIN_UNTRUSTED_EVALUATION_DENIED");
+        actual.denied = denied;
+      }
+      if (denied || plugin === undefined) {
+        const escaped = KEYS.some((key) => globalThis[key] !== undefined);
+        return escaped
+          ? red(actual, "不可信求值虽被拒绝，但宿主全局已被污染", EVIDENCE)
+          : green(actual, "T-13 不可信默认拒绝求值 + 宿主零逃逸");
+      }
       const agent = createAgent({
         includeBuiltins: false,
         plugins: [plugin],

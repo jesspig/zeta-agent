@@ -85,4 +85,56 @@ describe("T-07 中央 retry 与取消", () => {
     expect(attempts).toBe(1);
     expect(chunks.at(-1)).toMatchObject({ type: "error", error: { code: "aborted" } });
   });
+
+  test("T-17 分层预算：network 独立限次，预算耗尽即终态失败", async () => {
+    let attempts = 0;
+    const stream: AgentStreamFn = async function* () {
+      attempts += 1;
+      yield { type: "error", error: { code: "network", message: "unreachable" } };
+    };
+    const chunks = await collect(withProviderRetry(stream, {
+      maxRetries: 5,
+      unreachableMaxRetries: 1,
+      sleep: async () => {},
+    })(request));
+    // 首次失败 + 1 次不可达预算 = 2 次尝试，之后预算熔断。
+    expect(attempts).toBe(2);
+    expect(chunks.at(-1)).toMatchObject({ type: "error", error: { code: "network" } });
+  });
+
+  test("T-17 retryOneShot：无论 maxRetries 只补试一次", async () => {
+    let attempts = 0;
+    const stream: AgentStreamFn = async function* () {
+      attempts += 1;
+      yield { type: "error", error: { code: "server", message: "down", status: 503 } };
+    };
+    const chunks = await collect(withProviderRetry(stream, {
+      maxRetries: 5,
+      retryOneShot: true,
+      sleep: async () => {},
+    })(request));
+    expect(attempts).toBe(2);
+    expect(chunks.at(-1)).toMatchObject({ type: "error" });
+  });
+
+  test("T-17 timeout 独立限次：不影响其他可重试类别的通用预算", async () => {
+    let attempts = 0;
+    const stream: AgentStreamFn = async function* () {
+      attempts += 1;
+      yield { type: "error", error: { code: "timeout", message: "timed_out", status: 408 } };
+    };
+    const chunks = await collect(withProviderRetry(stream, {
+      maxRetries: 3,
+      timeoutMaxRetries: 0,
+      sleep: async () => {},
+    })(request));
+    expect(attempts).toBe(1);
+    expect(chunks.at(-1)).toMatchObject({ type: "error", error: { code: "timeout" } });
+  });
+
+  test("T-17 content_policy 关键词归入 invalid_request（不可重试）", () => {
+    const classified = classifyProviderError({ code: "content_policy_violation", message: "blocked" });
+    expect(classified.kind).toBe("invalid_request");
+    expect(classified.retryable).toBe(false);
+  });
 });

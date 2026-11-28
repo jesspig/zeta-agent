@@ -1,8 +1,8 @@
 # 能力四态矩阵
 
 > **用途**：区分“组件存在”“显式注入可用”“默认启用”“验收通过”，避免把孤立测试或 seam 当作完整交付。
-> **基线**：`develop@af37607`（2026-11-26）。当前 CI 证据：三平台 39/39 job、1421 pass / 1 skip / 287 files。`develop @ 3c2ec55` / `develop f36f457` 为 historical 基线，不再表示当前状态。
-> **总验收**：运行 `bun scripts/acceptance-report.mjs` 与 `bun scripts/release-check.mjs`，生成物位于被忽略的 `reports/`；v2 契约已冻结（T-01）但尚未在当前基线重跑，不能宣称 40/40。发布流程见 [release-runbook](./release-runbook.md)。
+> **基线**：`develop@345782f`（2026-11-27，T-02 锚定；权威记录 `.handoff/evidence/D-00/baseline.json`）。CI 证据待按基线重采（T-07）；`develop@af37607`（三平台 39/39 job、1421 pass / 1 skip / 287 files）、`develop @ 3c2ec55` / `develop f36f457` 均为 historical 基线，不再表示当前状态。
+> **总验收**：运行 `bun scripts/acceptance-report.mjs` 与 `bun scripts/release-check.mjs`，生成物位于被忽略的 `reports/`；A1–A40 旧报告已归档（`reports/archive/2026-11-25-af37607/`），v2 骨架（AC-01..AC-25）已切换且全部 unverified，全量重跑前不得出具 40/40 或任何 pass 结论。发布流程见 [release-runbook](./release-runbook.md)。
 
 ## 状态口径
 
@@ -41,8 +41,8 @@
 | TUI/OpenTUI | 是 | 是 | 是 | 部分 | `packages/tui/src/{backend.contract,slots,runtime,pty,platform-matrix}.spec.ts*`；自定义 backend 接管、slots/keymap 热更新、虚拟滚动；本机仅 win32 PTY 可跑，macOS/Linux 分支由状态机+测试覆盖 |
 | CLI print/json/rpc | 是 | 是 | 是 | 部分 | `apps/zeta-cli/src/{headless-isolation,print-e2e}.spec.ts`、`packages/deploy/src/rpc.spec.ts`；RPC session control 为内存实现，真实 SessionStore 适配器可注入 |
 | Deploy local/daemon/remote | 是 | 是 | 部分 | 部分 | `packages/deploy/src/{daemon,remote,rpc,artifact,canonical,runtime-probes,grpc}.spec.ts`；daemon HTTP/token/heartbeat 与 remote SDK 真实可运行；默认 remote 仍是 HTTP JSON-RPC + gRPC 风格状态码；`packages/deploy/src/grpc.ts` 已有真实 wire-level gRPC server/client 组件，但完整 gRPC 控制面/remote 拓扑未完成（T-24 后续），A30 不写 pass |
-| Research/Promotion/Fitness | 是 | 是 | 否 | 部分 | `packages/agent/src/research/{frozen,promotion,guardrails,experience-library,fitness}.spec.ts`、`packages/deploy/src/fitness.budget-identity.spec.ts`；四道护栏与 A/B/回归门禁有独立 profile 专测，但证据库持久不可变、真实 effect span/OTLP 与两轮研究闭环（AC-22/T-22）未完成，默认不装配；不写“验收通过” |
-| Observability | 是 | 是 | 部分 | 部分 | `packages/components/observability/src/index.spec.ts`、`packages/agent/src/facade.a21a22.spec.ts`；logger/redactor 与 fiber 归因存在，OTLP 故障降级与 effect 树全量接线仍为 seam |
+| Research/Promotion/Fitness | 是 | 是 | 否 | 部分 | `packages/agent/src/research/{frozen,promotion,guardrails,experience-library,fitness}.spec.ts`、`packages/deploy/src/fitness.budget-identity.spec.ts`；四道护栏与 A/B/回归门禁有独立 profile 专测，真实 effect span/OTLP 与 ALS 上下文传播已实现（T-29）；**跨进程不可变证据库强保证仍为未完成项，交 T-36 独立验收**；两轮研究闭环默认不装配；不写“验收通过” |
+| Observability | 是 | 是 | 是 | 部分 | `packages/components/observability/src/{index,structured-log,redactor-plugin,context-propagation,metrics}.spec.ts`、`packages/framework/src/service-plugin.spec.ts`；T-26..T-30 已实现结构化日志/O_APPEND 文件 sink/默认脱敏/ALS span 上下文/SLO-metric-HUD；OTLP 端点注入由宿主装配（默认 opt-in），真实三平台投递由 CI 覆盖 |
 
 ## 机器可读装配清单（A39 自动一致的依据）
 
@@ -184,6 +184,6 @@
 | --- | --- | --- |
 | 完整 gRPC 控制面/remote 拓扑 | `packages/deploy/src/grpc.ts` 已有真实 wire-level server/client 组件；默认 remote 仍 HTTP JSON-RPC，完整拓扑未接线 | A30 不写 pass；组件存在 ≠ 默认启用 ≠ 验收通过；由 T-24 及后续任务补齐 |
 | 非宿主 target 运行态 | T-24 已把构建矩阵与运行矩阵分开：本机 12 target cross-build/static 逐项校验通过，运行证据为 1 native（win32-x64 真实启动/探针）+ 11 emulated（基于真实 embedded bytes 重放启动门禁，非 native）；CI 拆为 build-matrix 与 run-matrix | A36 不写 pass；emulated/skipped 均不冒充 native pass，非宿主 native 运行仍由 CI 宿主 job 覆盖 |
-| release-age | 3 个直接依赖发布不足 7 天（historical，2026-11-25 裁决） | 如实记录为已知风险，未改阈值；本轮任务列表止于 T-25，无 T-26，后续窗口待评估 |
+| release-age | 1 个直接发布不足 7 天（`solid-js`；T-44 刷新，真值 `reports/release-ages.json`） | 如实记录为已知风险，未改阈值；历史 3 项为 2026-11-25 快照，已按当前 registry 收敛 |
 | 系统级 sandbox backend | local-full 的 shell.start 由真实进程执行器支撑并声明 active；isolation/seccomp 仍 unsupported（Windows 平台受限），插件隔离子进程无系统级 seccomp/jail。T-24 权威探针：无进程内沙箱 API、0 个 native addon、Job Object 仅能经 PowerShell 进程外 P/Invoke 且不限制 fs/network、无 AppContainer 打包身份；WSL 发行版存在但不属于当前宿主生产路径 | 保持系统沙箱失败关闭，不写 active/pass；F-T12-01 已由 local-full 真实 shell 关闭；F-T13-01 维持未关闭（closure=unmet），证据见 reports/sandbox-feasibility.md，交 T-25 如实列出 |
-| 证据 v2 当前可复现性 | v2 契约冻结（T-01），当前基线尚未重跑全量 acceptance | 不宣称当前 40/40；须绑定 `develop@af37607` 与三平台 39/39 证据后重跑 |
+| 证据 v2 当前可复现性 | v2 骨架已切换（AC-01..AC-25，全部 unverified），当前基线尚未重跑全量 acceptance | 不宣称 40/40；重跑须绑定基线 commit 与 T-07 重采的三平台 CI 证据 |

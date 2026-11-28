@@ -108,6 +108,28 @@ export interface AgentState {
   readonly usage?: UsageSnapshot;
   readonly durationMs?: number;
   readonly responseId?: string;
+  /** 当前模型（runtime.md §3.2 公开形状）；framework 层持有最小描述符，不依赖 provider 包。 */
+  readonly model?: ModelDescriptor;
+  /** 思考级别（off/low/medium/high）；由装配层显式设置。 */
+  readonly thinkingLevel?: ThinkingLevel;
+  /** 本会话可用工具；赋值经 slice() 拷贝（见 withTools），外部突变不影响 state。 */
+  readonly tools?: readonly AgentToolRef[];
+}
+
+/** 模型最小描述符：provider/model 标识 + 展示名；运行时 client 由装配层持有。 */
+export interface ModelDescriptor {
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly label?: string;
+}
+
+/** 思考级别（runtime.md §3.2）；off 为默认关闭。 */
+export type ThinkingLevel = "off" | "low" | "medium" | "high";
+
+/** 工具最小引用面：状态层只登记名称与描述，执行句柄由工具管线解析。 */
+export interface AgentToolRef {
+  readonly name: string;
+  readonly description?: string;
 }
 
 export function createInitialState(overrides: Partial<AgentState> = {}): AgentState {
@@ -118,6 +140,48 @@ export function createInitialState(overrides: Partial<AgentState> = {}): AgentSt
     messages: [],
     ...overrides,
   };
+}
+
+/**
+ * tools 赋值（runtime.md §3.2：赋值 slice() 拷贝）——外部对原数组的 push/splice
+ * 不影响 state；state.tools 上的突变同样不回灌原数组。
+ */
+export function withTools<T extends AgentState>(state: T, tools: readonly AgentToolRef[]): T {
+  return { ...state, tools: tools.slice() };
+}
+
+/** messages 赋值：同 slice() 拷贝语义（直接 push 返回的数组不改变当前 state）。 */
+export function withMessages<T extends AgentState>(state: T, messages: readonly AgentMessage[]): T {
+  return { ...state, messages: messages.slice() };
+}
+
+/** model/thinkingLevel 赋值：值语义字段，浅拷贝 state 即可。 */
+export function withModel<T extends AgentState>(state: T, model: ModelDescriptor, thinkingLevel?: ThinkingLevel): T {
+  return { ...state, model, ...(thinkingLevel === undefined ? {} : { thinkingLevel }) };
+}
+
+/**
+ * systemPrompt 由 transcript system 消息回放（runtime.md §3.2）：
+ * content 为 string 直接取用；结构化 content 提取 text 型片段。
+ */
+export function replaySystemPrompt(messages: readonly AgentMessage[]): string {
+  const parts: string[] = [];
+  for (const message of messages) {
+    if (message.role !== "system") continue;
+    if (typeof message.content === "string") {
+      if (message.content.length > 0) parts.push(message.content);
+      continue;
+    }
+    if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        const record = part as { type?: unknown; text?: unknown };
+        if (record?.type === "text" && typeof record.text === "string" && record.text.length > 0) {
+          parts.push(record.text);
+        }
+      }
+    }
+  }
+  return parts.join("\n\n");
 }
 
 export function reduceState(state: AgentState, event: AgentEvent): AgentState {
@@ -143,11 +207,15 @@ export function reduceState(state: AgentState, event: AgentEvent): AgentState {
         ? (state.durationMs ?? 0) + message.durationMs
         : state.durationMs;
       const responseId = billable && typeof message.responseId === "string" ? message.responseId : state.responseId;
+      const messages = [...state.messages, message];
       return {
         ...state,
         isStreaming: false,
         streamingMessage: undefined,
-        messages: [...state.messages, message],
+        messages,
+        // system 消息落盘时 systemPrompt 由 transcript 回放（构造参数兼容：无 system
+        // 消息时保留 createInitialState 注入的初始值）。
+        ...(message.role === "system" ? { systemPrompt: replaySystemPrompt(messages) } : {}),
         ...(usage === undefined ? {} : { usage }),
         ...(durationMs === undefined ? {} : { durationMs }),
         ...(responseId === undefined ? {} : { responseId }),

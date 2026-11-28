@@ -1,3 +1,4 @@
+import { MAX_RETRY_DELAY_MS } from "@zeta-agent/agent-framework";
 import type { AgentStreamChunk, AgentStreamError, AgentStreamFn } from "../facade";
 
 export type ProviderErrorKind = "rate_limit" | "server" | "timeout" | "network" | "auth" | "invalid_request" | "aborted" | "unknown";
@@ -15,6 +16,12 @@ export interface ProviderRetryOptions {
   readonly sleep?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
   readonly now?: () => number;
   readonly random?: () => number;
+  /** T-17 分层预算：不可达（network）独立限次；与通用 maxRetries 分开计数。 */
+  readonly unreachableMaxRetries?: number;
+  /** T-17 分层预算：timeout 独立限次。 */
+  readonly timeoutMaxRetries?: number;
+  /** T-17 retryOneShot：无论 maxRetries，最多补试一次。 */
+  readonly retryOneShot?: boolean;
 }
 
 const RETRYABLE_STATUSES = new Set([408, 409, 425, 429, 500, 502, 503, 504, 529]);
@@ -32,6 +39,7 @@ export function classifyProviderError(value: unknown): ClassifiedProviderError {
   let kind: ProviderErrorKind = "unknown";
   if (code.includes("abort")) kind = "aborted";
   else if (status === 401 || status === 403 || code.includes("auth")) kind = "auth";
+  else if (code.includes("content_policy") || code.includes("contentpolicy")) kind = "invalid_request";
   else if (status === 429 || code.includes("rate_limit") || code.includes("quota")) kind = "rate_limit";
   else if (status !== undefined && status >= 500 || code.includes("server") || code.includes("internal")) kind = "server";
   else if (status === 408 || code.includes("timeout") || code.includes("timed_out")) kind = "timeout";
@@ -73,7 +81,8 @@ export function retryDelayMs(
   const maximum = options.maxBackoffMs ?? 30_000;
   const exponential = Math.min(maximum, initial * 2 ** Math.max(0, attempt));
   const jitter = (options.random?.() ?? 0.5) * Math.min(100, exponential);
-  return Math.min(maximum, Math.max(0, error.retryAfterMs ?? exponential + jitter));
+  // T-17：retry-after 与指数退避统一钳位 15min（防恶意/时钟漂移造成无界等待）。
+  return Math.min(maximum, MAX_RETRY_DELAY_MS, Math.max(0, error.retryAfterMs ?? exponential + jitter));
 }
 
 export async function sleepWithAbort(delayMs: number, signal?: AbortSignal): Promise<void> {
@@ -96,12 +105,18 @@ function errorChunk(error: AgentStreamError): AgentStreamChunk {
   return { type: "error", error };
 }
 
-/** 只在尚未对外产出内容/工具调用时重试，避免重复文本与副作用。 */
+/**
+ * 只在尚未对外产出内容/工具调用时重试，避免重复文本与副作用。
+ * T-17 分层预算：network/timeout 类按独立限次计数（默认各 1 次）；
+ * retryOneShot 模式下无论 maxRetries 只补试一次——防重试风暴。
+ */
 export function withProviderRetry(streamFn: AgentStreamFn, options: ProviderRetryOptions = {}): AgentStreamFn {
   const maxRetries = Math.max(0, options.maxRetries ?? 3);
   const sleep = options.sleep ?? sleepWithAbort;
   return async function* (request) {
     const isAborted = (): boolean => request.signal?.aborted === true;
+    const kindCounts = new Map<ProviderErrorKind, number>();
+    let oneShotSpent = false;
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
       let emitted = false;
       try {
@@ -133,6 +148,28 @@ export function withProviderRetry(streamFn: AgentStreamFn, options: ProviderRetr
         if (isAborted() || error.code === "aborted" || emitted || !classified.retryable || attempt >= maxRetries) {
           yield errorChunk(error);
           return;
+        }
+        // 分层预算：类别独立计数；预算耗尽即终态失败（重试风暴由预算熔断）。
+        const kind = classified.kind;
+        if (options.retryOneShot === true) {
+          if (oneShotSpent) {
+            yield errorChunk(error);
+            return;
+          }
+          oneShotSpent = true;
+        } else {
+          const budget =
+            kind === "network"
+              ? options.unreachableMaxRetries ?? Number.POSITIVE_INFINITY
+              : kind === "timeout"
+                ? options.timeoutMaxRetries ?? Number.POSITIVE_INFINITY
+                : Number.POSITIVE_INFINITY;
+          const used = kindCounts.get(kind) ?? 0;
+          if (used >= budget) {
+            yield errorChunk(error);
+            return;
+          }
+          kindCounts.set(kind, used + 1);
         }
         try {
           await sleep(retryDelayMs(attempt, error, options), request.signal);

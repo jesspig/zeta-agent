@@ -17,6 +17,10 @@ export interface CliArgs {
   readonly token?: string;
   /** remote 模式的 daemon HTTP 端点。 */
   readonly endpoint?: string;
+  /** T-38：有序配置覆盖（`--patch <key>=<value>`，可重复；后者覆盖前者）。 */
+  readonly patchLayer: readonly string[];
+  /** T-38：打印派生配置后退出（复用 deriveConfig/dumpConfig，不加载 TUI）。 */
+  readonly dumpConfig: boolean;
 }
 
 const MODE_FLAGS: Readonly<Record<string, CliMode>> = {
@@ -37,6 +41,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   let token: string | undefined;
   let endpoint: string | undefined;
   const watchDirs: string[] = [];
+  const patchLayer: string[] = [];
+  let dumpConfig = false;
   const promptParts: string[] = [];
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -51,6 +57,18 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     }
     if (arg === "--capabilities") {
       capabilities = true;
+      continue;
+    }
+    if (arg === "--dump-config") {
+      dumpConfig = true;
+      continue;
+    }
+    if (arg === "--patch") {
+      const value = argv[index + 1];
+      if (typeof value !== "string" || value.startsWith("--")) throw new Error("PATCH_VALUE_REQUIRED");
+      if (!value.includes("=")) throw new Error("PATCH_FORMAT_INVALID");
+      patchLayer.push(value);
+      index += 1;
       continue;
     }
     if (arg === "--profile") {
@@ -95,6 +113,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     profile: resolveAssemblyProfile(profile),
     capabilities,
     watchDirs,
+    patchLayer,
+    dumpConfig,
     ...(token === undefined ? {} : { token }),
     ...(endpoint === undefined ? {} : { endpoint }),
   };

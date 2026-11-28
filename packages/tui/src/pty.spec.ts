@@ -123,10 +123,12 @@ describe("T-23 真实 PTY 集成（本机必过，不 skip、不合成 escape �
     expect(result.rawModeMarkers).toBe(true);
   }, 15_000);
 
-  test("真实 PTY resize：window-change 上报被真实子进程确认", async () => {
+  test("真实 PTY resize：window-change 上报被真实子进程确认，exit 后二次 resize 不再写入", async () => {
     const result = await runPtyScenario("resize");
     expectRealPty(result);
     expect(result.resizeSequence).toBe(true);
+    // T-18：exit 后（destroy 完成）二次 resize 不得再写入（SIGWINCH 随 destroy 退订）。
+    expect(result.postExitResizeSequence).toBe(false);
   }, 15_000);
 
   test("真实 PTY 异常恢复：运行期异常后完整 App 仍复位终端", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createContext } from "@zeta-agent/framework";
+import type { CoreContextLike } from "@zeta-agent/agent-framework";
 import {
   createEgressPolicy,
   createExecutionBackend,
@@ -70,7 +71,7 @@ function setup(options: SetupOptions) {
   const ctx = createContext();
   const agent = createAgent({
     includeBuiltins: false,
-    coreContext: ctx,
+    coreContext: ctx as unknown as CoreContextLike,
     egressPolicy: createEgressPolicy(),
     streamFn: async function* () {
       yield "done";

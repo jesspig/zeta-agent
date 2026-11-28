@@ -549,4 +549,8 @@ export function createSpanCollector(options: {
 }
 
 export * from "./pipeline";
+export * from "./structured-log";
+export * from "./redactor-plugin";
+export * from "./context-propagation";
+export * from "./metrics";
 export * from "./spool";

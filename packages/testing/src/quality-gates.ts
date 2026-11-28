@@ -9,7 +9,8 @@ export type GateCategory =
   | "security"
   | "platform"
   | "supply-chain"
-  | "authenticity";
+  | "authenticity"
+  | "pty";
 /** local 门必须在当前机器通过；cross-platform/network 门可如实标记 skipped 或 unverified。 */
 export type GateScope = "local" | "cross-platform" | "network";
 
@@ -59,6 +60,7 @@ const CATEGORIES: readonly GateCategory[] = [
   "platform",
   "supply-chain",
   "authenticity",
+  "pty",
 ];
 
 function emptyCounts(): { pass: number; fail: number; skipped: number; unverified: number } {
@@ -138,6 +140,17 @@ export interface AuthenticityScan {
   readonly faultInjectionFiles: number;
   readonly mockOnlyFiles: number;
   readonly fakeTimerFiles: number;
+  readonly emptyAssertionFiles: number;
+}
+
+export interface AuthenticityBaseline extends Omit<AuthenticityScan, "emptyAssertionFiles"> {
+  /**
+   * 空断言文件数（T-08）：可选——显式声明才启用零容忍门（基线 0 且当前 0 才通过）；
+   * 未声明时向后兼容旧基线（旧基线只约定其他计数）。
+   */
+  readonly emptyAssertionFiles?: number;
+  /** fakeTimer 文件数的棘轮上限；超过即 fail（T-08）。 */
+  readonly fakeTimerFilesMax?: number;
 }
 
 const PUBLIC_API = /from\s+["'](?:@zeta-agent\/[\w-]+|(?:\.{1,2}\/)+(?:src\/)?index)["']/;
@@ -148,6 +161,73 @@ const FAULT_INJECTION =
 const MOCK = /\bmock\s*\(/;
 const EXPECT = /\bexpect\s*\(/;
 const FAKE_TIMER = /\b(?:setSystemTime|useFakeTimers)\s*\(/;
+/** 空断言：对字面量断言字面量（expect(1).toBe(1) / expect("x").toBe("x") 等），不具备验证力。 */
+const EMPTY_ASSERTION =
+  /\bexpect\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)\s*\.\s*toBe\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)/;
+
+/**
+ * 去除注释与字符串/模板字面量内容，避免把夹具字符串中的示例代码当作真实标记（T-08）。
+ * 正则字面量体不做特殊处理；其内部引号至多把本行剩余部分误判为字符串，
+ * 只会让匹配数偏少（安全方向：空断言门在计数 > 0 时才 fail）。
+ */
+export function stripCommentsAndLiterals(source: string): string {
+  let out = "";
+  let mode: "code" | "line" | "block" | "single" | "double" | "template" = "code";
+  const templateStack: string[] = [];
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    const next = i + 1 < n ? source[i + 1] : "";
+    if (mode === "code") {
+      if (ch === "/" && next === "/") { mode = "line"; i += 2; out += " "; continue; }
+      if (ch === "/" && next === "*") { mode = "block"; i += 2; out += " "; continue; }
+      if (ch === "'") { mode = "single"; i += 1; out += " "; continue; }
+      if (ch === '"') { mode = "double"; i += 1; out += " "; continue; }
+      if (ch === "`") { mode = "template"; i += 1; out += " "; continue; }
+      if (ch === "}" && templateStack[templateStack.length - 1] === "template") {
+        templateStack.pop();
+        mode = "template";
+        i += 1;
+        continue;
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (mode === "line") {
+      if (ch === "\n") { mode = "code"; out += "\n"; }
+      i += 1;
+      continue;
+    }
+    if (mode === "block") {
+      if (ch === "*" && next === "/") { mode = "code"; i += 2; } else { i += 1; }
+      continue;
+    }
+    if (mode === "single" || mode === "double") {
+      if (ch === "\\") { i += 2; continue; }
+      if ((mode === "single" && ch === "'") || (mode === "double" && ch === '"')) {
+        mode = "code";
+        i += 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    // mode === "template"
+    if (ch === "`") { mode = "code"; i += 1; continue; }
+    if (ch === "$" && next === "{") {
+      templateStack.push("template");
+      mode = "code";
+      i += 2;
+      out += " ";
+      continue;
+    }
+    if (ch === "\\") { i += 2; continue; }
+    i += 1;
+  }
+  return out;
+}
 
 /** 对测试源码文本做静态去伪扫描；不执行测试，仅统计可核查的真实性标记。 */
 export function scanAuthenticity(sources: readonly TestSource[]): AuthenticityScan {
@@ -159,6 +239,7 @@ export function scanAuthenticity(sources: readonly TestSource[]): AuthenticitySc
     faultInjectionFiles: 0,
     mockOnlyFiles: 0,
     fakeTimerFiles: 0,
+    emptyAssertionFiles: 0,
   };
   for (const source of sources) {
     const content = source.content;
@@ -168,13 +249,12 @@ export function scanAuthenticity(sources: readonly TestSource[]): AuthenticitySc
     if (FAULT_INJECTION.test(content)) result.faultInjectionFiles += 1;
     if (MOCK.test(content) && !EXPECT.test(content)) result.mockOnlyFiles += 1;
     if (FAKE_TIMER.test(content)) result.fakeTimerFiles += 1;
+    if (EMPTY_ASSERTION.test(stripCommentsAndLiterals(content))) result.emptyAssertionFiles += 1;
   }
   return result;
 }
 
-export type AuthenticityBaseline = AuthenticityScan;
-
-/** 棘轮：所有正向标记只允许不低于基线；mock-only 必须为零。 */
+/** 棘轮：所有正向标记只允许不低于基线；mock-only 与空断言必须为零；fakeTimer 不得超过上限。 */
 export function assertAuthenticityBaseline(
   current: AuthenticityScan,
   baseline: AuthenticityBaseline
@@ -195,6 +275,20 @@ export function assertAuthenticityBaseline(
   if (baseline.mockOnlyFiles !== 0 || current.mockOnlyFiles !== 0) {
     throw new Error(
       `MOCK_ONLY: 基线 ${baseline.mockOnlyFiles} / 当前 ${current.mockOnlyFiles} 个无断言的 mock-only 测试文件`
+    );
+  }
+  // 空断言为零容忍门：基线显式声明该字段时启用（旧基线对象不声明则不启用，保持向后兼容）
+  if (baseline.emptyAssertionFiles !== undefined && (baseline.emptyAssertionFiles !== 0 || current.emptyAssertionFiles !== 0)) {
+    throw new Error(
+      `EMPTY_ASSERTION: 基线 ${baseline.emptyAssertionFiles} / 当前 ${current.emptyAssertionFiles} 个含 expect(字面量).toBe(字面量) 空断言的测试文件`
+    );
+  }
+  if (
+    typeof baseline.fakeTimerFilesMax === "number" &&
+    current.fakeTimerFiles > baseline.fakeTimerFilesMax
+  ) {
+    throw new Error(
+      `FAKE_TIMER_RATCHET: fakeTimerFiles ${current.fakeTimerFiles} > max ${baseline.fakeTimerFilesMax}`
     );
   }
 }

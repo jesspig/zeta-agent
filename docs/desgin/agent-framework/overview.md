@@ -44,6 +44,21 @@ export interface AgentCoreOptions {
 
 `CoreContextLike` 最小接口：`effect()`, `use()`, `get()`, `set()`, `onDispose()`。不暴露完整 `Context`（避免 core 被上层 ctx 结构绑架）。
 
+### 包子路径清单（与 package.json exports 同步，T-25）
+
+| 子路径 | 内容 |
+| --- | --- |
+| `.` | 公开 facade（src/index.ts 全量导出，含 Context 兼容器 createCompatAccessor） |
+| `./context` | cordis effect/coeffect/fiber 语义单一入口（Context/createView/use/on/notify） |
+| `./objects` | 值对象工具 |
+| `./loader` | extension-policy / discovery（插件发现与审查） |
+| `./events` | 事件总线 |
+| `./observability` | 可观测性（诊断/观察者） |
+| `./types` | 公开类型（AgentTool/AgentPlugin/事件与钩子类型） |
+| `./package.json` | 包清单自省 |
+
+新增子路径必须同步本表与根 package.json 的 exports 字段（T-25 文档零漂移要求）。
+
 
 ## 文档关系
 

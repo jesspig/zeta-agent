@@ -82,6 +82,13 @@ export function telemetrySpoolLockPort(path: string): number {
   return 20_000 + hash.readUInt16BE(0) % 40_000;
 }
 
+// 进程内同端口持有标记：路径 hash 碰撞时，第二个实例在 TCP listen 前先按 timeout 确定等待，
+// 避免全量并行下 EADDRINUSE 轮询的时序 flaky；跨进程互斥仍由 TCP listen 保证。
+// 进程内互斥按「真实路径身份」而非 hash 后的端口：不同路径即便 hash 碰撞也互不阻塞；
+// 同路径（Windows 大小写别名/多实例）才共享锁——跨进程互斥仍由 TCP listen 保证。
+const localPathHeld = new Map<string, boolean>();
+const serverPaths = new WeakMap<Server, string>();
+
 function sleep(delayMs: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, delayMs));
 }
@@ -102,15 +109,31 @@ function listen(server: Server, port: number): Promise<void> {
   });
 }
 
-async function acquirePortLock(port: number, timeoutMs: number, retryMs: number): Promise<Server> {
+async function acquirePortLock(port: number, identity: string, timeoutMs: number, retryMs: number): Promise<Server> {
   const deadline = Date.now() + timeoutMs;
+  while (localPathHeld.get(identity) === true) {
+    if (Date.now() >= deadline) throw new Error("TELEMETRY_SPOOL_LOCK_TIMEOUT");
+    await sleep(retryMs);
+  }
+  // EACCES（Windows excludedportrange / 保留端口）时改用相邻端口：进程内互斥已按
+  // 真实路径 identity 保证，端口只承担跨进程互斥，换端口不破坏同路径语义。
+  let effectivePort = port;
+  let retries = 0;
   for (;;) {
     const server = createServer((socket) => socket.destroy());
     try {
-      await listen(server, port);
+      await listen(server, effectivePort);
+      localPathHeld.set(identity, true);
+      serverPaths.set(server, identity);
       return server;
     } catch (error) {
-      if (errorCode(error) !== "EADDRINUSE") throw error;
+      const code = errorCode(error);
+      if (code === "EACCES" && retries < 64) {
+        effectivePort = effectivePort >= 65000 ? 20000 : effectivePort + 1;
+        retries += 1;
+        continue;
+      }
+      if (code !== "EADDRINUSE") throw error;
       if (Date.now() >= deadline) throw new Error("TELEMETRY_SPOOL_LOCK_TIMEOUT");
       await sleep(retryMs);
     }
@@ -120,6 +143,9 @@ async function acquirePortLock(port: number, timeoutMs: number, retryMs: number)
 function closePortLock(server: Server): Promise<void> {
   return new Promise((resolveClose, rejectClose) => {
     server.close((error) => {
+      const heldPath = serverPaths.get(server);
+      serverPaths.delete(server);
+      if (heldPath !== undefined) localPathHeld.set(heldPath, false);
       if (error !== undefined && errorCode(error) !== "ERR_SERVER_NOT_RUNNING") rejectClose(error);
       else resolveClose();
     });
@@ -206,6 +232,8 @@ async function syncDirectory(path: string): Promise<void> {
 
 export function createFileTelemetrySpool<T>(options: FileTelemetrySpoolOptions): FileTelemetrySpool<T> {
   const path = options.path;
+  // 进程内锁身份：规范化绝对路径，Windows 大小写折叠（与 telemetrySpoolLockPort 的 identity 口径一致）。
+  const resolvedPath = process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
   const port = telemetrySpoolLockPort(path);
   const createId = options.createId ?? randomUUID;
   const lockTimeoutMs = options.lockTimeoutMs ?? 5_000;
@@ -228,7 +256,7 @@ export function createFileTelemetrySpool<T>(options: FileTelemetrySpoolOptions):
   const ensureLock = (): Promise<Server> => {
     if (heldServer !== undefined) return Promise.resolve(heldServer);
     if (acquiring !== undefined) return acquiring;
-    acquiring = acquirePortLock(port, lockTimeoutMs, lockRetryMs).then((server) => {
+    acquiring = acquirePortLock(port, resolvedPath, lockTimeoutMs, lockRetryMs).then((server) => {
       heldServer = server;
       return server;
     }).finally(() => {

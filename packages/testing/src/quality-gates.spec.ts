@@ -7,6 +7,7 @@ import {
   parseSbomFromLockfile,
   renderMarkdown,
   scanAuthenticity,
+  stripCommentsAndLiterals,
   summarizeReport,
   type GateResult,
   type QualityReport,
@@ -169,6 +170,63 @@ rmSync(path, { recursive: true });`,
         fakeTimerFiles: 0,
       })
     ).toThrow(/AUTHENTICITY_BASELINE/);
+  });
+
+  test("T-08 空断言扫描：真实代码命中，夹具字符串与注释不命中", () => {
+    const real = scanAuthenticity([
+      { path: "a.spec.ts", content: 'test("x", () => { expect(1).toBe(1); });' },
+      { path: "b.spec.ts", content: 'test("y", () => { expect("a").toBe("a"); expect(true).toBe(true); });' },
+    ]);
+    expect(real.emptyAssertionFiles).toBe(2);
+
+    const fixtureOnly = scanAuthenticity([
+      {
+        path: "fixture.spec.ts",
+        content: [
+          "const SNIPPET = `expect(1).toBe(1);`;",
+          'const MSG = "expect(2).toBe(2)";',
+          "// expect(3).toBe(3)",
+          "/* expect(4).toBe(4) */",
+          'test("real", () => { expect(sum(1, 2)).toBe(3); });',
+        ].join("\n"),
+      },
+    ]);
+    expect(fixtureOnly.emptyAssertionFiles).toBe(0);
+    expect(stripCommentsAndLiterals('const SNIPPET = `expect(1).toBe(1);`; // real')).not.toContain("expect(1)");
+  });
+
+  test("T-08 空断言与 mock-only 同为零容忍；fakeTimer 超上限即 fail", () => {
+    const base = {
+      files: 1,
+      publicApiImports: 0,
+      realAsyncFiles: 0,
+      parallelFiles: 0,
+      faultInjectionFiles: 0,
+      mockOnlyFiles: 0,
+      fakeTimerFiles: 1,
+      emptyAssertionFiles: 0,
+    };
+    expect(() =>
+      assertAuthenticityBaseline(
+        { ...base, emptyAssertionFiles: 1 },
+        { ...base, fakeTimerFilesMax: 1 }
+      )
+    ).toThrow(/EMPTY_ASSERTION/);
+    expect(() =>
+      assertAuthenticityBaseline(
+        { ...base, fakeTimerFiles: 2 },
+        { ...base, fakeTimerFilesMax: 1 }
+      )
+    ).toThrow(/FAKE_TIMER_RATCHET/);
+    expect(() =>
+      assertAuthenticityBaseline(
+        { ...base, fakeTimerFiles: 1 },
+        { ...base, fakeTimerFilesMax: 1 }
+      )
+    ).not.toThrow();
+    expect(() =>
+      assertAuthenticityBaseline({ ...base, fakeTimerFiles: 3 }, base)
+    ).not.toThrow();
   });
 });
 

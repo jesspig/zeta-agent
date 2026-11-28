@@ -92,6 +92,8 @@ async function probeResearchOrchestration() {
     createStrategyPlugin,
     resolveResearchEnablement,
     runResearchLoop,
+    createFixtureTask,
+    createFixtureEvaluator,
   } = await import("../../packages/agent/src/research/orchestration.ts");
 
   if (!assertResearchNotInDefaultAssembly() || resolveResearchEnablement({ profile: "research" }).enabled) {
@@ -124,6 +126,9 @@ async function probeResearchOrchestration() {
     },
     rounds: 2,
   };
+  // T-35：研究轨默认需显式注入 task/evaluator（fail-closed）。
+  options.researchTask = createFixtureTask("red16");
+  options.researchEvaluator = createFixtureEvaluator();
   let run;
   try {
     run = runResearchLoop(options);

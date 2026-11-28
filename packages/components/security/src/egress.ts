@@ -158,11 +158,24 @@ function readOutboundRequest(input: Parameters<typeof fetch>[0], init?: RequestI
   };
 }
 
+/** 单跳审计记录（T-16 步骤 4）：逐跳策略裁决可核查，拒绝与放行都留痕。 */
+export interface EgressHopRecord {
+  readonly ts: number;
+  readonly hop: number;
+  readonly host: string;
+  readonly port: number;
+  readonly decision: "allowed" | "denied";
+  /** denied 时的拒绝原因（EGRESS_DENIED / DNS_DENIED / EGRESS_ENFORCER_FAILED 等）。 */
+  readonly reason?: string;
+}
+
 export interface EgressGatewayOptions {
   readonly policy: EgressPolicy;
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
   readonly enforcers?: readonly EgressEnforcer[];
+  /** 逐跳审计：每跳策略裁决后回调；缺省无审计（调用方装配时显式提供）。 */
+  readonly onHop?: (record: EgressHopRecord) => void;
 }
 
 export interface EgressGateway {
@@ -182,17 +195,33 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
   const policy = options.policy;
   const dns = options.dns ?? createDnsGate(policy);
   const enforcers = options.enforcers ?? [];
+  const onHop = options.onHop;
 
   function assert(url: string): void {
     const target = resolveEgressTarget(url);
     assertEgressAllowed(policy, target);
     for (const enforcer of enforcers) enforcer.enforce(target);
+    onHop?.({ ts: Date.now(), hop: 0, host: target.host, port: target.port, decision: "allowed" });
   }
 
-  function checkHop(url: string): void {
+  function checkHop(url: string, hop: number): void {
     const target = resolveEgressTarget(url);
-    assertEgressAllowed(policy, target);
-    for (const enforcer of enforcers) enforcer.enforce(target);
+    const deny = (): never => {
+      onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "denied", reason: "EGRESS_DENIED" });
+      throw new Error("EGRESS_DENIED");
+    };
+    if (policy.denyAlways.some((rule) => matches(rule, target))) deny();
+    if (!policy.allow.some((rule) => matches(rule, target))) deny();
+    try {
+      for (const enforcer of enforcers) enforcer.enforce(target);
+    } catch (error) {
+      onHop?.({
+        ts: Date.now(), hop, host: target.host, port: target.port,
+        decision: "denied", reason: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "allowed" });
   }
 
   return {
@@ -206,8 +235,18 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
       let origin = new URL(url).origin;
 
       for (let hop = 0; hop <= MAX_EGRESS_REDIRECTS; hop += 1) {
-        checkHop(url);
-        await dns.lookup(resolveEgressTarget(url).host);
+        checkHop(url, hop);
+        const hopTarget = resolveEgressTarget(url);
+        try {
+          await dns.lookup(hopTarget.host);
+        } catch (error) {
+          // DNS 层拒绝同样逐跳留痕：默认拒绝不是静默失败。
+          onHop?.({
+            ts: Date.now(), hop, host: hopTarget.host, port: hopTarget.port,
+            decision: "denied", reason: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        }
 
         const hopInit: RequestInit & { duplex?: string } = {
           ...outbound.rest,
