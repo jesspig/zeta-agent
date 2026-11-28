@@ -61,3 +61,4 @@ export type {
   SinkResolution,
   Span,
 } from "./observability";
+export * from "./service-plugin";

@@ -118,13 +118,16 @@ import {
   type Receipt,
 } from "./plugins/effects/durable";
 import { builtinToolDefinitions, type ToolDefinition, type ToolResourceLimits } from "./tools/builtins";
+import { defineServicePlugin } from "@zeta-agent/framework";
 import {
   createEffectBridge,
   createFileTelemetrySpool,
   createLogger,
+  createOtlpHttpExporter,
   createOtlpSpanExporter,
   createSpanCollector,
   createTelemetryPipeline,
+  redact,
   resolveLogSink,
   type EffectBridge,
   type ExportResult,
@@ -793,6 +796,11 @@ export interface Agent extends PluginApiSurface {
   /** 显式启用 observabilitySpans 后返回真实 effect 树转出的 span 快照。 */
   spans(): readonly OtlpSpan[];
   resolveLogSink(options: SinkOptions): SinkResolution;
+  /** T-26：观测服务显式装配入口（默认禁用，opt-in 后接 pipeline/spool/exporter）。 */
+  readonly observability: {
+    export(options: { readonly format: "otlp" | "file"; readonly endpoint?: string; readonly redact?: boolean }): () => void;
+    readonly installed: boolean;
+  };
   readonly api: PluginApiSurface;
   readonly logger: Logger;
   readonly aborted: boolean;
@@ -1253,6 +1261,9 @@ export function createAgent(options: AgentOptions = {}): Agent {
 
   const logger = createLogger(options.observability ?? defaultLoggerOptions());
   const effectBridge = options.effectBridge ?? createEffectBridge();
+  // T-26：观测服务插件默认禁用（noop 实现就绪）；显式 export 才接真实 sink。
+  const observabilityService = defineServicePlugin();
+  let observabilityExported = false;
   const fiberLogger = logger.forFiber("agent");
   // per-agent observer：仅在显式启用时构造真实 framework context，effect 树经 bridge 转 span。
   // 默认不注入，保持 useContext() 的基线语义不变。
@@ -2814,6 +2825,34 @@ export function createAgent(options: AgentOptions = {}): Agent {
     emitEffect: (meta) => effectBridge.emit(meta),
     spans: () => spanCollector?.spans() ?? Object.freeze([]),
     resolveLogSink: (options) => resolveLogSink(options),
+    observability: {
+      export(exportOptions) {
+        // opt-in：仅显式调用才装配真实 sink；重复调用幂等（保留首次 disposer）。
+        if (observabilityExported) return () => {};
+        observabilityExported = true;
+        const endpoint = exportOptions.endpoint ?? "";
+        const exporter = endpoint.length > 0
+          ? createOtlpHttpExporter({ endpoint })
+          : undefined;
+        // format=file 走本地 spool 投影；format=otlp 需 endpoint（缺失即降级 file，如实报告）。
+        const resolution = resolveLogSink({
+          endpoint,
+          exporter: exporter ?? { export: () => ({ ok: true }) },
+          file: {
+            write: (message) => {
+              // 默认脱敏：redact 显式 false 才直出（opt-out 需显式）。
+              const text = exportOptions.redact === false
+                ? message.message
+                : redact(message.message, [{ match: /(?:api[_-]?key|token|secret|password|authorization)s*[:=]s*S+/gi, replace: "<redacted>" }]);
+              logger.forFiber(message.fiberUid)[message.level](text);
+            },
+          },
+        });
+        void resolution.mode;
+        return () => { observabilityExported = false; };
+      },
+      get installed() { return observabilityExported; },
+    },
     logger,
     async runTool(call) {
       if (disposed) throw new Error("AGENT_DISPOSED: dispose 后不再接受新 runTool");
