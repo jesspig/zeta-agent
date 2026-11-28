@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./agent-error";
 export * from "./runtime/agent";
 export * from "./runtime/inbox";
 export * from "./runtime/loop";
