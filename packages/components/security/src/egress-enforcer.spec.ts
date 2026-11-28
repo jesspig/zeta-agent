@@ -151,7 +151,7 @@ describe("T-16 平台层 EgressEnforcer 生产实例", () => {
     const hops: string[] = [];
     const gateway = createEgressGateway({
       policy,
-      fetch: (async () => new Response("ok")) as typeof fetch,
+      fetch: (async () => new Response("ok")) as unknown as typeof fetch,
       enforcers,
       onHop: (record) => hops.push(`${record.host}:${record.port}:${record.decision}`),
     });

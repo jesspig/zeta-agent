@@ -609,7 +609,8 @@ export function createCompatAccessor<T extends object>(ctx: Context): T {
   const view = ctx.proxy<T>();
   const registryAccessor = {
     get<K>(key: CoeffectKey<K>): K {
-      return (view as unknown as Record<PropertyKey, K>)[key.symbol];
+      // committed view 的 symbol 索引：已声明键必有值（UNDECLARED_ACCESS 已在 proxy 层拦截）。
+      return (view as unknown as Record<PropertyKey, K>)[key.symbol] as K;
     },
   };
   return new Proxy(view, {

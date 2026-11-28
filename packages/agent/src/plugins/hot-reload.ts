@@ -196,7 +196,7 @@ export function isolatedPluginContribution(instance: IsolatedUnitInstance, fallb
   /** 溯源：宿主侧安装物携带隔离求值的 origin/digest/信任级别，走同一审查入口（T-14）。 */
   source: string | undefined;
   digest: string;
-  trusted: boolean;
+  trusted: boolean | undefined;
 } {
   return {
     kind: "AgentPlugin",
@@ -248,7 +248,7 @@ export function createPluginHotReloader<THandle = unknown>(
     evaluate: async (artifact: BuildArtifact) => {
       const instance = await baseEvaluate(artifact);
       const plugin = (instance as { plugin?: IsolatedPlugin }).plugin;
-      if (plugin !== null && typeof plugin === "object" && typeof plugin.terminate === "function") {
+      if (plugin !== undefined && typeof plugin.terminate === "function") {
         livePlugins.push(plugin);
       }
       return instance;

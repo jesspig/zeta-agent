@@ -13,6 +13,7 @@ import { AgentPluginManager, type PluginPipelineConfig } from "../plugins/manage
 import { createContributionHost, type ContributionHost } from "../plugins/contribution-host";
 import { DEFAULT_PLUGIN_REALM } from "../plugins/registry";
 import type { AgentPlugin } from "../plugins/types";
+import type { CoeffectKey, Effect } from "@zeta-agent/framework";
 import {
   createEventStream,
   type AgentEvent,
@@ -49,7 +50,12 @@ const UNSUPPORTED_CAPABILITIES: Capabilities = Object.freeze({
  * use/set/onDispose 为 core 提供的实现——set 写本地值（get 在 base 未命中时回落），
  * use/onDispose 的逆操作按 LIFO 撤销（dispose 逆序执行）。
  */
-function createCoreContext(base: CoreContextLike | undefined): CoreContextLike & { dispose: () => void } {
+export function createCoreContext(
+  base?:
+    | CoreContextLike
+    | { get<T>(key: CoeffectKey<T>): T; effect(callback: (ctx: CoreContextLike) => Effect, label?: string): Disposer }
+    | undefined
+): CoreContextLike & { dispose: () => void } {
   const values = new Map<symbol, unknown>();
   const reversals: (() => void)[] = [];
   return {
@@ -125,7 +131,7 @@ function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], a
   if (input === null || typeof input !== "object" || typeof (input as AgentMessage).role !== "string") {
     throw new Error(`${api}: expected AgentMessage or AgentMessage[]`);
   }
-  return [input];
+  return [input as AgentMessage];
 }
 
 function createSharedEventBus(): EventBus {

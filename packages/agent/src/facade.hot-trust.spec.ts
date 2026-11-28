@@ -27,7 +27,7 @@ describe("T-14 热替换信任审查", () => {
       contributions: [
         { kind: "tool", tool: { name: "nope", execute: async () => "nope" } },
         { kind: "section", text: "DATA:ok" },
-        { kind: "wrap", name: "nope-wrap", handler: (event) => event },
+        { kind: "wrap", name: "nope-wrap", handler: (event) => { void event; } },
         { kind: "hook", event: "afterToolCall", handler: () => {} },
       ],
     };

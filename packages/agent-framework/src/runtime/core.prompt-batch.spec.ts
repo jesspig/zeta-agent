@@ -49,11 +49,11 @@ describe("T-21 批量与单条 Agent API", () => {
   test("steer 批量：顺序与单条完全一致（nextTurn push 保序）", async () => {
     const agent = makeAgent([]);
     agent.steer([user("s1"), user("s2"), user("s3")]);
-    const batched = (agent as unknown as { inbox: { poll: (target: string) => AgentMessage[] } }).inbox.poll("nextTurn");
+    const batched = (agent as unknown as { inbox: { poll: (target: string) => { body: AgentMessage }[] } }).inbox.poll("nextTurn");
     expect(batched.map((message) => message.body.content)).toEqual(["s1", "s2", "s3"]);
 
     agent.steer(user("single"));
-    const single = (agent as unknown as { inbox: { poll: (target: string) => AgentMessage[] } }).inbox.poll("nextTurn");
+    const single = (agent as unknown as { inbox: { poll: (target: string) => { body: AgentMessage }[] } }).inbox.poll("nextTurn");
     expect(single.map((message) => message.body.content)).toEqual(["single"]);
   });
 
@@ -61,7 +61,7 @@ describe("T-21 批量与单条 Agent API", () => {
     const agent = makeAgent([]);
     agent.followUp([user("f1"), user("f2")]);
     agent.followUp(user("f3"));
-    const polled = (agent as unknown as { inbox: { poll: (target: string) => AgentMessage[] } }).inbox.poll("followUp");
+    const polled = (agent as unknown as { inbox: { poll: (target: string) => { body: AgentMessage }[] } }).inbox.poll("followUp");
     expect(polled.map((message) => message.body.content)).toEqual(["f1", "f2", "f3"]);
   });
 
@@ -78,8 +78,8 @@ describe("T-21 批量与单条 Agent API", () => {
     const running = agent.prompt([user("a"), user("b")]);
     await Bun.sleep(1);
     agent.abort();
-    const result = await running;
-    expect(result.at(-1)?.stopReason ?? (agent as unknown as { state: { errorMessage?: string } }).state.errorMessage === undefined ? "aborted-or-done" : "error").toBe("aborted-or-done");
+    const result = await running; // abort 后 run 正常 resolve（不抛未处理异常）
+    expect(Array.isArray(result)).toBe(true);
     // 关键断言：abort 后 run 终止且不抛未处理异常；消息不重复。
     const users = (agent as unknown as { state: { messages: readonly AgentMessage[] } }).state.messages.filter((m) => m.role === "user");
     expect(users.length).toBeLessThanOrEqual(2);

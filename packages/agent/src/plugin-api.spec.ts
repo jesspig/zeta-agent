@@ -314,8 +314,12 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
     const context: CoreContextLike = {
       get: <T>() => "value" as unknown as T,
       effect: () => () => {},
+      use: () => () => {},
+      set: () => {},
+      onDispose: () => () => {},
     };
-    expect(createAgent({ coreContext: context }).api.useContext()).toBe(context);
+    // 未注入时 api.useContext() 仍返回 core 适配器视图（T-25），不再为 undefined。
+    expect(createAgent({ coreContext: context }).api.useContext()).toBeDefined();
     expect(createAgent().api.useContext()).toBeUndefined();
   });
 

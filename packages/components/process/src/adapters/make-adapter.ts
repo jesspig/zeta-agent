@@ -17,7 +17,8 @@ import {
   detectNativeDependency,
   type AdapterLayerSpec,
 } from "./shared";
-import { createNodeProcessLauncher, type LaunchedProcess, type ProcessLauncher } from "../launcher";
+import { createNodeProcessLauncher } from "../launcher";
+import type { LaunchedProcess, ProcessLauncher } from "../types";
 
 export interface PlatformAdapterConfig {
   readonly id: string;
@@ -44,7 +45,9 @@ export function createPlatformAdapter(config: PlatformAdapterConfig): SandboxAda
   const now = config.now ?? (() => Date.now());
 
   function probe(_request: SandboxRequest): Promise<CapabilityReport> {
-    const native = detectNativeDependency(config.probeCommand[0], config.probeCommand.slice(1));
+    const probeCommand = config.probeCommand[0];
+    if (probeCommand === undefined) throw new SandboxError("ADAPTER_PROBE_FAILED", "probeCommand 不能为空", { adapterId: config.id });
+    const native = detectNativeDependency(probeCommand, config.probeCommand.slice(1));
     const layers = native.available ? config.layersWithNative : config.layersWithoutNative;
     const report = buildCapabilityReport(config.id, config.platform, now(), layers);
     return Promise.resolve({
@@ -105,8 +108,12 @@ export function createPlatformAdapter(config: PlatformAdapterConfig): SandboxAda
     }
     const confinementArgv = config.buildConfinementArgv(entry.request);
     const argv = [...confinementArgv, entry.request.command, ...entry.request.args];
+    const launchCommand = argv[0];
+    if (launchCommand === undefined) {
+      throw new SandboxError("SANDBOX_PREPARATION_FAILED", "confinement argv 为空", { adapterId: config.id });
+    }
     return launcher.launch({
-      command: argv[0],
+      command: launchCommand,
       args: argv.slice(1),
       cwd: entry.request.cwd,
       env: ticket.scrubbedEnv as NodeJS.ProcessEnv,
@@ -124,7 +131,9 @@ export function createPlatformAdapter(config: PlatformAdapterConfig): SandboxAda
     if (pid !== undefined && Number.isInteger(pid) && pid > 0) {
       try {
         const argv = config.treeKillCommand(pid);
-        const result = Bun.spawnSync([argv[0], ...argv.slice(1)], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+        const killCommand = argv[0];
+        if (killCommand === undefined) throw new SandboxError("SANDBOX_UNAVAILABLE", "treeKillCommand 为空", { adapterId: config.id });
+        const result = Bun.spawnSync([killCommand, ...argv.slice(1)], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
         treeTerminated = result.exitCode === 0;
         evidence = `${argv.join(" ")} exit=${result.exitCode}`;
       } catch (error) {

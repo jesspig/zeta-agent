@@ -3,9 +3,9 @@ import {
   createGuardedSink,
   createRunGuard,
   runAgentLoop,
-  type AgentEvent,
   type AgentEventSink,
 } from "./agent-loop";
+import type { AgentEvent } from "./agent";
 
 /**
  * T-22 / AC-22：低层 API 可被 import；run 外事件被拒；只保序、不等待异步处理。

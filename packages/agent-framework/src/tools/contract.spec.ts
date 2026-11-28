@@ -25,7 +25,7 @@ describe("T-20 统一 AgentTool 契约", () => {
       outputSchema: { type: "object", properties: { ok: { type: "boolean" } } },
       execute: (input) => `legacy:${input.q}`,
       executeDetailed: async (id, params, _signal, onUpdate) => {
-        onUpdate(id);
+        onUpdate?.(id);
         updates.push(params);
         return detailedResult;
       },
@@ -63,7 +63,9 @@ describe("T-20 统一 AgentTool 契约", () => {
       execute: (input) => legacy.execute(input as { x: number }),
     });
     expect(registry.getTool("legacy-tool")).toBeDefined();
-    expect(registry.getTool("legacy-tool")?.execute({ x: 41 })).toBe(42);
+    expect(
+      registry.getTool("legacy-tool")?.execute({ x: 41 }, { onUpdate: () => {}, terminate: () => {}, terminated: () => false }),
+    ).toBe(42);
     stop();
     expect(registry.getTool("legacy-tool")).toBeUndefined();
   });
@@ -91,6 +93,7 @@ describe("T-20 统一 AgentTool 契约", () => {
     expect(neverReplay.replay).toBe("never");
     expect(safeReplay.replay).toBe("safe");
     // 未声明时字段缺省（框架不代答）。
-    expect(("replay" in { name: "x", execute: () => 3 } satisfies AgentTool) === false || true).toBe(true);
+    const bare: AgentTool = { name: "x", execute: () => 3 };
+    expect("replay" in bare).toBe(false);
   });
 });

@@ -77,6 +77,7 @@ import {
   createInitialState,
 } from "@zeta-agent/agent-framework";
 import {
+  createCoreContext,
   createToolLeaseManager,
   createToolPipeline,
   inputSchemaFromParameters,
@@ -2002,7 +2003,6 @@ export function createAgent(options: AgentOptions = {}): Agent {
     if (gate !== undefined) {
       if (gate.args !== null && typeof gate.args === "object") {
         args = { ...(args as Record<string, unknown>), ...gate.args };
-        input.args = args;
       }
       if (gate.block === true || gate.terminate === true) {
         const reason = gate.reason ?? "GATE_DECISION";
@@ -2112,13 +2112,13 @@ export function createAgent(options: AgentOptions = {}): Agent {
       return registerHook<Inbox>("steering", async (inbox) => {
         const message = await source.next() as AgentMessage | undefined;
         if (message !== undefined) inbox.steer(message);
-      }, `steering:${source.name ?? nextHookName("steering")}`);
+      }, undefined, `steering:${source.name ?? nextHookName("steering")}`);
     },
     provideFollowUp(source) {
       return registerHook<Inbox>("followUp", async (inbox) => {
         const message = await source.next() as AgentMessage | undefined;
         if (message !== undefined) inbox.followUp(message);
-      }, `followUp:${source.name ?? nextHookName("followUp")}`);
+      }, undefined, `followUp:${source.name ?? nextHookName("followUp")}`);
     },
     provideStreamFn(fn) {
       return registerHook<unknown>("streamFn", (input) => fn(input));
@@ -2127,7 +2127,12 @@ export function createAgent(options: AgentOptions = {}): Agent {
       declaredLoadout.clear();
       for (const tool of tools) declaredLoadout.set(tool.name, tool);
     },
-    useContext: () => options.coreContext ?? observedContext,
+    // T-25：Context（framework）缺 core 新增的 use/set/onDispose——经 createCoreContext 适配补齐（base 代理）。
+    useContext: () => {
+      // 适配器内部只消费 base.get/base.effect（契约面）；cast 限于此用途。
+      const base = (options.coreContext ?? observedContext) as CoreContextLike | undefined;
+      return base === undefined ? undefined : createCoreContext(base);
+    },
     events,
     capabilities: () => securityBackend.capabilities(),
     onEffect: (handler) => effectBridge.onEffect(handler),

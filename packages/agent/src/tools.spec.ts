@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Capabilities, ExecutionBackend, RunResult } from "@zeta-agent/security";
+import { fromPluginTool } from "@zeta-agent/agent-framework";
 import { createAgent, type AgentEvent, type PluginTool } from "./facade";
 
 function activeCapabilities(): Capabilities {
@@ -256,6 +257,7 @@ describe("T-11 内置工具真实化", () => {
       name: "read",
       execute: () => ({ ok: true, overridden: true }),
     };
+    // T-20 契约：PluginTool.outputSchema 为 unknown（MCP 原始 schema），AgentTool 收窄为 object——经兼容投影接入。
     const agent = createAgent({
       plugins: [],
       streamFn: async function* () {
@@ -263,7 +265,7 @@ describe("T-11 内置工具真实化", () => {
       },
       allowTextToolMarkers: true,
     });
-    agent.api.registerTool(override);
+    agent.api.registerTool(fromPluginTool(override));
     const result = await agent.prompt("go");
     const toolResult = [...result].reverse().find((message) => message.role === "toolResult");
     expect(isRecord(toolResult?.content)).toBe(true);

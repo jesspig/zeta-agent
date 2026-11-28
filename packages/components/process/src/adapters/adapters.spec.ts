@@ -71,7 +71,8 @@ describe("T-12 三平台隔离适配器", () => {
         expect(report.layers[effect].state).toBe("pending");
       }
       // Windows AppContainer/原生 Job 缺失时 fs.write 必须如实 partial
-      if (adapter.platform === "win32" && !adapter.nativeDependency.includes("已发布")) {
+      const nativeName = adapter.nativeDependency ?? "";
+      if (adapter.platform === "win32" && !nativeName.includes("已发布")) {
         expect(["partial", "active"]).toContain(report.layers["fs.write"].state);
       }
       // 每条层报告都带机制与证据（六态可核查）

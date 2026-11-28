@@ -143,7 +143,12 @@ export interface AuthenticityScan {
   readonly emptyAssertionFiles: number;
 }
 
-export interface AuthenticityBaseline extends AuthenticityScan {
+export interface AuthenticityBaseline extends Omit<AuthenticityScan, "emptyAssertionFiles"> {
+  /**
+   * 空断言文件数（T-08）：可选——显式声明才启用零容忍门（基线 0 且当前 0 才通过）；
+   * 未声明时向后兼容旧基线（旧基线只约定其他计数）。
+   */
+  readonly emptyAssertionFiles?: number;
   /** fakeTimer 文件数的棘轮上限；超过即 fail（T-08）。 */
   readonly fakeTimerFilesMax?: number;
 }

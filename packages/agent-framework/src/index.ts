@@ -37,6 +37,7 @@ export {
   isPreparedToolCall,
   resolveToolExecutionMode,
 } from "./tools/pipeline";
+export { fromPluginTool } from "./tools/contract";
 export type {
   PermissionBehavior,
   PermissionVerdict,

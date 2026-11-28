@@ -93,20 +93,32 @@ export function sanitizeDebugUrl(url: string | undefined): string | undefined {
 
 export function createAgentError(init: AgentErrorInit): AgentError {
   const { errorCode } = init;
-  const error = new Error(errorCode.msg) as AgentError;
+  const error = new Error(errorCode.msg);
   error.name = "AgentError";
-  error.code = errorCode.code;
-  error.msg = errorCode.msg;
-  error.level = errorCode.level;
-  error.retryable = errorCode.retryable;
-  error.affectStability = errorCode.affectStability;
-  if (init.cause !== undefined) (error as { cause?: unknown }).cause = init.cause;
-  if (init.traceId !== undefined) error.traceId = init.traceId;
-  if (init.fiberId !== undefined) error.fiberId = init.fiberId;
+  // AgentError 契约字段 readonly：经中间可变面装配后按契约类型返回（单点装配，无重复写入）。
+  const agentError = error as Error & {
+    code: string;
+    msg: string;
+    level: AgentErrorLevel;
+    retryable: boolean;
+    affectStability: boolean;
+    traceId?: string;
+    fiberId?: string;
+    debugURL?: string;
+    extra?: Record<string, unknown>;
+  };
+  agentError.code = errorCode.code;
+  agentError.msg = errorCode.msg;
+  agentError.level = errorCode.level;
+  agentError.retryable = errorCode.retryable;
+  agentError.affectStability = errorCode.affectStability;
+  if (init.cause !== undefined) (agentError as { cause?: unknown }).cause = init.cause;
+  if (init.traceId !== undefined) agentError.traceId = init.traceId;
+  if (init.fiberId !== undefined) agentError.fiberId = init.fiberId;
   const debugURL = sanitizeDebugUrl(init.debugURL);
-  if (debugURL !== undefined) error.debugURL = debugURL;
-  error.extra = init.extra;
-  return error;
+  if (debugURL !== undefined) agentError.debugURL = debugURL;
+  agentError.extra = init.extra;
+  return agentError as unknown as AgentError;
 }
 
 /** AgentError 判定：结构化字段齐全才按统一错误处理，普通 Error 不冒充。 */

@@ -23,7 +23,6 @@ describe("T-24 core 六类贡献装配", () => {
   test("六类均被装配：tool/hook/section/wrap/task/service 各自可读", async () => {
     let hookSeen: string | undefined;
     const agent = createAgent({
-      includeBuiltins: false,
       streamFn: async function* () { yield "ok"; },
       plugins: [
         plugin("six-kinds", [
@@ -49,7 +48,6 @@ describe("T-24 core 六类贡献装配", () => {
   test("LIFO 撤销：disposeAll 按逆序撤销，单项 disposer 幂等", () => {
     const log: string[] = [];
     const agent = createAgent({
-      includeBuiltins: false,
       streamFn: async function* () { yield "ok"; },
       plugins: [
         plugin("lifo", [
@@ -74,7 +72,6 @@ describe("T-24 core 六类贡献装配", () => {
 
   test("单项 disposer 精确撤销：tool 卸载后 toolNames 不再含，且不误删同名后来者", () => {
     const agent = createAgent({
-      includeBuiltins: false,
       streamFn: async function* () { yield "ok"; },
       plugins: [
         plugin("precise", [
@@ -93,7 +90,6 @@ describe("T-24 core 六类贡献装配", () => {
   test("旧插件零回归：只声明 tool/hook 的插件行为与迁移前一致", async () => {
     const hookSeen: string[] = [];
     const agent = createAgent({
-      includeBuiltins: false,
       streamFn: async function* () { yield "ok"; },
       plugins: [
         plugin("legacy-shape", [
@@ -109,7 +105,6 @@ describe("T-24 core 六类贡献装配", () => {
 
   test("CoreContextLike：set/get/use/onDispose 生效且 LIFO 撤销", () => {
     const agent = createAgent({
-      includeBuiltins: false,
       streamFn: async function* () { yield "ok"; },
     });
     const ctx = agent.api.useContext()!;

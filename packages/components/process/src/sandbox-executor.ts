@@ -1,3 +1,6 @@
+/** T-11 类型来源（LaunchRequest：command/args/cwd/env 等启动请求面）。 */
+import type { LaunchedProcess, LaunchRequest, ProcessLauncher } from "./types";
+
 /**
  * T-11 统一 SandboxExecutor 契约（IF-01..IF-07）。
  *
@@ -39,7 +42,7 @@ export const EFFECT_IDS: readonly EffectId[] = [
   "audit.emit",
 ];
 
-export interface EgressTarget {
+export interface SandboxEgressTarget {
   readonly scheme: "https" | "http" | "dns";
   readonly host: string;
   readonly port: number;
@@ -47,17 +50,17 @@ export interface EgressTarget {
   readonly pathPrefix?: string;
 }
 
-export interface EgressPolicy {
+export interface SandboxEgressPolicy {
   readonly defaultAction: "deny" | "allow";
-  readonly allowlist: readonly EgressTarget[];
-  readonly denyAlways: readonly EgressTarget[];
+  readonly allowlist: readonly SandboxEgressTarget[];
+  readonly denyAlways: readonly SandboxEgressTarget[];
   readonly dnsPolicy: "deny-first";
 }
 
 export interface CredentialRef {
   readonly id: string;
   readonly placeholder: string;
-  readonly binding: EgressTarget;
+  readonly binding: SandboxEgressTarget;
   readonly ttlMs: number;
   readonly source: "vault";
 }
@@ -69,7 +72,7 @@ export interface SandboxPolicy {
   readonly workspaceRoots: readonly string[];
   readonly additionalWritableRoots?: readonly string[];
   readonly denyOnly: readonly string[];
-  readonly egress: EgressPolicy;
+  readonly egress: SandboxEgressPolicy;
   readonly credentialMode: "reference-only" | "none";
   readonly envScrub: "minimal-allowlist" | "deny-secrets";
   readonly onCapabilityShortfall: "fail-closed";
