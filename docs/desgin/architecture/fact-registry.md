@@ -72,7 +72,7 @@
 | `ctx.effect` 是所有上下文变更的唯一入口；不验证 witness | S1 p.59（算法 1） | 预印本原文 | 2026-08 | 中高 | 原文 | 支持（[cordis-paper §10.1](../research/cordis-paper-system.md)）；Cordis v4 描述，Koishi 用 v3 |
 | 生命周期状态机 refresh/reload/unload + guard 等待依赖方 + 惯性链接 | S1 p.61-63（算法 5） | 预印本原文 | 2026-08 | 中高 | 原文 | 支持（[cordis-paper §10.3](../research/cordis-paper-system.md)） |
 | entry 字段 id/url/isolate/intercept/config/disabled；逐字段最小对账 | S1 p.65-66（定义 81） | 预印本原文 | 2026-08 | 中高 | 原文 | 支持（[cordis-paper §10.5](../research/cordis-paper-system.md)） |
-| HMR 三阶段：分类、过期检测、事务式重载 | S1 p.67-69（算法 8-10） | 预印本原文 | 2026-08 | 中高 | 原文 | 支持（[cordis-paper-system §10.6](../research/cordis-paper-system.md#10-实现cordis-三层架构与十一个算法)） |
+| HMR 三阶段：分类、过期检测、分区事务式重载（失败留 FAILED + 分区补偿回滚） | S1 p.67-69（算法 8-10） | 预印本原文 | 2026-08 | 中高 | 原文 | 支持（实现见 `packages/framework/src/loader/hmr.ts`，语义见 [cordis-paper-system §10.6](../research/cordis-paper-system.md#10-实现cordis-三层架构与十一个算法)；200ms 有界 guard 为有意偏离，见 [core-semantics §7.4](../framework/core-semantics.md#74-失败与取消)） |
 | 获取/发射分属边界内外；发射需 withhold 或 compensation | S1 p.70-71 | 预印本原文 | 2026-08 | 高 | 原文 | 支持（[cordis-paper-system §12.1](../research/cordis-paper-system.md#12-讨论边界复用权限语言与循环依赖)） |
 | 论文把 self-evolving agent harness 列为首要未来验证方向 | S1 p.82-83 | 预印本原文 | 2026-08 | 高 | 原文 | 支持（[cordis-paper-system §14](../research/cordis-paper-system.md#14-与本项目目标的关系)） |
 | chord 的 facet setup 只做声明；插件间只靠对象契约与注册表交流 | S2 `src/host/facet.ts`、[docs/design.md:1918](https://github.com/earendil-works/pi/blob/main/docs/design.md#L1918) | 源码/文档 | 2026-11-19 | 高 | 原文 | 支持（[pi-baseline §3.3](../research/pi-baseline.md)） |
