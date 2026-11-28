@@ -42,6 +42,25 @@ const UNSUPPORTED_CAPABILITIES: Capabilities = Object.freeze({
   egressDefaultDeny: "unsupported",
 });
 
+/**
+ * 批量/单条入参归一（T-21 步骤 3）：非法参数显式抛错（调用方 reject/上抛），
+ * 避免运行时把非法输入静默当成 0 条或 1 条处理。
+ */
+function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], api: string): readonly AgentMessage[] {
+  if (Array.isArray(input)) {
+    for (const message of input) {
+      if (message === null || typeof message !== "object" || typeof (message as AgentMessage).role !== "string") {
+        throw new Error(`${api}: expected AgentMessage[] entries`);
+      }
+    }
+    return input;
+  }
+  if (input === null || typeof input !== "object" || typeof (input as AgentMessage).role !== "string") {
+    throw new Error(`${api}: expected AgentMessage or AgentMessage[]`);
+  }
+  return [input];
+}
+
 function createSharedEventBus(): EventBus {
   const listeners = new Map<string, Set<(event: AgentEvent) => void>>();
   return {
@@ -252,12 +271,21 @@ export class Agent {
     this.stream.reset();
   }
 
-  steer(message: AgentMessage): void {
-    this.inbox.steer(message);
+  /**
+   * 批量/单条 steer（T-21 / IF-12）：数组按顺序逐条入队（nextTurn push 保序），
+   * inbox 顺序语义与单条完全一致；非法参数显式抛错，不做运行时静默猜测。
+   */
+  steer(messages: AgentMessage | readonly AgentMessage[]): void {
+    for (const message of normalizeInboxMessages(messages, "steer")) {
+      this.inbox.steer(message);
+    }
   }
 
-  followUp(message: AgentMessage): void {
-    this.inbox.followUp(message);
+  /** 批量/单条 followUp：同 steer 的保序与校验语义（followUp 队列 push 保序）。 */
+  followUp(messages: AgentMessage | readonly AgentMessage[]): void {
+    for (const message of normalizeInboxMessages(messages, "followUp")) {
+      this.inbox.followUp(message);
+    }
   }
 
   inject(message: AgentMessage): InboxMessage {
@@ -293,10 +321,26 @@ export class Agent {
     this.emitEffectFn?.(meta);
   }
 
-  prompt(text: string, signal?: AbortSignal): Promise<readonly AgentMessage[]> {
-    if (typeof text !== "string") return Promise.reject(new Error("prompt: expected a string"));
+  /**
+   * 批量/单条 prompt（T-21 / IF-12，runtime.md §3.4）：字符串走既有单条路径；
+   * 数组按顺序逐条 steer 入队后开一次 run 消费（顺序与 terminate 语义不变）。
+   * 非法参数（非字符串非数组、数组含非法项、空数组）显式 reject。
+   */
+  prompt(input: string | readonly AgentMessage[], signal?: AbortSignal): Promise<readonly AgentMessage[]> {
+    if (typeof input === "string") {
+      try {
+        return this.startRun(input, signal);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     try {
-      return this.startRun(text, signal);
+      const messages = normalizeInboxMessages(input, "prompt");
+      if (messages.length === 0) throw new Error("prompt: messages array must not be empty");
+      for (const message of messages) {
+        this.inbox.steer(message);
+      }
+      return this.startRun(undefined, signal);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -351,7 +395,16 @@ export class Agent {
   private async executeRun(lease: RunLease, userText?: string): Promise<readonly AgentMessage[]> {
     const signal = lease.controller.signal;
     this.activeSignal = signal;
-    if (userText === undefined && this.stream.getState().messages.length === 0) return this.stream.getState().messages;
+    // 空守卫：transcript 与 inbox 都为空才短路（T-21 批量 prompt 经 inbox 入队，
+    // 新会话 transcript 为空但 inbox 非空时必须开跑）。
+    if (
+      userText === undefined &&
+      this.stream.getState().messages.length === 0 &&
+      this.inbox.size("nextTurn") === 0 &&
+      this.inbox.size("followUp") === 0
+    ) {
+      return this.stream.getState().messages;
+    }
     await this.stream.emit({ type: "agent_start" }, signal);
 
     const inbox = this.inbox;
