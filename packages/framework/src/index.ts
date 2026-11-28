@@ -7,6 +7,7 @@ export {
   CONTEXT_DISPOSED,
   contribute,
   createContext,
+  createCompatAccessor,
   createView,
   defineComponent,
   defineKey,

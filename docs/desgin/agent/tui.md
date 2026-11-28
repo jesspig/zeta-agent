@@ -78,8 +78,14 @@ flowchart LR
 
 ```ts
 interface RendererBackend {
-  render(frame: FrameState): Frame;
+  render(frame: FrameState): Frame;                      // 帧快照投影（定宽裁剪/补齐）
+  mount(options: BackendMountOptions): Promise<void> | void; // 接管终端；幂等；已销毁后拒绝
+  input(event: BackendKeyEvent): boolean;                // 注入按键；true = 已派发
+  event(listener: (event: BackendEvent) => void): () => void; // 订阅后端事件，返回退订
+  resize(size: BackendSize): void;                       // 尺寸变化（SSH window-change/测试模拟）
+  readonly clipboard: BackendClipboard;                  // 剪贴板能力
   testRender(app: () => FrameState, opts: TestRenderOptions): Promise<TestHandle>;
+  renderApp?(app: () => unknown, opts: AppRenderOptions): Promise<AppRenderHandle>; // 可选：接管完整 App（renderTuiWithBackendApp 路径）
   destroy(): void;
 }
 function createTui(options?: { backend?: RendererBackend }): TuiHandle;
