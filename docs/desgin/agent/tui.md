@@ -77,7 +77,7 @@ flowchart LR
 `@zeta-agent/tui` 公开稳定的 `RendererBackend` 契约与 `createTui` 注入点：
 
 ```ts
-interface RendererBackend {
+interface RendererBackend { // render/mount/input/event/resize/clipboard/testRender 必需；renderApp 可选
   render(frame: FrameState): Frame;                      // 帧快照投影（定宽裁剪/补齐）
   mount(options: BackendMountOptions): Promise<void> | void; // 接管终端；幂等；已销毁后拒绝
   input(event: BackendKeyEvent): boolean;                // 注入按键；true = 已派发
@@ -137,7 +137,7 @@ export function createAgentSignals(agent: Agent) {
 
 ## 5 插件 UI 槽位
 
-> **实现状态（2026-11-21 更新，T-01/T-02）**：运行时 TSX 插件加载与官方 Solid slots 已在本轮**实测通过**（AC-01）：`packages/tui/src/runtime-plugin-loader.tsx` 封装 `ensureRuntimePluginSupport`/`createRuntimePlugin`/`loadRuntimePlugin`，`packages/tui/src/slots-native.tsx` 包装官方 `createSolidSlotRegistry`/`createSlot`/`Slot`。测试证明插件加载后 Slot UI 可见、热卸载后恢复、坏插件渲染失败时旧 UI 保留（closure rule）。这两个文件是唯一允许直接 import 运行时插件 API 的**受控 seam**，已列入 `scripts/guard-architecture.mjs` 白名单；业务文件仍零直接 `@opentui` import。facade 的 string 槽位契约（`slots.ts` 的 `createSlotRegistry()`，IF-05）**保持不变**，官方 Solid slots（IF-03）作为受控 seam 并存，二者不冲突。D-04/O-11 原"延期"结论已由实测收敛为"本轮验证通过"。
+> **实现状态（2026-11-21 更新，T-01/T-02）**：运行时 TSX 插件加载与官方 Solid slots 已在本轮**实测通过**（AC-01）：`packages/tui/src/runtime-plugin-loader.tsx` 封装 `ensureRuntimePluginSupport`/`createRuntimePlugin`/`loadRuntimePlugin`，`packages/tui/src/slots-native.tsx` 包装官方 `createSolidSlotRegistry`/`createSlot`/`Slot`。测试证明插件加载后 Slot UI 可见、热卸载后恢复、坏插件渲染失败时旧 UI 保留（closure rule）。这两个文件是唯一允许直接 import 运行时插件 API 的**受控 seam**，已列入 `scripts/guard-architecture.mjs` 白名单；6 个业务组件文件（slots/signal/virtual/hud/frame-state/backend）仍零直接 `@opentui` import；受控 seam 文件按白名单例外（见 guard）。facade 的 string 槽位契约（`slots.ts` 的 `createSlotRegistry()`，IF-05）**保持不变**，官方 Solid slots（IF-03）作为受控 seam 并存，二者不冲突。D-04/O-11 原"延期"结论已由实测收敛为"本轮验证通过"。
 
 使用 OpenTUI 官方 Solid slots（事实 API）：
 
