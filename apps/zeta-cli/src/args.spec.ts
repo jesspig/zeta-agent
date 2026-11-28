@@ -11,6 +11,8 @@ describe("CLI 参数解析", () => {
       profile: "local-safe",
       capabilities: false,
       watchDirs: [],
+      patchLayer: [],
+      dumpConfig: false,
     });
   });
 
@@ -23,6 +25,8 @@ describe("CLI 参数解析", () => {
       profile: "local-safe",
       capabilities: false,
       watchDirs: [],
+      patchLayer: [],
+      dumpConfig: false,
     });
   });
 
