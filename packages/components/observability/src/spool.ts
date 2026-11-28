@@ -82,6 +82,11 @@ export function telemetrySpoolLockPort(path: string): number {
   return 20_000 + hash.readUInt16BE(0) % 40_000;
 }
 
+// 进程内同端口持有标记：路径 hash 碰撞时，第二个实例在 TCP listen 前先按 timeout 确定等待，
+// 避免全量并行下 EADDRINUSE 轮询的时序 flaky；跨进程互斥仍由 TCP listen 保证。
+const localPortHeld = new Map<number, boolean>();
+const serverPorts = new WeakMap<Server, number>();
+
 function sleep(delayMs: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, delayMs));
 }
@@ -104,10 +109,16 @@ function listen(server: Server, port: number): Promise<void> {
 
 async function acquirePortLock(port: number, timeoutMs: number, retryMs: number): Promise<Server> {
   const deadline = Date.now() + timeoutMs;
+  while (localPortHeld.get(port) === true) {
+    if (Date.now() >= deadline) throw new Error("TELEMETRY_SPOOL_LOCK_TIMEOUT");
+    await sleep(retryMs);
+  }
   for (;;) {
     const server = createServer((socket) => socket.destroy());
     try {
       await listen(server, port);
+      localPortHeld.set(port, true);
+      serverPorts.set(server, port);
       return server;
     } catch (error) {
       if (errorCode(error) !== "EADDRINUSE") throw error;
@@ -120,6 +131,9 @@ async function acquirePortLock(port: number, timeoutMs: number, retryMs: number)
 function closePortLock(server: Server): Promise<void> {
   return new Promise((resolveClose, rejectClose) => {
     server.close((error) => {
+      const heldPort = serverPorts.get(server);
+      serverPorts.delete(server);
+      if (heldPort !== undefined) localPortHeld.set(heldPort, false);
       if (error !== undefined && errorCode(error) !== "ERR_SERVER_NOT_RUNNING") rejectClose(error);
       else resolveClose();
     });
