@@ -64,3 +64,26 @@ export {
   type SpanContext,
   type SpanDimensions,
 } from "@zeta-agent/observability";
+
+// T-30 SLO/metric/HUD（IF-20）：从 observability 组件转发。
+export {
+  COST_MODEL,
+  createContextCostMetrics,
+  createDevToolsRegistry,
+  createLatencyMetrics,
+  createSloMetrics,
+  createTimeToFirstDraw,
+  dumpSnapshot,
+  percentile99,
+  runtimeStatus,
+} from "@zeta-agent/observability";
+export type {
+  ContextCostMetrics,
+  DevToolsPanel,
+  DumpSnapshot,
+  LatencyKind,
+  LatencyMetrics,
+  RuntimeLevel,
+  SloErrorRecord,
+  SloMetrics,
+} from "@zeta-agent/observability";
