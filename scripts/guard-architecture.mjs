@@ -32,7 +32,9 @@ const moduleSpecifierPattern = /["']([^"']+)["']/g;
 
 // 只有模块语句行才可能包含真实的模块说明符。普通代码字符串、JSDoc 注释、
 // 测试夹具字符串中的说明符-shaped 字面量一律跳过，避免误报。
-const staticImportExportLine = /^\s*(?:import|export)\b/;
+// T-39：只认真实模块语句——排除 `export const/function/class/type` 中的普通字符串字面量
+// （如 defineKey("@zeta-agent/research", ...) 的 namespace 参数不是 import 说明符）。
+const staticImportExportLine = /^\s*(?:import\b|export\s+(?:\*|\{|default\b)|export\s+type\s*\{)/;
 const multilineFromLine = /^\s*\}\s*from\b/;
 const dynamicImportLine = /\bimport\s*\(/;
 const isModuleStatementLine = (line) =>

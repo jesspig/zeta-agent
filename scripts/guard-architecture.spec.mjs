@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -172,5 +172,25 @@ describe("package graph guard", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+// T-39：模块语句判定收紧后，defineKey 的 namespace 字符串不再被误报为 import。
+describe("T-39 模块语句判定（防误报）", () => {
+  test("export const 中的字符串字面量不算 import 说明符", () => {
+    const src = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
+    expect(src).toContain("T-39");
+    // guard 源码里正则文本的精确片段（转义保留，避免被 heredoc 吞掉反斜杠）
+    expect(src).toContain("export\\s+(?:\\*|\\{|default\\b)");
+    expect(src).not.toContain("(?:import|export)\\b");
+  });
+
+  test("三方一致：framework-model §6.1 与 overview §2 facade-only 边界声明在列", () => {
+    const fm = readFileSync(join(process.cwd(), "docs/desgin/architecture/framework-model.md"), "utf8");
+    const ov = readFileSync(join(process.cwd(), "docs/desgin/agent-framework/overview.md"), "utf8");
+    expect(fm).toContain("禁止反向依赖");
+    expect(fm).toContain("facade");
+    expect(ov).toContain("ContextLike");
+    expect(ov).toContain("facade");
   });
 });
