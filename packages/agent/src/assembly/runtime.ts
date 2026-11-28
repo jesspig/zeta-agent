@@ -5,12 +5,15 @@ import { createContext, defineComponent, type ContextFiber } from "@zeta-agent/f
 import {
   createPluginHotReloader,
   discoverHotReloadUnits,
+  isolatedPluginContribution,
+  type IsolatedUnitInstance,
   type PluginHotReloader,
 } from "../plugins/hot-reload";
 import type { PrincipalInput } from "@zeta-agent/capabilities";
 import {
   createProfileBackend,
   resolveStructuredBackend,
+  type AuditRecord,
   type BackendProfile,
   type StructuredExecutionBackend,
 } from "@zeta-agent/security";
@@ -18,7 +21,6 @@ import {
   createAgent,
   type Agent,
   type AgentOptions,
-  type AgentPlugin,
   type AgentStreamFn,
   type HotPluginGeneration,
 } from "../facade";
@@ -30,6 +32,7 @@ import {
 } from "../providers/broker";
 import { createResourceRegistry, type ResourceEntry, type ResourceRegistry } from "../resources/registry";
 import { installResourcePlugin, type ResourcePluginHandle } from "../resources/plugin";
+import { createTrustGate, type TrustGate } from "../resources/trust";
 import { createJsonlSessionStore } from "../session/jsonl-store";
 import { createSqliteSessionStore } from "../session/sqlite-store";
 import type { SessionStore } from "../session/store";
@@ -101,6 +104,11 @@ export interface DefaultRuntimeOptions {
   readonly tokensPerTenant?: number;
   /** 插件热重载目录；提供后用同一 ctx/root fiber 装配真实文件 watcher。 */
   readonly hotReloadDirs?: readonly string[];
+  /**
+   * 项目信任门（T-15）：缺省自建空授权门——项目级资源与热替换目录未授权一律
+   * 拒绝（fail-closed）；授权经 runtime.trustGate.authorize 显式进行并进入审计。
+   */
+  readonly trustGate?: TrustGate;
   /** 显式注入 broker；缺省时由生产装配创建，所有模型请求统一经它路由。 */
   readonly providerBroker?: ProviderBroker;
   readonly providerRoutes?: ProviderBrokerOptions["routes"];
@@ -138,6 +146,10 @@ export interface DefaultRuntime {
   readonly backend: StructuredExecutionBackend;
   /** 按 profile 安装的真实资源 coeffect + watcher；local-safe 不安装。 */
   readonly resourceWatcher: ResourcePluginHandle | undefined;
+  /** 项目信任门（T-15）：授权/撤销命令入口；变更进入 trustAudit 与可选 auditSink。 */
+  readonly trustGate: TrustGate;
+  /** 信任状态变更审计记录（内存视图；注入 auditSink 时同步追加）。 */
+  readonly trustAudit: readonly AuditRecord[];
   runResearch(): ResearchRun;
   dispose(): Promise<void>;
 }
@@ -167,9 +179,45 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     ...diagnoseProfilePolicy(profile),
   ];
 
+  // T-15：项目信任门缺省装配，授权清单初始为空（未授权项目资源一律拒绝）。
+  // 信任状态变更（authorize/revoke）进入审计并携带 realm 标识（realm 隔离）；
+  // recordTrustChange 闭包引用的 tenantScope 在调用时才求值（装配完成后）。
+  const baseTrustGate = options.trustGate ?? createTrustGate();
+  const trustAudit: AuditRecord[] = [];
+  const recordTrustChange = (action: "authorize" | "revoke", root: string): void => {
+    const record: AuditRecord = {
+      ts: Date.now(),
+      actor: "trust-gate",
+      tenant: tenantScope === undefined
+        ? "default"
+        : `realm:${tenantScope.realm.description ?? "tenant"}`,
+      pluginId: "zeta:trust-gate",
+      toolName: action,
+      argsDigest: `sha256:${createHash("sha256").update(root).digest("hex").slice(0, 16)}`,
+      decision: action === "authorize" ? "allowed" : "revoked",
+      resultDigest: `sha256:${createHash("sha256").update(JSON.stringify(baseTrustGate.trusted())).digest("hex").slice(0, 16)}`,
+      causalId: `trust:${action}`,
+    };
+    trustAudit.push(record);
+    options.auditSink?.append(record);
+  };
+  const trustGate: TrustGate = {
+    isTrusted: (root) => baseTrustGate.isTrusted(root),
+    authorize: (root) => {
+      baseTrustGate.authorize(root);
+      recordTrustChange("authorize", root);
+    },
+    revoke: (root) => {
+      baseTrustGate.revoke(root);
+      recordTrustChange("revoke", root);
+    },
+    trusted: () => baseTrustGate.trusted(),
+  };
+
   const resources = createResourceRegistry({
     agentRoot,
     projectRoot,
+    trust: trustGate,
     ...(options.embeddedResources === undefined ? {} : { embedded: options.embeddedResources }),
   });
 
@@ -298,23 +346,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     options.hotReloadDirs === undefined || options.hotReloadDirs.length === 0
       ? []
       : discoverHotReloadUnits(options.hotReloadDirs);
-  /** 求值产物只有带 contributions 的对象才是可安装插件；纯数据导出维持值投影语义。 */
-  const asHotPlugin = (value: unknown): AgentPlugin | undefined => {
-    if (typeof value !== "object" || value === null) return undefined;
-    const candidate = value as Partial<AgentPlugin>;
-    if (!Array.isArray(candidate.contributions)) return undefined;
-    return {
-      kind: "AgentPlugin",
-      name: typeof candidate.name === "string" ? candidate.name : "hot-plugin",
-      contributions: candidate.contributions,
-      install: typeof candidate.install === "function"
-        ? candidate.install.bind(candidate)
-        : () => () => {},
-      ...(candidate.source === undefined ? {} : { source: candidate.source }),
-      ...(candidate.trusted === undefined ? {} : { trusted: candidate.trusted }),
-      ...(candidate.digest === undefined ? {} : { digest: candidate.digest }),
-    };
-  };
   const hotReload =
     hotReloadUnits.length === 0
       ? undefined
@@ -324,9 +355,19 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
           root: options.hotReloadDirs![0],
           units: hotReloadUnits,
           auto: true,
+          // T-15：热替换目录经项目信任门审查——所在项目未授权即拒绝求值（fail-closed）。
+          trustReview: () => options.hotReloadDirs!.some((dir) => trustGate.isTrusted(dir)),
           applyPlugin: (unit, instance) => {
-            const plugin = asHotPlugin(instance.value);
-            return plugin === undefined ? undefined : agent.hotSwapPlugin(unit.id, plugin);
+            // T-13：隔离求值句柄经宿主侧受限翻译安装真实贡献（工具/hook 走 IPC）；
+            // 只有 default export 显式携带 contributions 数组（插件意图）才进入插件事务，
+            // 纯数据扩展维持值投影语义。
+            const isolated = instance as IsolatedUnitInstance;
+            if (isolated.plugin === undefined) return undefined;
+            const data = isolated.value;
+            if (typeof data !== "object" || data === null) return undefined;
+            if (!Array.isArray((data as { contributions?: unknown }).contributions)) return undefined;
+            const translated = isolatedPluginContribution(isolated, "hot-plugin");
+            return agent.hotSwapPlugin(unit.id, translated);
           },
           revertPlugin: (_unit, applied) => agent.revertHotPlugin(applied),
         });
@@ -376,6 +417,8 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     providerBroker,
     backend: securityBackend,
     resourceWatcher,
+    trustGate,
+    trustAudit,
     runResearch,
     dispose() {
       if (disposal !== undefined) return disposal;
