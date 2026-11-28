@@ -122,9 +122,21 @@ export interface QueueSource {
 
 export type StreamFn = (input: unknown) => AsyncIterable<unknown>;
 
+/** core 级可撤销组件（T-24，与 framework Context 的 use 语义对齐的最小面）。 */
+export interface CoreContextComponent {
+  readonly name: string;
+  readonly apply: () => (() => void) | void;
+}
+
 export interface CoreContextLike {
   get<T>(key: CoeffectKey<T>): T;
   effect(callback: (ctx: CoreContextLike) => Effect, label?: string): Disposer;
+  /** 注册可撤销组件：apply 立即执行，返回值（逆操作）按 LIFO 撤销。 */
+  use(component: CoreContextComponent): Disposer;
+  /** 写入 coeffect 值（get 可读；base context 优先级更高）。 */
+  set<T>(key: CoeffectKey<T>, value: T): void;
+  /** 登记运行时逆操作（LIFO 撤销）。 */
+  onDispose(fn: () => void): Disposer;
 }
 
 export interface AgentPluginApi {
