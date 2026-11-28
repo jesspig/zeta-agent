@@ -38,6 +38,7 @@ export {
   resolveToolExecutionMode,
 } from "./tools/pipeline";
 export { fromPluginTool } from "./tools/contract";
+export * from "./tools/loadout";
 export type {
   PermissionBehavior,
   PermissionVerdict,
