@@ -41,8 +41,8 @@
 | TUI/OpenTUI | 是 | 是 | 是 | 部分 | `packages/tui/src/{backend.contract,slots,runtime,pty,platform-matrix}.spec.ts*`；自定义 backend 接管、slots/keymap 热更新、虚拟滚动；本机仅 win32 PTY 可跑，macOS/Linux 分支由状态机+测试覆盖 |
 | CLI print/json/rpc | 是 | 是 | 是 | 部分 | `apps/zeta-cli/src/{headless-isolation,print-e2e}.spec.ts`、`packages/deploy/src/rpc.spec.ts`；RPC session control 为内存实现，真实 SessionStore 适配器可注入 |
 | Deploy local/daemon/remote | 是 | 是 | 部分 | 部分 | `packages/deploy/src/{daemon,remote,rpc,artifact,canonical,runtime-probes,grpc}.spec.ts`；daemon HTTP/token/heartbeat 与 remote SDK 真实可运行；默认 remote 仍是 HTTP JSON-RPC + gRPC 风格状态码；`packages/deploy/src/grpc.ts` 已有真实 wire-level gRPC server/client 组件，但完整 gRPC 控制面/remote 拓扑未完成（T-24 后续），A30 不写 pass |
-| Research/Promotion/Fitness | 是 | 是 | 否 | 部分 | `packages/agent/src/research/{frozen,promotion,guardrails,experience-library,fitness}.spec.ts`、`packages/deploy/src/fitness.budget-identity.spec.ts`；四道护栏与 A/B/回归门禁有独立 profile 专测，但证据库持久不可变、真实 effect span/OTLP 与两轮研究闭环（AC-22/T-22）未完成，默认不装配；不写“验收通过” |
-| Observability | 是 | 是 | 部分 | 部分 | `packages/components/observability/src/index.spec.ts`、`packages/agent/src/facade.a21a22.spec.ts`；logger/redactor 与 fiber 归因存在，OTLP 故障降级与 effect 树全量接线仍为 seam |
+| Research/Promotion/Fitness | 是 | 是 | 否 | 部分 | `packages/agent/src/research/{frozen,promotion,guardrails,experience-library,fitness}.spec.ts`、`packages/deploy/src/fitness.budget-identity.spec.ts`；四道护栏与 A/B/回归门禁有独立 profile 专测，真实 effect span/OTLP 与 ALS 上下文传播已实现（T-29）；**跨进程不可变证据库强保证仍为未完成项，交 T-36 独立验收**；两轮研究闭环默认不装配；不写“验收通过” |
+| Observability | 是 | 是 | 是 | 部分 | `packages/components/observability/src/{index,structured-log,redactor-plugin,context-propagation,metrics}.spec.ts`、`packages/framework/src/service-plugin.spec.ts`；T-26..T-30 已实现结构化日志/O_APPEND 文件 sink/默认脱敏/ALS span 上下文/SLO-metric-HUD；OTLP 端点注入由宿主装配（默认 opt-in），真实三平台投递由 CI 覆盖 |
 
 ## 机器可读装配清单（A39 自动一致的依据）
 
