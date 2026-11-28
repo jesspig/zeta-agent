@@ -169,7 +169,7 @@ flowchart TB
 
 > 决策记录：采用"facade 包 + 内部组件子包 + 分组目录"的混合方案（用户裁决）。参照 dsh 的 `packages/*/*` 组织方式；分组目录规避 Turborepo 的嵌套包限制。
 
-**通用框架组件（`packages/components/*`，实际 6 个子包）**：
+**通用框架组件（`packages/components/*`，实际 7 个子包）**：
 
 | 包 | 职责 | 依赖的其他组件 |
 | --- | --- | --- |
@@ -179,8 +179,13 @@ flowchart TB
 | `@zeta-agent/loader` | profile/bundle/patch 分层、entry 对账、热替换（原 hmr 职责并入） | cordis、capabilities |
 | `@zeta-agent/observability` | effect 元树→span、脱敏、HealthBoard | cordis、capabilities |
 | `@zeta-agent/security` | 能力探测、隔离/seccomp、egress 默认拒绝 | cordis、capabilities |
+| `@zeta-agent/process` | SandboxExecutor 六方法契约、三平台隔离适配器、ProcessLauncher 兼容面 | cordis、capabilities、security |
 
-> **包结构对齐说明**：原设计列出的 `@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 未作为独立子包落地——其职责并入 `capabilities`/`loader`/`observability`。`@zeta-agent/framework/objects` 已实现 contract/document/store/link/delta 的进程内最小集；host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout 已于 T-18/T-19 实现并有专测；默认 realm 不装配，IPC 非 OS 子进程，完整跨主机拓扑属后续平台阶段。`@zeta-agent/testing` 是独立测试工具包（`packages/testing`，不属于组件子包）。聚合包 `@zeta-agent/components` 汇总上述组件。
+> **包结构对齐说明**：原设计列出的 `@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 未作为独立子包落地——其职责并入 `capabilities`/`loader`/`observability`。`@zeta-agent/framework/objects` 已实现 contract/document/store/link/delta 的进程内最小集；host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout 已于 T-18/T-19 实现并有专测；默认 realm 不装配，IPC 非 OS 子进程，完整跨主机拓扑属后续平台阶段。`@zeta-agent/testing` 是独立测试工具包（`packages/testing`，不属于组件子包）。聚合包 `@zeta-agent/components` 汇总上述组件。`@zeta-agent/deploy` 是部署/daemon/remote 独立包（`packages/deploy`，不属于组件子包），依赖两个框架 facade + security/process。
+
+**工程配置三重锁定（T-40 核对）**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.2` + `devEngines.runtime={name:bun,version:1.4.2,onFail:error}` + `engines.bun>=1.4.2` 三重锁定运行时；setup-bun 动作须读取同一版本（避免锁文件与 CI 漂移）。
+
+**Turbo 任务图（T-40 核对）**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck/test.outputs=[]`，`dev.cache=false,persistent=true`；性能预算由 `scripts/gate-performance.mjs` 脚本层门禁执行（非 turbo 任务），与 `bun run gates` 汇合。
 
 **Agent 框架（聚合包 `@zeta-agent/agent-framework`）**：
 
@@ -191,7 +196,7 @@ flowchart TB
     subgraph FW["@zeta-agent/framework（facade 包）"]
         FFI["src/index.ts"]
     end
-    subgraph CC["packages/components/*（通用框架组件，实际 6 子包）"]
+    subgraph CC["packages/components/*（通用框架组件，实际 7 子包）"]
         C1["cordis"]
         C2["events"]
         C3["capabilities（scope/seam/registry/health 并入）"]
