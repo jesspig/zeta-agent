@@ -63,6 +63,10 @@ jobs:
         run: bun install --frozen-lockfile --os=* --cpu=*
       - name: Build ${{ matrix.target }}
         run: bun scripts/build-local.ts --target=${{ matrix.target }}
+      # T-46/T-47：gate-platform 的 evidence-matrix 门要求 reports/target-evidence.json；
+      # 本 job 刚构建了该 target，先生成证据再跑门禁（自洽，不依赖 run-matrix job）。
+      - name: Generate platform evidence
+        run: bun scripts/target-evidence.mjs
       - name: Verify artifacts and platform gates
         run: bun scripts/gate-platform.mjs
       - name: Upload static build artifact (cross-build/static, not a native run)

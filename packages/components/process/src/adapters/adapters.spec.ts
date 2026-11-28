@@ -10,7 +10,7 @@ import { createLinuxSandboxAdapter } from "./linux";
 import { createMacosSandboxAdapter } from "./macos";
 import { createWindowsSandboxAdapter } from "./windows";
 import { checkPathBoundaries } from "./shared";
-import { createSandboxExecutor, type SandboxRequest } from "../sandbox-executor";
+import { createSandboxExecutor, effectsSatisfied, type SandboxRequest } from "../sandbox-executor";
 
 function request(platform: NodeJS.Platform, overrides: Partial<SandboxRequest> = {}): SandboxRequest {
   return {
@@ -90,18 +90,26 @@ describe("T-12 三平台隔离适配器", () => {
     expect(checkPathBoundaries("/tmp/other", { workspaceRoots: ["/workspace"], additionalWritableRoots: ["/tmp"], denyOnly: [] }).ok).toBe(true);
   });
 
-  test("宿主平台集成：执行器探测→准备→越界拒绝全链路；非宿主平台被选择器过滤", async () => {
+  test("宿主平台集成：native 依赖可用走全链路；缺失时 fail-closed；非宿主平台被选择器过滤", async () => {
     const all = adapters.map(({ create }) => create());
     const hostPlatform = process.platform;
     const executor = createSandboxExecutor({ confinement: "full", adapters: all, processLauncher: { launch: () => { throw new Error("不应到这里"); } } });
-    const hostAdapter = await executor.selectAdapter(request(hostPlatform, { id: "sel-host" }));
-    expect(hostAdapter.platform).toBe(hostPlatform);
-    const outside = request(hostPlatform, { id: "sel-out", cwd: "/outside-root" });
-    await expect(executor.prepare(outside)).rejects.toMatchObject({ code: "POLICY_DENIED" });
-
-    // 非宿主平台：选择器直接 SANDBOX_UNAVAILABLE（无该平台适配器时的诚实拒绝）
-    const otherPlatform = hostPlatform === "win32" ? "linux" : "win32";
-    const lonelyExecutor = createSandboxExecutor({ confinement: "full", adapters: [hostAdapter], processLauncher: { launch: () => { throw new Error("不应到这里"); } } });
-    await expect(lonelyExecutor.selectAdapter(request(otherPlatform, { id: "sel-other" }))).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" });
+    // 能力报告由宿主探测决定：native 依赖（sandbox-exec/bwrap 等）在 CI runner 上可能不可用，
+    // 此时 requiredEffects 无法满足 → CAPABILITY_INSUFFICIENT 是诚实拒绝，不是失败。
+    const hostRequest = request(hostPlatform, { id: "sel-host" });
+    const hostReport = await all.find((adapter) => adapter.platform === hostPlatform)!.probe(hostRequest);
+    if (effectsSatisfied(hostReport, hostRequest.policy.requiredEffects)) {
+      const hostAdapter = await executor.selectAdapter(hostRequest);
+      expect(hostAdapter.platform).toBe(hostPlatform);
+      const outside = request(hostPlatform, { id: "sel-out", cwd: "/outside-root" });
+      await expect(executor.prepare(outside)).rejects.toMatchObject({ code: "POLICY_DENIED" });
+      // 非宿主平台：选择器直接 SANDBOX_UNAVAILABLE（无该平台适配器时的诚实拒绝）
+      const otherPlatform = hostPlatform === "win32" ? "linux" : "win32";
+      const lonelyExecutor = createSandboxExecutor({ confinement: "full", adapters: [hostAdapter], processLauncher: { launch: () => { throw new Error("不应到这里"); } } });
+      await expect(lonelyExecutor.selectAdapter(request(otherPlatform, { id: "sel-other" }))).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" });
+    } else {
+      // native 依赖缺失：选择器 fail-closed（不把 degraded 冒充 active/pass）。
+      await expect(executor.selectAdapter(hostRequest)).rejects.toMatchObject({ code: "CAPABILITY_INSUFFICIENT" });
+    }
   });
 });
