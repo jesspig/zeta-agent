@@ -12,7 +12,7 @@
 | **framework** | 通用框架 `@zeta-agent/framework` 怎么设计 | [framework/README.md](./framework/README.md) |
 | **agent-framework** | Agent 框架 `@zeta-agent/agent-framework` 怎么设计 | [agent-framework/README.md](./agent-framework/README.md) |
 | **agent** | 极简 harness 的插件装配与 TUI | [agent/README.md](./agent/README.md) |
-| **delivery** | 按什么顺序做、如何验收 | [delivery/README.md](./delivery/README.md) |
+| **delivery** | 按什么顺序做、如何验收 | [delivery/README.md](./delivery/README.md) · [research-suggestion-mapping.md](./delivery/research-suggestion-mapping.md) · [research-suggestion-map.json](./delivery/research-suggestion-map.json) |
 
 ## 完整文档树
 
@@ -58,6 +58,8 @@ flowchart TB
         D1 --- D2["capability-matrix.md<br/>能力四态矩阵 + 装配清单"]
         D2 --- D3["review-record.md<br/>全面审查与修复记录"]
         D3 --- D4["release-runbook.md<br/>安装/升级/回滚"]
+        D4 --- D5["research-suggestion-mapping.md<br/>研究建议批次到阶段/任务映射"]
+        D5 --- D6["research-suggestion-map.json<br/>逐 ID 机器映射（165 条）"]
     end
     ROOT --> R0 & A0 & F0 & AF0 & AG0 & D0
 ```
@@ -114,7 +116,7 @@ flowchart TB
 | 递归自演化 | 改什么/如何评估/如何晋升；约束可变面 + 无退化晋升（研究轨预留） | [recursive-self-evolution.md](./research/recursive-self-evolution.md#1-为什么这两个项目重要) |
 | 可观测性 | 结构化日志 + fiber 归因 + effect 元树即 span；默认 no-op 可热替换 | [observability.md](./framework/observability.md#1-设计原则) |
 | 安全与多租户 | 威胁模型 + 执行隔离 + egress 默认拒绝 + 凭证不持明文 + 审计完整性 + realm 隔离 | [security.md](./agent/security.md#1-威胁模型) |
-| 官方源码对照 | 复刻设计经 cordis 官方源码逐行验证，13 处纠正（@mode/HMR 语义/撤销两层） | [cordis-source-verification.md](./research/cordis-source-verification.md#1-结论速览) |
+| 官方源码对照 | 复刻设计经 cordis 官方源码逐行验证，识别 13 处、正文落地 8 项（@mode/HMR 语义/撤销两层等），VFS/env、7-case、可等待 Fiber、Service/schema 分层待办或保留偏离 | [cordis-source-verification.md](./research/cordis-source-verification.md#1-结论速览) |
 | 性能与压缩 | 双阈值预算 + peak 指标 + typed recap + 选择性读取；原始 trace 优于摘要 | [harness-optimization-papers.md](./research/harness-optimization-papers.md#1-两篇论文各自的价值) |
 
 ## 依赖边界（重要）
@@ -132,7 +134,7 @@ flowchart TB
 1. 事实来源与分级 → [architecture/fact-registry.md](./architecture/fact-registry.md)
 2. 矛盾与未验证项 → [fact-registry.md §4/§5](./architecture/fact-registry.md#4-矛盾与争议显式并列)
 3. 验收判据 → [delivery/roadmap.md §4](./delivery/roadmap.md#4-验收标准)（A1–A40）
-4. 最终逐项结论 → 运行 `bun scripts/acceptance-report.mjs` 与 `bun scripts/release-check.mjs`；生成物位于被忽略的 `reports/`。当前 v2 契约已冻结（T-01）但尚未重跑，历史报告不作当前 40/40 结论
+4. 最终逐项结论 → 运行 `bun scripts/acceptance-report.mjs` 与 `bun scripts/release-check.mjs`；生成物位于被忽略的 `reports/`。口径说明：A1–A40 为 [roadmap 判据](./delivery/roadmap.md#4-验收标准)，AC-01..AC-25 为 v2 证据 ID；二者不可混用。当前 v2 契约已冻结（T-01）但尚未重跑，不宣称 pass，历史报告不作当前 40/40 结论
 5. 每条设计的交叉引用 → 各文档末尾"文档关系"表
 
 ## 待用户裁决的问题（汇总）
@@ -145,10 +147,10 @@ flowchart TB
 ## 交付状态
 
 - ✅ 文档集已按 6 目录重构；每目录带 README 索引；文档无数字前缀。
-- ✅ 交叉引用按新路径重写；UML 图覆盖用例/类/组件/部署/对象/时序/活动/状态机。当前链接守护脚本实跑统计：36 文件 / 744 链接 / 492 锚点 / 0 断链 / 0 断锚（2026-11-26，以 `bun scripts/check_docs_links.mjs` 输出为准；35/733/490 为 2026-11-25 historical 数据）。
+- ✅ 交叉引用按新路径重写；UML 图覆盖用例/类/组件/部署/对象/时序/活动/状态机。链接守护历史快照：36 文件 / 744 链接 / 492 锚点 / 0 断链 / 0 断锚（2026-11-26；35/733/490 为 2026-11-25 historical 数据）；当前以 `bun scripts/check_docs_links.mjs` 实跑为准。
 - ✅ 事实来源 S1-S24 集中登记于 [fact-registry.md](./architecture/fact-registry.md)。
-- ✅ 7 个覆盖缺口已全部补齐：可观测性（observability.md）、安全+多租户（security.md）、自演化（recursive-self-evolution.md）、错误模型（security.md §8）、性能预算+部署拓扑+评测（engineering.md §9.1-9.3）、压缩/SSSM（plugin-system.md §5.1 + harness-optimization-papers.md）；并用 cordis 官方源码对照验证复刻设计（13 处纠正）。
+- ✅ 7 个覆盖缺口已全部补齐：可观测性（observability.md）、安全+多租户（security.md）、自演化（recursive-self-evolution.md）、错误模型（security.md §8）、性能预算+部署拓扑+评测（engineering.md §9.1-9.3）、压缩/SSSM（plugin-system.md §5.1 + harness-optimization-papers.md）；并用 cordis 官方源码对照验证复刻设计（识别 13 处、正文落地 8 项，VFS/env、7-case、可等待 Fiber、Service/schema 分层待办或保留偏离）。
 - ✅ 两篇新论文（Meta-Harness / 短上下文）补强经验检索 seam 与 typed recap 方案。
 - ✅ **组件存在/显式可注入**（不等于默认启用或验收通过）：真实文件 HMR、对象运行时最小集（SQLite/WAL/outbox、IPC/WS、jobs/derive/rollout）、MCP 握手/OAuth/双结果投影、持久会话、ExecutionBackend、多租户 facade、daemon/remote 与研究轨四道护栏均有组件与专测。当前 CI 证据为 1421 pass / 1 skip / 287 files（historical，2026-11-26）；1409 pass / 1 skip 为更早 historical 数据。
 - ⏳ 默认 profile 仍保持安全收敛：研究轨、daemon/remote、跨进程对象默认不装配；shell/sandbox 默认 unsupported 且失败关闭，真实隔离执行器未完成（T-13），不得写 pass。remote 默认走 HTTP JSON-RPC；真实 wire-level gRPC transport 组件已存在（`packages/deploy/src/grpc.ts`），但完整 gRPC 控制面/remote 拓扑未完成（T-24 后续）。现状以 [delivery/capability-matrix.md](./delivery/capability-matrix.md) 为准，逐项结论须由当前基线的 `bun scripts/acceptance-report.mjs` 重跑生成（尚未重跑，不宣称 40/40）。
-- ⏳ 本机仅 win32-x64 跑过生命周期；CI `release-matrix` 36 job（3 OS × 12 target）只做构建与静态校验，其余 11 target 无运行证据（A36 未完成，T-24）。release-age 的 3 个过新依赖为 historical 已知风险。发布校验见 [release-runbook.md](./delivery/release-runbook.md)。
+- ⏳ 本机仅 win32-x64 跑过生命周期；CI 现为 `build-matrix` 36 job（3 OS × 12 target，构建/静态校验）+ `run-matrix` 3 job（3 宿主 target 原生运行），其余 11 target 仅 emulated、无 native 运行证据，A36 不写 pass（T-24）；历史『`release-matrix` 36 job』口径已废弃。release-age 当前 0 项过新（真值 `reports/release-ages.json`），历史 3 项为旧快照（historical）。发布校验见 [release-runbook.md](./delivery/release-runbook.md)。
