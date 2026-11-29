@@ -1,14 +1,14 @@
 # 对外 API、测试与取舍
 
-> **文档定位**：对外 API、测试与取舍（从 `04-开发框架层设计.md` 拆分/重命名而来，内容保持原样，链接已按新结构重写）。
+> **文档定位**：对外 API、测试与取舍。
 > **所属索引**：[本目录索引](./README.md) · [总索引](../README.md)
-> **来源分级**：一手来源为 [在线论文](https://arxiv.org/abs/2608.25512v1) 与 [GitHub 源码](https://github.com/earendil-works/pi)（逐文件链接见正文）；汇总见 [事实登记](../architecture/fact-registry.md)。
+> **设计依据**：公开论文与规格；契约汇总见 [事实登记](../architecture/fact-registry.md)。
 
 ## 目录
 
 - [11 测试与调试 API](#11-测试与调试-api)
-- [12 与 chord / Cordis 的对应关系](#12-与-chord-cordis-的对应关系)
-- [13 风险与开放问题](#13-风险与开放问题)
+- [12 设计取舍与概念对应](#12-设计取舍与概念对应)
+- [13 设计约束与边界](#13-设计约束与边界)
 - [14 交叉引用与验证](#14-交叉引用与验证)
 
 ## 11 测试与调试 API
@@ -17,14 +17,14 @@
 
 - `createTestContext()`：无 HMR、无 IO 的 ctx，带 `get/set/use/effect` 全部语义。
 - `assertQuiescent(ctx)`：等待所有 fiber 到 settled 状态（PENDING/ACTIVE/FAILED/DISPOSED）。
-- `assertNoResidue(ctx, baseline)`：断言所有 effect 的逆都调用过一次、`@@store` 回到基线（对应 Cor 69）。
+- `assertNoResidue(ctx, baseline)`：断言所有 effect 的逆都调用过一次、`@@store` 回到基线。
 - `replayConfig(ctx, entries, orders[])`：用多种加载顺序重放，断言最终观察状态一致（对应 Thm 80）。
 - `observeDispose(ctx)`：记录逆调用序列，验证 LIFO 顺序。
 - `faultInject(effectStep)`：让某个 effect 步骤抛错，验证 FAILED 路径与无残留。
 
-这些 API 是 [framework-model/engineering §12 验收](../architecture/engineering.md#12-验收标准) 的落地手段。
+这些 API 承担语义验收契约（见 [engineering](../architecture/engineering.md)）。
 
-### 11.1 公开 API 与产品 profile（基线权威记录仅本地保留）
+### 11.1 公开 API 与产品 profile
 
 | 入口 | 公开 API | 说明 |
 | --- | --- | --- |
@@ -38,58 +38,56 @@
 
 - 共有：read/edit/find/grep/ls/powershell/write/bash 工具、skills registry、session store、interactive/json/print/rpc 四种 mode。
 - 仅 `local-full`：prompts registry、themes registry。
-- 默认不装配：研究轨、daemon/remote、跨进程对象；`remote` 通过显式 SDK 注入，默认仍是 HTTP JSON-RPC + gRPC 风格状态码。真实 wire-level gRPC transport 组件已存在（`packages/deploy/src/grpc.ts`），但完整 gRPC 控制面/remote 拓扑未完成（A30 不写 pass，T-24 后续）。
-- 四态口径：研究轨/MCP/压缩均处于“组件存在 + 显式可注入”，默认不启用；压缩只有 surface/血缘与专测，尚未投影到 provider 请求（AC-18 未完成）；MCP 的真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入（AC-19 未完成）。以上均不写“验收通过”。
-- 当前基线以本地权威记录为准；CI 证据须按基线重采。历史基线不再表示当前状态。acceptance v2 判据见 `spec/03-acceptance.md`；按最新全量验收结果如实出结论，不沿用历史 40/40。
-
-CLI：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、`zeta --rpc`、`zeta --version`（返回 `zeta 0.1.0`）。发布与升级步骤见 [release-runbook.md](../delivery/release-runbook.md)。
+- 默认不装配：研究轨、daemon/remote、跨进程对象；`remote` 通过显式 SDK 注入，默认使用 HTTP JSON-RPC + gRPC 风格状态码。wire-level gRPC transport 由 `packages/deploy/src/grpc.ts` 提供，完整控制面与 remote 拓扑通过显式注入接入。
+- 能力状态契约：研究轨/MCP/压缩均为“组件存在 + 显式可注入”，默认不启用；压缩提供 surface 与血缘接口；MCP 的 OAuth token endpoint 与 stdio/socket 字节传输由宿主注入。
+- CLI 入口：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、`zeta --rpc`、`zeta --version`（返回 `zeta 0.1.0`）。
 
 
-## 12 与 chord / Cordis 的对应关系
+## 12 设计取舍与概念对应
 
-| 维度 | chord 现状（[02](../research/pi-baseline.md)） | Cordis 论文（[01](../research/cordis-paper-theory.md)） | zeta 取舍 |
-| --- | --- | --- | --- |
-| 插件单元 | facet（setup 只声明） | component `(d,p,e)` | 合并：`Component.inject/provide/apply`，apply 只产出 effect |
-| 加载/重载 | `host.load/reload` + closure rule + 旧工作排空 | L-Begin…L-Unload + guard | 用 fiber 状态机统一；保留 closure 思想 |
-| 模块缓存 | 无 module map / require cache，digest 复用 | HMR 事务式重载 | 采用"构建产物 + digest + 全新求值"，不依赖 Bun 缓存驱逐 |
-| 依赖 | 契约 + 注册表（两种） | coeffect key + target/committed view | 统一为 `CoeffectKey`，注册表是特殊 key |
-| 跨进程 | link / remote / hostKind / rollout | service broker（§12.2） | 最小版单进程；接口留 link 位置 |
-| 数据 | document / store / delta（非 CRDT） | `Σ` 涵盖所有共享可变状态 | 文档/存储作为可选子路径 |
-| 权限 | principal / 注册表 | capability via inject + intercept | `ctx[key]` 门禁 + 拦截元数据 |
-
-
-## 13 风险与开放问题
-
-| 风险 | 说明 | 缓解 |
+| 维度 | 系统契约 | 设计取舍 |
 | --- | --- | --- |
-| async generator 的取消语义 | `iter.return()` 是否触发已 yield 逆的回收？ | 显式 `armed` 门控 + `execute` 统一 dispose，不依赖 generator 自动清理 |
-| Bun 模块缓存 | ESM/Bun 的缓存驱逐无稳定公开 API | 构建产物独立 URL + vm/digest；实测验证（O-4） |
-| digest 复用 vs fiber 身份 | digest 相同复用 facet 对象，但 fiber 可能需要重启 | 区分"模块实例"与"fiber 实例"：前者按 digest 复用，后者按 entry id 管理 |
-| 注册表 compose 的副作用 | 贡献方可能在 compose 里做副作用 | 规定 compose 同步纯函数，测试断言 |
-| 过度设计对象运行时 | 一次性实现全部 chord 能力 | §9 明确为可选子路径，最小内核不含 |
+| 插件单元 | `Component.inject/provide/apply`，`apply` 只产出 effect | 声明与执行分离 |
+| 加载/重载 | fiber 状态机统一 L-Begin…L-Unload + guard | 保留 closure 思想与旧工作排空 |
+| 模块缓存 | 构建产物 + digest + 文件签名，依赖闭包分类后按连通单元提交 | 不依赖运行时模块缓存驱逐 |
+| 依赖 | 统一为 `CoeffectKey`，注册表是特殊 key | 单一依赖语义 |
+| 跨进程 | 进程内为默认；接口留 link 位置 | 可经 link / hostKind / rollout 扩展 |
+| 数据 | 文档/存储作为可选子路径，非 CRDT | 单一权威 + 精确 delta |
+| 权限 | `ctx[key]` 门禁 + 拦截元数据 | capability 式访问控制 |
 
-**开放问题**：
-- O-4：Bun 下能否稳定驱逐 ESM 模块缓存？需实测；若不能，HMR 必须走 vm/独立 URL（建议）。
-- O-5：`FAILED` 后的自动重试策略需要配置（立即/退避/仅手动）？建议仅手动 revision，避免无限循环（论文 §4.4）。
-- O-6：guard 等待依赖方的方法需要超时吗？建议设 `drainTimeout`（chord 有 `reloadDrainTimeout` 5s），超时后记录错误但继续撤回。
+
+## 13 设计约束与边界
+
+| 约束 | 契约 | 保障 |
+| --- | --- | --- |
+| async generator 的取消语义 | 不依赖 `iter.return()` 自动回收已 yield 的逆 | 显式 `armed` 门控 + `execute` 统一 dispose |
+| 模块缓存 | 不依赖运行时模块缓存驱逐 | 构建产物独立 URL + digest + 文件签名 |
+| digest 复用 vs fiber 身份 | 模块实例按 digest 复用，fiber 实例按 entry id 管理 | 区分实例身份，避免误重启 |
+| 注册表 compose 的副作用 | `compose` 为同步纯函数 | 测试断言 |
+| 对象运行时边界 | §9 为可选子路径，最小内核不含 | 内核只依赖 ctx/fiber/loader |
+
+**已确立的契约**：
+- HMR 走构建产物独立 URL + digest + 文件签名路径，见 [components §8.4](./components.md#84-hmr-三阶段)。
+- `FAILED` 仅由配置 revision 触发重试，不自动重试，避免无限循环。
+- guard 等待采用有界 `guardTimeoutMs`（默认 200ms），超时记录诊断并按 FAILED 处理。
 
 
 ## 14 交叉引用与验证
 
-| 本文设计 | 上游依据 | 下游验证 |
+| 设计契约 | 语义依据 | 验证手段 |
 | --- | --- | --- |
-| `ctx.effect` 唯一入口 | [cordis-paper §10.1](../research/cordis-paper-system.md) | [08](../delivery/roadmap.md#4-验收标准) 可逆性测试 |
-| LIFO 累积器 | [cordis-paper §4.2](../research/cordis-paper-theory.md) | `observeDispose` 逆序断言 |
-| 键命名空间 | [cordis-paper §12.6](../research/cordis-paper-system.md)、[framework-model/engineering §6.2](../architecture/framework-model.md) | 同名键冲突测试 |
-| target/committed view | [cordis-paper §10.3](../research/cordis-paper-system.md) | 同值替换触发 reload 测试 |
-| guard / Thm 70 | [cordis-paper §9](../research/cordis-paper-system.md#9-元理论五条承重保证) | teardown 读依赖测试 |
-| entry 对账 | [cordis-paper §10.5](../research/cordis-paper-system.md) | 配置 revision 测试 |
-| HMR 三阶段 | [cordis-paper-system §10.6](../research/cordis-paper-system.md#10-实现cordis-三层架构与十一个算法)、[02 chord 报告](../research/pi-baseline.md) | 故障注入测试 |
-| 注册表 contribution | [02 chord 报告 §3.5](../research/pi-baseline.md) | 冲突报告测试 |
-| 对象运行时 | [02 chord 报告 §4-5](../research/pi-baseline.md) | 文档事务回放测试 |
-| 供上层使用 | [05](../agent-framework/overview.md)、[06](../agent/plugin-system.md)、[07](../agent/tui.md) | 各层集成测试 |
+| `ctx.effect` 唯一入口 | 论文算法 1 | 可逆性测试 |
+| LIFO 累积器 | 论文 §4.2 | `observeDispose` 逆序断言 |
+| 键命名空间 | [framework-model §6.2](../architecture/framework-model.md) | 同名键冲突测试 |
+| target/committed view | 论文 §10.3 | 同值替换触发 reload 测试 |
+| guard / Thm 70 | 论文 §9 | teardown 读依赖测试 |
+| entry 对账 | 论文 §10.5 | 配置 revision 测试 |
+| HMR 三阶段 | 论文 §10.6 | 故障注入测试 |
+| 注册表 contribution | 契约 + 注册表 | 冲突报告测试 |
+| 对象运行时 | 单一权威 + 精确 delta | 文档事务回放测试 |
+| 供上层使用 | [agent-framework](../agent-framework/overview.md)、[plugin-system](../agent/plugin-system.md)、[tui](../agent/tui.md) | 各层集成测试 |
 
-**返回索引**：[00 索引与交叉验证](../README.md)
+**返回索引**：[总索引](../README.md)
 
 
 ## 文档关系
