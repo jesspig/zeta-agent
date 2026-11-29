@@ -39,8 +39,10 @@ export interface Component<P = unknown, D extends CoeffectKey<any>[] = any, R ex
   readonly inject: D;               // 需要的键（规格 d）
   readonly provide: R;              // 可提供的键（p）
   apply(ctx: FiberContext, config: P): Effect | Promise<Effect>;  // Effect 为 §4.1 定义的 4 形态联合
-  accepts?: Record<string, (value: unknown) => unknown>; // 版本映射，借鉴 chord
+  accepts?: Record<string, string>;                  // 键 → 可接受版本字符串，按字符串比较
 }
+
+`accepts` 是字符串到字符串的映射（键可用完整键描述或短名）；provider 声明的 `version` 与期望值按**字符串相等**比较，不匹配则 fiber 进入 `FAILED`/`VERSION_MISMATCH`，不把错版本数据喂给消费者（`packages/framework/src/context.ts` 的 `acceptedVersion` 与装配校验）。
 
 // 已按 cordis 官方源码校正为 6 态（原草案 5 态）
 export type LifecycleState =
@@ -87,7 +89,7 @@ export interface Context {
   readonly [@@isolate]: Map<CoeffectKey<any>, symbol>; // ρ
   readonly [@@intercept]: Map<CoeffectKey<any>, Metadata>; // ι
   readonly dispose: Disposer;                    // 累积器（本层）
-  effect(callback: EffectCallback): Disposer;    // 唯一变更入口
+  effect(callback: EffectCallback): Disposer;    // 任意可跟踪操作的入口（set/provide 另有专用 writer）
   use<P>(component: Component<P>, config: P): Fiber;
   get<T>(key: CoeffectKey<T>): T;                // σ(ρ(k))，不失败则返回值
   set<T>(key: CoeffectKey<T>, value: T): Disposer; // 受跟踪的 set
@@ -169,7 +171,7 @@ chord 的 `host.serve` / `self.contribute` / `host.references`（[02 chord 报�
 
 | chord 概念 | zeta 归约 |
 | --- | --- |
-| `host.serve(Type, factory)` | `ctx.provide(Key, impl)` → `ctx.set` → `ctx.effect` |
+| `host.serve(Type, factory)` | `ctx.provide(Key, impl)`（专用 writer，逆进 `internals.resources`；非 `ctx.effect` 包装） |
 | `self.contribute(Registry, value)` | `ctx.provide(registryKey, value)` + `compose` 作为 value 的操作 |
 | `host.references(Type)` | `ctx[key]` / watchable view（committed view 的只读投影） |
 | facet `setup` 只声明 | `component.apply` 只在加载时执行 effect；声明部分同步、无副作用 |
@@ -204,17 +206,26 @@ chord 的 "facet 在 load 之后不可能失败" 原则（setup 只做声明）�
 ```ts
 function get(ctx, key) { return ctx[@@store][ctx[@@isolate].get(key) ?? key.symbol]; }
 
-function set(ctx, key, value) {
-  return ctx.effect(function* () {
-    const realm = ctx[@@isolate].get(key) ?? key.symbol;
-    ctx[@@store].set(realm, value);
-    notify(ctx, [key]);
-    yield () => { ctx[@@store].delete(realm); notify(ctx, [key]); };
-  });
+// 当前实现：set/provide 是专用可逆 writer，不包裹成 ctx.effect
+function set(ctx, key, value): Disposer {
+  const restore = reflectSet(internals.node, key, value); // 精确恢复旧值
+  ctx.system.notify([key], ctx.realm);
+  let armed = true;
+  const dispose: Disposer = () => {
+    if (!armed) return;
+    armed = false;
+    internals.resources.delete(dispose);
+    restore();
+    ctx.system.notify([key], ctx.realm);
+  };
+  internals.resources.add(dispose); // 逆登记进资源表
+  return dispose;
 }
+// provide 另建 provider fiber、保留 tombstone；其逆同样登记进 resources。
+// 卸载时 disposeInternals 按 [...resources].reverse() 逐项撤销（LIFO）。
 ```
 
-`set` 是 `𝔈*Σ`（[cordis-paper §5.1](../research/cordis-paper-theory.md)），自动获得跟踪与恢复；`notify` 对每个活 fiber 检查：键是否在其 `inject` 中、realm 是否一致 → `refresh(fiber)`（论文算法 3，[cordis-paper §10.2](../research/cordis-paper-system.md)）。`refresh` 幂等使 neutral 变更无害。
+`effect` 承载任意可跟踪操作（回调产出 Effect 4 形态之一）；`set`/`provide` 是专用可逆 writer，逆登记进 `internals.resources` 并 LIFO 撤销（`packages/framework/src/context.ts`）。因此 effect 元树观测只对 `ctx.effect` 注册的操作成树，**对直写有盲区**，不能据 span 覆盖断言所有写入已跟踪。`notify` 对每个活 fiber 检查：键是否在其 `inject` 中、realm 是否一致 → `refresh(fiber)`（论文算法 3，[cordis-paper §10.2](../research/cordis-paper-system.md)）。`refresh` 幂等使 neutral 变更无害。
 
 ### 6.2 隔离与拦截
 
@@ -330,7 +341,7 @@ async function unload(fiber: Fiber): Promise<void> {
 
 ### 7.4 失败与取消
 
-**T-41 有意偏离（有界 200ms guard）**：本仓 loader 的静止等待采用 `guard` 有界 200ms 上限 —— 与论文 Thm 73『系统必然静止』的无限等待语义不同。理由：宿主进程不能因单个卡住的 provider fiber 无限阻塞装配；超时后记录诊断并按 FAILED 处理（不是静默放行）。需要严格 Thm 73 语义的调用方，可通过 loader 选项启用严格 guard（无界等待 + 显式超时由调用方控制），此时偏离消解。该偏离已在 `docs/desgin/architecture/fact-registry.md` 登记为有意偏差。
+**T-41 有意偏离（FiberSystem 级有界 guard）**：本仓静止等待由 `FiberSystem.guardTimeoutMs` 控制，默认 200ms（`DEFAULT_GUARD_TIMEOUT_MS = 200`，`packages/components/cordis/src/fiber.ts`）；超时记录结构化 `GuardTimeoutDiagnostic` 与显式 `FIBER_GUARD_TIMEOUT` 错误后继续 teardown，不再无限轮询（不是静默放行）。这与论文 Thm 73『系统必然静止』的无限等待语义不同，理由是宿主进程不能因单个卡住的 provider fiber 无限阻塞装配。**无界/严格 guard 未实现，待裁决**：当前没有 loader 选项可启用「严格 guard（无界等待）」，不能写成「通过 loader 选项即可消解偏离」。该偏离已在 `docs/desgin/architecture/fact-registry.md` 登记为有意偏差。
 
 - **失败**（论文 §4.4）：迭代抛错 → 进入 `FAILED`，把已累积的逆跑完（什么都没安装），错误留在 fiber 上；**不重试、不传播给父、兄弟不受影响**。`FAILED` 的 fiber 保持 quiet，target 即使非 null 也不会自动重启；配置 revision 才重试。
 - **取消**：`ctx.effect` 的 guard 可接入 `AbortSignal`；agent 的 abort 通过取消在途迭代实现（[agent-framework §6](../agent-framework/runtime.md#6-取消与中断)）。取消与失败不同：取消后 `state` 回 PENDING 且不写错误。

@@ -15,12 +15,12 @@
 
 `@zeta-agent/testing` 提供（facade 包名统一，见 [overview §2](./overview.md#2-包结构与导出)）：
 
-- `createTestContext()`：无 HMR、无 IO 的 ctx，带 `get/set/use/effect` 全部语义。
-- `assertQuiescent(ctx)`：等待所有 fiber 到 settled 状态（PENDING/ACTIVE/FAILED/DISPOSED）。
-- `assertNoResidue(ctx, baseline)`：断言所有 effect 的逆都调用过一次、`@@store` 回到基线（对应 Cor 69）。
-- `replayConfig(ctx, entries, orders[])`：用多种加载顺序重放，断言最终观察状态一致（对应 Thm 80）。
-- `observeDispose(ctx)`：记录逆调用序列，验证 LIFO 顺序。
-- `faultInject(effectStep)`：让某个 effect 步骤抛错，验证 FAILED 路径与无残留。
+- `createTestContext(initial?)`：返回可变观察桩 `fibers()` / `effects()` / `snapshot()`（另带 `setFibers`/`setEffects`/`setSnapshot`/`addEffect`），供前两个断言读取；**不是**带 `get/set/use/effect` 的真实 ctx。
+- `assertQuiescent(ctx, timeoutMs = 1000)`：轮询 `ctx.fibers()` 直到全部到 settled 状态（PENDING/ACTIVE/FAILED/DISPOSED），超时抛错。
+- `assertNoResidue(ctx, baseline)`：断言 `ctx.effects()` 每个逆恰好调用一次、teardown 嵌套位置与同作用域 LIFO 正确、`ctx.snapshot()` 回到基线（对应 Cor 69）。
+- `replayConfig(orders, run)`：对多个加载顺序调用 `run(order)`，断言最终观察状态一致（对应 Thm 80）；`orders` 至少一项。
+- `observeDispose(effects, disposeAll)`：调用 `disposeAll(effects)` 并断言返回的 uid 序列为逆序。
+- `faultInject(fn, rule)`：包裹函数，按 `rule.onCall` / `rule.when` 在指定调用注入 `rule.error`（默认 `Error("faultInject")`），返回同签名函数。
 
 这些 API 是 [framework-model/engineering §12 验收](../architecture/engineering.md#12-验收标准) 的落地手段。
 
@@ -34,13 +34,14 @@
 | `@zeta-agent/tui` | `createTui({ backend })`、`RendererBackend`、`OpenTuiBackend` | OpenTUI 为默认唯一发布实现；自定义 backend 可接管完整交互 |
 | `@zeta-agent/deploy` | `createRuntimeProbeSource()`、`startDaemon()`、`createRemoteClient()`、`verifyArtifactBytes()` | local/daemon/remote 三态与探针、发布物架构校验 |
 
-产品 profile 只有 `local-safe`（默认）与 `local-full`（显式 opt-in），未知值抛 `INVALID_PROFILE`，不静默回退。两者实际安装的 builtin id 由 `packages/agent/src/assembly/builtins.ts` 唯一派生，并在 [capability-matrix.md](../delivery/capability-matrix.md) 的机器可读块中自动比对（`scripts/check-capability-matrix.mjs`）：
+产品 profile 共六档：`local-safe`（默认）、`local-full`（显式 opt-in）、`daemon`、`remote`、`research`、`multi-tenant`（单一真源 `packages/agent/src/assembly/profile-policy.ts`）；**真实后端档位只有 `local-safe` 与 `local-full`**，`daemon`/`remote`/`research`/`multi-tenant` 都是 `local-full` 后端加开关（`sessionControl` / `research` / `tenantMode`），不引入第三套后端。未知值由 `policyForProfile` / `resolveAssemblyProfile` 抛 `INVALID_PROFILE`，失败关闭、不静默回退。实际安装的 builtin id 由 `packages/agent/src/assembly/builtins.ts` 唯一派生，并在 [capability-matrix.md](../delivery/capability-matrix.md) 的机器可读块中自动比对（`scripts/check-capability-matrix.mjs`）：
 
-- 共有：read/edit/find/grep/ls/powershell/write/bash 工具、skills registry、session store、interactive/json/print/rpc 四种 mode。
-- 仅 `local-full`：prompts registry、themes registry。
-- 默认不装配：研究轨、daemon/remote、跨进程对象；`remote` 通过显式 SDK 注入，默认仍是 HTTP JSON-RPC + gRPC 风格状态码。真实 wire-level gRPC transport 组件已存在（`packages/deploy/src/grpc.ts`），但完整 gRPC 控制面/remote 拓扑未完成（A30 不写 pass，T-24 后续）。
-- 四态口径：研究轨/MCP/压缩均处于“组件存在 + 显式可注入”，默认不启用；压缩只有 surface/血缘与专测，尚未投影到 provider 请求（AC-18 未完成）；MCP 的真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入（AC-19 未完成）。以上均不写“验收通过”。
-- 当前基线以本地权威记录为准；CI 证据须按基线重采。历史基线不再表示当前状态。acceptance v2 判据见 `spec/03-acceptance.md`；按最新全量验收结果如实出结论，不沿用历史 40/40。
+- 六档共有：read/edit/find/grep/ls/powershell/write/bash 工具、skills registry、session store、interactive/json/print/rpc 四种 mode。
+- 除 `local-safe` 外的五档：prompts registry、themes registry、resources:watcher。
+- 仅 `daemon`/`remote`/`multi-tenant`：session:control（跨进程控制面）。
+- 默认（`local-safe`）不装配：研究轨、跨进程控制面、跨进程对象；`remote` 通过显式 SDK 注入，默认仍是 HTTP JSON-RPC + gRPC 风格状态码。真实 wire-level gRPC transport 组件已存在（`packages/deploy/src/grpc.ts`），但完整 gRPC 控制面/remote 拓扑未完成（A30 不写 pass，T-24 后续）。
+- 四态口径：研究轨/MCP/压缩按 profile 或显式注入开放，默认（`local-safe`）不启用；**压缩已投影进真实 provider 请求**（`createAgent` 的 `prepareRequest` 走 surface projection：recap 六段 + workspace URI 可见，见 T-18 / AC-18），不再是“只有 surface/血缘与专测”；MCP 的真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入（AC-19 未完成）。压缩的实现与验收结论分开写：AC-18 整体结论以最新验收报告为准，不写“验收通过”。
+- 当前基线以本地权威记录为准；CI 证据须按基线重采。历史基线不再表示当前状态。acceptance v2 判据与 AC-01..AC-25 定义见 `../../../scripts/acceptance-report.mjs`（可执行判据源；仓库根 `spec/` 路径不存在）；按最新全量验收结果如实出结论，不沿用历史 40/40。
 
 CLI：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、`zeta --rpc`、`zeta --version`（返回 `zeta 0.1.0`）。发布与升级步骤见 [release-runbook.md](../delivery/release-runbook.md)。
 
@@ -71,14 +72,14 @@ CLI：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、
 **开放问题**：
 - O-4：Bun 下能否稳定驱逐 ESM 模块缓存？需实测；若不能，HMR 必须走 vm/独立 URL（建议）。
 - O-5：`FAILED` 后的自动重试策略需要配置（立即/退避/仅手动）？建议仅手动 revision，避免无限循环（论文 §4.4）。
-- O-6：guard 等待依赖方的方法需要超时吗？建议设 `drainTimeout`（chord 有 `reloadDrainTimeout` 5s），超时后记录错误但继续撤回。
+- O-6：guard 等待依赖方是否超时——已实现为 `FiberSystem.guardTimeoutMs`（默认 200ms，有界诊断）；无界/严格 guard 未实现、待裁决，见 [core-semantics §7.4](./core-semantics.md#74-失败与取消)。
 
 
 ## 14 交叉引用与验证
 
 | 本文设计 | 上游依据 | 下游验证 |
 | --- | --- | --- |
-| `ctx.effect` 唯一入口 | [cordis-paper §10.1](../research/cordis-paper-system.md) | [08](../delivery/roadmap.md#4-验收标准) 可逆性测试 |
+| `effect` 可跟踪操作 / `set`/`provide` 专用 writer | [cordis-paper §10.1](../research/cordis-paper-system.md) | [08](../delivery/roadmap.md#4-验收标准) 可逆性测试 |
 | LIFO 累积器 | [cordis-paper §4.2](../research/cordis-paper-theory.md) | `observeDispose` 逆序断言 |
 | 键命名空间 | [cordis-paper §12.6](../research/cordis-paper-system.md)、[framework-model/engineering §6.2](../architecture/framework-model.md) | 同名键冲突测试 |
 | target/committed view | [cordis-paper §10.3](../research/cordis-paper-system.md) | 同值替换触发 reload 测试 |

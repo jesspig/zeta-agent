@@ -14,7 +14,7 @@
 - [5 脱敏](#5-脱敏)
 - [6 Debug HUD 与诊断](#6-debug-hud-与诊断)
 - [7 观测不破坏 Thm 80](#7-观测不破坏-thm-80)
-- [8 API 草案](#8-api-草案)
+- [8 API 现状（原草案已回写）](#8-api-现状原草案已回写)
 - [9 交叉引用与验证](#9-交叉引用与验证)
 
 ---
@@ -24,7 +24,7 @@
 1. **默认 no-op、可热替换**：可观测性是插件，不是内核 I/O（呼应 [P9 · framework-model §2](../architecture/framework-model.md#2-从论文推导出的十条工程原则)）；L1 只在 effect/fiber 边界 emit 结构化事件，具体 sink 由插件提供；
 2. **依赖 OTel ≠ 有可观测性**：coze-studio 把 otel 全标 `// indirect` 却零埋点、`GetTraceSDK` 是空桩——我们不重蹈覆辙，必须有真实埋点与类型测试；
 3. **优雅降级**：OTLP 配置失败退回本地文件日志（`Layer.catchCause(() => local)`），绝不拖垮启动（opencode）；
-4. **脱敏在源头**：coze 只在展示层掩码、日志层裸奔；我们在事件总线与日志 sink 前统一脱敏；
+4. **脱敏在源头（按实际边界收口）**：早期草案写“事件总线与日志 sink 前统一脱敏”；实际承诺是日志 sink 写入前对字符串完整脱敏，事件对象不改写、仅脱敏其可序列化字符串投影（见 [§5](#5-脱敏)）；
 5. **观测不改变观察状态**：日志/trace/metric 是旁路，不进入 coeffect context Σ，不破坏 Thm 80 汇合判据。
 
 ## 2 结构化日志与因果 ID
@@ -94,15 +94,19 @@ ctx.set(experienceKey, store);   // 旁路服务，不进 Σ
 
 ## 5 脱敏
 
-`RedactorPlugin` 在事件总线与日志 sink 前注册：
+`createRedactorPlugin()` 注册到日志/事件 seam；`redact(value, rules)` 是纯字符串函数，`createLogger` 在调用 sink 前对 `message` 完整脱敏：
 ```ts
-redactRules: [
-  { jsonPath: '$.apiKey', mode: 'mask' },
-  { regex: /sk-[A-Za-z0-9]+/g, replacement: '[REDACTED]' },
-  { field: 'authorization', mode: 'drop' },
-]
+const DEFAULT_REDACT_RULES = [
+  { match: /\b(api[_-]?key|token|password|authorization|cookie|credential)\b\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi, replace: "$1=<redacted>" },
+  { match: /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, replace: "Bearer <redacted>" },
+  { match: /\bsk-[A-Za-z0-9_-]{16,}/g, replace: "[REDACTED]" },
+];
+createLogger({ runId, sink, redactors? })  // sink 收到的是已脱敏字符串
+Logger.forFiber(uid): FiberLogger
+Logger.addRedactor(rule): Disposer         // 追加单条规则，返回该规则的逆；无 removeAll
 ```
-默认屏蔽 apiKey/token/password/Authorization/cookie/credential（coze redactConfig 的关键词表）。凭证值永不进 label（OpenSandbox egress 的做法），域名/目标永不成为 metric label（避免高基数与泄漏）。
+
+**边界（必须如实写）**：日志 sink 的字符串消息完整脱敏；**事件对象不改写**（`EffectBridge.emit(meta)` 原样转发），`RedactorPlugin.install()` 的事件 hook 只对 `typeof payload === 'string'` 返回脱敏字符串，其他对象保持原引用。因此不能把“事件总线全面脱敏”写成已实现；metric/label 由 `assertNoCredentialInLabels` 显式校验，凭证值不进 label、域名/目标不入 label。
 
 ## 6 Debug HUD 与诊断
 
@@ -119,21 +123,30 @@ redactRules: [
 - effect label 是元数据，不参与 `notify` 的 satisfaction 计算；
 - 汇合测试（[roadmap A3](../delivery/roadmap.md#4-验收标准)）须断言"有无观测时观察状态一致"。
 
-## 8 API 草案
+## 8 API 现状（原草案已回写）
+
+> **实现状态**：facade 的 `packages/framework/src/service-plugin.ts` 提供 `defineServicePlugin()` 与 `install(api)`；组件 adapter 在 `packages/components/observability/src/index.ts`。早期草案的 `ctx.observability.export(...)`、`api.addRedactor(defaultRules)` 数组参数与 `api.removeAll()` 均不存在（historical）。
 
 ```ts
-defineServicePlugin({
-  name: 'observability',
-  keys: [TraceKey, MetricsKey, LogKey],
-  default: noop,                      // 默认禁用，可由 --patch 换 OTLP 实现
-  install(api) {
-    api.onEffect((meta) => spanFromEffectMeta(meta));  // effect 元树 → span
-    api.addRedactor(defaultRules);
-    return () => api.removeAll();
-  }
+// facade：默认禁用、显式 opt-in；install 返回逐项 LIFO 撤销的 Disposer
+const plugin = defineServicePlugin({
+  redactors?: readonly { match: RegExp | string; replace: string }[],
+  spanFromEffect?: (meta: unknown) => void,
 });
-ctx.observability.export({ format: 'otlp'|'file', endpoint?, redact? });
+const stop = plugin.install(api);          // api: ObservabilityInstallApi
+// api.onEffect(handler) -> Disposer       // effect 元树 → span
+// api.addRedactor(rule)  -> Disposer      // 单条规则，无 removeAll
+// api.export({ format: 'otlp'|'file', endpoint?, redact? }) -> Disposer
+
+// 组件 adapter
+createLogger({ runId, sink, redactors? }): Logger
+Logger.forFiber(uid): FiberLogger
+Logger.addRedactor(rule): Disposer        // 单条规则，返回该规则的逆
+createEffectBridge(runId?): EffectBridge  // onEffect(handler) -> Disposer
+spansFromEffectMeta(meta): Span[]
 ```
+
+`Context`（`packages/framework/src/context.ts`）**没有 `observability` 字段**；观测经 facade 的 `onEffect`、插件 `install` 与上述组件 adapter 装配，不能写 `ctx.observability`。
 
 ## 9 交叉引用与验证
 
@@ -142,7 +155,7 @@ ctx.observability.export({ format: 'otlp'|'file', endpoint?, redact? });
 | 结构化日志 + fiber 归因 | cordis logger.ts | 日志含 runId/fiber |
 | OTLP 优雅降级 | opencode otlp.ts | 注入失败配置仍启动 |
 | effect 元树即 span | cordis fiber.ts getEffects | span 父子与 fiber 树一致 |
-| 脱敏源头化 | coze 反面教材 | 日志无明文密钥 |
+| 脱敏源头化（实际边界） | 本仓 redactor-plugin / createLogger | 日志 sink 无明文密钥；事件对象不改写，仅字符串投影脱敏 |
 | 观测旁路 | 论文 Thm 80 | 汇合测试含观测开关 |
 
 **总索引**：[README.md](../README.md)　|　**缺口来源**：[platform-engineering.md](../research/platform-engineering.md#2-可观测性缺口-2)

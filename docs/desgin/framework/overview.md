@@ -21,12 +21,14 @@
 
 **必须做到的六件事**（与 [03 P1-P6](../architecture/framework-model.md#2-从论文推导出的十条工程原则) 一致）：
 
-1. 所有上下文变更只有一个入口 `ctx.effect`；
+1. `effect` 承载任意可跟踪操作；`set`/`provide` 是专用可逆 writer，逆登记进 `internals.resources` 并 LIFO 撤销，effect 元树观测对直写有盲区（见 [core-semantics §6.1](./core-semantics.md#61-基本操作)）；
 2. 逆在施加点返回，按 LIFO 组合，至多执行一次；
 3. 组件声明 `inject`（需要）与 `provide`（提供），键带命名空间；
 4. target / committed view 记录 provider 的 uid（而非值）；
-5. provider 的撤回延迟到消费者去活之后（guard）；
+5. provider 的撤回延迟到消费者去活之后（guard，当前为 FiberSystem 级有界超时，见 [core-semantics §7.4](./core-semantics.md#74-失败与取消)）；
 6. 状态机是惯性的：一次转换跑完再检查 target。
+
+> **historical**：本清单早期写作「所有上下文变换只有 `ctx.effect` 一个入口」；当前实现里 `set`/`provide` 是独立 writer，只有 `ctx.effect` 注册的操作会进入 effect 元树，不能据 span 覆盖断言所有写入都已跟踪。
 
 **明确不做**：HTTP server、worker 池、Web/终端客户端、业务工具——这些在上层以 facet/插件实现（chord 的"每个实现都是插件"原则，[02 chord 报告 §7](../research/pi-baseline.md)）。对象运行时（§9）作为**可选子路径**提供，最小可用内核只需要 ctx/fiber/loader。
 
@@ -44,7 +46,7 @@ packages/
     cordis/             # @zeta-agent/cordis —— effect/coeffect/fiber/context（论文复刻组件）
     events/             # @zeta-agent/events —— 五模式派发 + Events 声明合并约束
     capabilities/       # @zeta-agent/capabilities —— scope/seam/registry/health 职责并入
-    loader/             # @zeta-agent/loader —— entry 对账 / patch 分层 / HMR（hmr 并入）
+    loader/             # @zeta-agent/loader —— entry 对账 / patch 分层；HMR 完整事务已迁至 packages/framework/src/loader/hmr.ts，本包 src/hmr.ts 仅为兼容入口（SkipReason 仍为 4 项）
     observability/      # @zeta-agent/observability —— effect 元树→span / 脱敏 / HealthBoard
     security/           # @zeta-agent/security —— 能力探测 / 隔离 / egress 默认拒绝
   testing/              # @zeta-agent/testing —— 独立测试工具包（非组件子包）

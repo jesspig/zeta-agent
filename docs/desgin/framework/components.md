@@ -70,16 +70,16 @@ chord 的插件机制已经非常成熟：发现→esbuild 冷构建→`vm.Scrip
 - stashed（内容已变文件）与 externals（不可热替换）作种子，取不动点：import 了 accepted 模块 → accepted；所有 import 都 declined → declined；循环未决 → declined（论文算法 8）。
 - 对每个 entry 求依赖树（declined 为边界），与 accepted 相交即为 stale（论文算法 9）。
 
-**阶段 3：按 unit 部分提交的重载（已按 cordis 官方源码修正）**
+**阶段 3：按连通 unit 部分提交 + 补偿回滚（已按本仓实现回写）**
 
-> **来源校正（[cordis 源码验证 §4.2](../research/cordis-source-verification.md#42-hmr-的真实语义最重要纠正)）**：官方 HMR 与我们早期草案有三处根本不同——① 组件替换是 `ctx.registry.replace()` **原地复用同一 fiber**（`_revision++`），不是 dispose + 换 fiber；② 事务是**按共享驱逐模块的连通单元部分提交**，不是"绝不半重载"；③ Stage 3 apply 失败**留 FAILED 等下次文件变更重试**，不回滚。
+> **实现状态**：完整 HMR 事务在 `packages/framework/src/loader/hmr.ts`（`createHmrController`，策略 `closure-digest-connected-unit`）；`packages/components/loader/src/hmr.ts` 仅为遗留兼容入口，其 `SkipReason` 仍为 4 项，不代表完整承诺。早期草案的"绝不半重载 / apply 失败不回滚"已作废（historical），不再作为当前语义。
 
-- `backup = caches.evict(evicted)` 只备份缓存（ESM loadCache + CJS require.cache），**只改缓存，不动 fiber**；
-- 新模块 import + 校验 exports 成功 → `ctx.registry.replace(component, replacement)` 原地替换、复用 fiber（保留 parent/config、`_revision++`）；
-- 按连通单元分组：`Result { settled, aborted, skipped }`。失败/跳过的单元（SkipReason: host-module | native-addon | ambiguous-import | ambiguous-export）执行 `backup.restore(restored)` 只恢复该单元的缓存与 resolutions，其他单元正常提交；
-- apply 失败的 fiber 留 `FAILED`，下次文件变更时重试（resume 语义）；事务用单队列 + AsyncLocalStorage 防嵌套。
+- 每次事务重建 import graph → 输入闭包 digest → 求 accepted/declined 不动点与连通 unit → `snapshotAndBackup` 在 build/evaluate 前捕获 `HmrState` 与 revision；
+- build/evaluate 成功 → `registry.replace(component, replacement)` 原地替换、复用 fiber（保留 parent/config，`revision++`）；结果 `HmrResult { settled, reused, aborted, skipped, retried, detail }`；
+- 失败/跳过的单元（SkipReason: host-module | native-addon | ambiguous-import | ambiguous-export | signature-mismatch）执行 `backup.restore(ids)` 恢复该单元状态，其他单元正常提交；`signature-mismatch` 来自签名登记后的内容核对，落 `aborted`；
+- **apply 失败按连通分区补偿回滚**：对同分区已提交单元按逆序 `compensate` → `backup.restore` → `rollBackPartition`，把分区其他单元一并记为 aborted；失败单元状态置 `FAILED` 并 `retain` 未交付变更根，下次文件变更或 flush 时重试（resume 语义）；事务用实例队列 + AsyncLocalStorage 防嵌套。
 
-**Bun 偏离（显式标注）**：官方强依赖 Node ≥22 内部 API（`--expose-internals` 的 ESM loader + patch `Module._load`/manifest/ResolveCache），Bun 无这些能力。我们保留"构建产物独立 URL + digest + 模块驱逐"的自研路径，**这是相对官方的显式偏离，不是官方方案**。backup 语义（按 unit 部分恢复）仍可借鉴。
+**Bun 偏离（显式标注）**：官方强依赖 Node ≥22 内部 API（`--expose-internals` 的 ESM loader + patch `Module._load`/manifest/ResolveCache），Bun 无这些能力。本仓走「独立产物 + digest + build/evaluate」的自研路径，**这是相对官方的显式偏离，不是官方方案**；早期草案中的 `caches.evict` 模块驱逐仅属历史描述，代码未实现。
 
 **与 chord 的差异**：chord 按 host kind 逐 host 滚动并保留"旧工作跑旧代码"；我们的最小版只在单进程内换组件，跨进程/滚动发布留到 [§9](#9-对象运行时与跨进程边界可选子路径) 的升级路径。
 
@@ -129,7 +129,7 @@ interface FacetSelf {
 - `compose(table, report)` 必须**纯同步、总有回退值**；表按插件名排序（与加载顺序无关）；冲突用 `report` 上报。
 - 贡献可以是普通值或 watchable；watchable 变化时重新 compose。
 - 使用点必须防御性捕获贡献代码异常（chord 设计规则），否则一个坏插件拖垮宿主。
-- 版本通过 `accepts[version].value` 映射；版本不匹配 → fiber `FAILED { waiting }`，不喂错数据。
+- 版本通过 `accepts: Record<string, string>`（键 → 版本字符串）映射，按字符串相等比较；版本不匹配 → fiber `FAILED`/`VERSION_MISMATCH`，不喂错数据。
 
 **与 fiber 的关系**：注册表本身就是一种 coeffect key（`@zeta-agent/registry:<name>`），provider 是一个 fiber，contribution 是 `ctx.set`；所以注册表机制**没有第二套生命周期**——完全落在 §4/§7。这正是"万物皆插件"的闭环。
 
@@ -210,22 +210,23 @@ sequenceDiagram
     participant W as watcher
     participant Q as runExclusive 队列（防嵌套）
     participant L as loader
-    participant C as caches（ESM/CJS）
+    participant C as states（HmrState / backup）
     participant R as registry
     participant F as fiber（复用）
     W->>Q: 标记 dirty（stashed/retained）
     Q->>Q: 等待 appReady + debounce 100ms
-    Q->>L: _analyze 分类 accepted/declined + 连通单元
-    L->>C: backup = evict(evicted)（只改缓存）
-    alt 导入/exports 校验失败
-        C->>C: backup.restore(该单元模块)
+    Q->>L: 重建 graph + 闭包 digest + 连通单元
+    L->>C: snapshotAndBackup（捕获 HmrState/revision）
+    alt 导入/exports/签名校验失败
+        C->>C: backup.restore(该单元状态)
         L-->>Q: skipped/aborted（其他单元照常提交）
     else 成功
         L->>R: registry.replace(component, replacement)
-        R->>F: 原地替换（保留 parent/config，_revision++）
+        R->>F: 原地替换（保留 parent/config，revision++）
         F->>F: await 本单元 fibers
         alt apply 失败
-            F->>F: 留 FAILED（下次变更重试，不回滚）
+            F->>F: compensate 逆序 → backup.restore → rollBackPartition
+            F->>F: 留 FAILED 并 retain（下次变更重试）
         else 成功
             F-->>Q: settled
         end
