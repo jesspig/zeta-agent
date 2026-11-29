@@ -57,4 +57,4 @@ flowchart TD
 
 - 上游：[architecture/framework-model.md](../architecture/framework-model.md)、[framework](../framework/README.md) 的 facade。
 - 下游：[agent/plugin-system.md](../agent/plugin-system.md) 用插件装配出具体 agent；[agent/tui.md](../agent/tui.md) 订阅事件。
-- 不变量清单：[research/pi-baseline.md](../research/pi-baseline.md) 与 [state-and-events.md](./state-and-events.md)。
+- 不变量与顺序契约：[state-and-events.md](./state-and-events.md)。
