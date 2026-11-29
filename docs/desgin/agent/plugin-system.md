@@ -30,7 +30,9 @@ pi 的 `coding-agent` 把 agent-core + ai + tui + 扩展系统 + 内置工具 + 
 
 **核心命题**：pi 中已经插件化的东西（工具、provider、MCP、命令、渲染、事件、资源路径）继续是插件；pi 中**硬编码**的东西（内置工具、模式、CLI 子命令、压缩策略、会话存储、资源解析器）也改造为插件（[pi-baseline §8](../research/pi-baseline.md#8-已插件化-vs-仍硬编码)）。
 
-> **当前状态口径（2026-11-26）**：本文件的机制描述不等于当前验收结论。研究轨（§8）、MCP（§9）、压缩（§5.1）目前都只达到“组件存在 + 显式可注入”，默认不启用：MCP 的真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入；压缩只在 `agent_end` 写 surface/血缘，尚未投影到 provider 请求；研究轨的两轮闭环与不可变证据库未完成。以上均不写“验收通过”。
+> **当前状态口径（2026-11-30 更新）**：本文件的机制描述不等于当前验收结论；三类机制均已有专测，但默认不装配/不启用，不写“验收通过”。MCP（§9）：握手、transport、OAuth grant 与结果投影已实现且有专测，真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入，默认不装配。压缩（§5.1）：除 `agent_end` 写 surface/血缘外，T-18 已把 recap 投影进真实 provider 请求（专测 `packages/agent/src/facade.compaction.projection.spec.ts`），默认不注入。研究轨（§8）：不可变证据库（`packages/agent/src/research/frozen.ts`，内容寻址 + 防篡改 + 文件持久化，专测 `frozen.spec.ts` / `frozen.persistence.spec.ts` / `experience.immutable.spec.ts`）与两轮闭环（专测 `research/orchestration.spec.ts` / `assembly/runtime.research.spec.ts`）已实现且有专测，仅在显式启用 research profile / `runResearch` 时生效，默认产品 profile 不启用。
+>
+> **historical（2026-11-26 旧口径，已失效）**：原文“压缩只在 `agent_end` 写 surface/血缘，尚未投影到 provider 请求；研究轨的两轮闭环与不可变证据库未完成”——现由 T-18 投影专测与 T-36 证据库/两轮闭环专测取代，仅作历史记录，不作当前结论。
 
 
 ## 2 插件清单与分类
@@ -184,7 +186,7 @@ definePlugin({
 | 运行时加载新工具/技能插件 | ✅ 支持 | `ctx.use` + entry reconciliation |
 | 运行时卸载/替换插件并显式回滚 | ⚠️ 受控 | `ctx.effect` 逆 + LIFO + guard；build/evaluate 失败保留旧 artifact，apply 失败目标 fiber 留 FAILED |
 | 依赖方自动重激活 | ✅ 支持 | target/committed view + notify |
-| agent 自己写插件代码并加载 | ⚠️ 受控 | 必须经过：沙箱构建 → 静态环检测 → 权限审查 → 试加载（可回滚）→ 人工/策略批准后才持久化 |
+| agent 自己写插件代码并加载 | 研究轨预留/未实现 | 沙箱构建 → 静态环检测 → 权限审查 → 试加载（可回滚）→ 人工/策略批准后才持久化为设计流水线；当前默认装配不含该能力，人工批准阶段未实现，不得据此认定已具备 |
 | 失败自修改自动重试 | ✅ 下次变更重试 | apply 失败留 FAILED；下次文件变更触发重试，不自动回滚 |
 
 **安全护栏**：
@@ -234,13 +236,15 @@ stateDiagram-v2
 
 ### 8.3 递归控制护栏
 
-- **可演化面白名单**：agent 只能改 `StrategyPlugin.editable` 列出的文件；loader/HMR/fiber 核心/capability gate 是 required root，绝对不可替换；
+- **可演化面白名单（研究轨预留/未实现）**：`StrategyPlugin.editable` 作为可演化面限定与人工批准阶段均属设计预留，仓库当前未提供运行时可编辑文件白名单或人工批准阶段；loader/HMR/fiber 核心/capability gate 按 required root 设计，不可替换；
 - **递归深度/频率上限**：每轮 `maxAttempts` 与全局 `maxCycles` 双重预算，防止自修改无限递归或禁用恢复路径；
 - **stage-scoped 权限**：探索阶段最小权限（files only），学习阶段加 shell，emission 工具走 withhold；
 - **防 ground truth 泄漏**：grader verdict / rubric / score 不得进入改进上下文，tripwire 命中即抛错（SE-H8）；
 - **经验库隔离**：per-domain 且 per-mode 各持一个 ExperienceLibrary，只读更早任务（SE-H10），避免跨租户/跨模式污染。
 
 > 完整 28 条建议（SE-D1..12、SE-H1..16）见 [recursive-self-evolution.md §5](../research/recursive-self-evolution.md#5-对现有设计的优化建议)。研究轨落地批次见该文 §6；默认产品 profile 不启用自动代码生成，完整路线实现研究轨但保持默认禁用。
+
+**待补/待裁决（研究轨预留，未实现）**：侧会话降级为一次询问——若未来需要人工批准阶段，可考虑把侧会话交互降级为一次询问；当前人工批准阶段本身未实现，本项仅为候选设计，不宣称已具备，也不扩大产品范围。
 
 
 ## 9 MCP 与 provider 插件
@@ -267,7 +271,7 @@ CLI 按参数选择并加载一个模式插件；其余模式插件不加载（�
 ## 11 装配流程
 
 ```
-apps/zeta-cli/main.ts
+apps/zeta-cli/src/index.ts
   → parseArgs() → 选 ModePlugin
   → createLoader(config entries)          # @zeta-agent/framework
   → loader.load()                         # 并行加载 modules；fiber 按依赖激活

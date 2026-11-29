@@ -67,9 +67,13 @@ interface ExecutionBackend {
 ctx.set(executionBackendKey, backend);     // coeffect 注入，应用只依赖 facade
 ```
 
-四实现：`inproc-vm`（QuickJS/WASM，保留现有 codemode）、`bwrap-session`（每工具调用一个 disposable session，`workspace.mode:'overlay'`、`env_passthrough.mode:'deny'`、`shareNet:false`）、`container`（Docker）、`microvm/remote`（gRPC）。session 句柄与 `ctx.effect` 绑定，工具卸载时逆撤销。
+**实现状态（historical，2026-11-30 更新）**：`BACKEND_PROFILES`（`packages/components/security/src/backend.ts`）**只是档位声明**：`local-safe`、`local-full`、`inproc-vm`、`bwrap-session`、`container`、`remote`、`microvm`；不是已接入的实现清单。当前系统级隔离（bwrap/seccomp/microvm）**未接入**：`systemSandboxSupport()` 在任何平台都返回 `unsupported`；沙箱档位的 `isolation`/`seccomp` 一律非 active，失败关闭（`profileSupport()` / `createProfileBackend()`，专测 `backend.matrix.spec.ts`、`backend.unconnected.spec.ts`、`backend.disabled.spec.ts`）。真实可用的只有 `local-safe`（默认；文件边界 active，`shell.start` unsupported）与 `local-full`（显式 opt-in；文件边界与 shell/会话操作 active）两个能力集，二者同样不声明系统级隔离 active。`ExecutionBackend` seam 与 `ctx.set(executionBackendKey, backend)` 接口设计保持不变，宿主可按契约注入，但仓库不提供 bwrap/seccomp/microvm 实现；session 句柄与 `ctx.effect` 绑定、工具卸载时逆撤销仍为 seam 设计约束，不代表已接入。
 
-**硬化底座**（来自 [hardening_linux.go](https://github.com/opensandbox-group/OpenSandbox/blob/main/components/execd/pkg/runtime/hardening_linux.go)）：Landlock 路径白名单 + seccomp denylist + capability drop + 真实 setuid；策略经 `memfd_create` 传递不落盘。OpenSandbox 对缺失前置条件采用 **fail-open + 能力报告**；zeta 选择更严格的 **fail-closed**：关键隔离层不可用时拒绝执行，不静默降级为宿主直执行。
+**硬化底座**（来自 [hardening_linux.go](https://github.com/opensandbox-group/OpenSandbox/blob/main/components/execd/pkg/runtime/hardening_linux.go)）：Landlock 路径白名单 + seccomp denylist + capability drop + 真实 setuid；策略经 `memfd_create` 传递不落盘。OpenSandbox 对缺失前置条件采用 **fail-open + 能力报告**；zeta 选择更严格的 **fail-closed**：关键隔离层不可用时拒绝执行，不静默降级为宿主直执行（当前由 `criticalLayerFailures` 与 `unsupported` 声明落实，非系统级强制已启用）。
+
+**待补/待裁决（研究轨预留，当前未实现）**：
+- 三档隔离默认只读：更高隔离档位的“默认只读工作区”语义尚未定义或落地；当前真实能力集只有 `local-safe`（默认）与 `local-full`（显式 opt-in），不得据此推断三档隔离已具备。
+- 隔离参数不可变 / 空闲回收 / 工作区三态：会话建立后隔离参数不可变、空闲会话回收、工作区三态切换均属外部成熟能力，本仓库未实现；是否纳入范围待裁决，当前仅保留 seam 接口，不宣称支持。
 
 ## 4 egress：发射的门禁
 
@@ -85,6 +89,8 @@ ctx.intercept(networkPolicyKey, {
 ```
 
 三层强制（DNS 默认拒绝 → nftables → 平台覆盖，平台 deny 永远压过用户 allow）+ L7 MITM。`effects` 插件在 commit 派发前校验发射目标——这是 [O-9 withhold](./plugin-system.md#13-风险与开放问题) 的"目标白名单"补充（现有 withhold 只管时序不管目标）。fail-closed：策略应用失败即 500，绝不以 no-op 放行。
+
+**待补/待裁决（未实现）**：会话级放行与网络规则修正——按会话临时放行目标/端口、并在运行时修正网络规则的能力尚未落地；现有 `ctx.intercept` 静态白名单只是 seam 设计，不代表已具备会话级放行或动态纠错。
 
 ## 5 凭证：SecretProvider
 
@@ -132,6 +138,7 @@ interface Principal { userId: string; spaceId: string; realm: symbol }
 - **经验库隔离**（自演化）：per-domain + per-mode 各持一个，只读更早任务。
 - **实现状态（2026-11-24）**：`listeners` 已按 realm 分桶，`isolate(realm)` 派生 context 的事件默认严格隔离（root 与派生互不串扰），`on/emit/dispose` 均绑定 realm；配额 reserve 与资源隔离已有专测（证据：`packages/framework/src/context.spec.ts` A28 章节）。facade 自己的 eventBus/stream 为独立总线，不在 realm 隔离范围。
 - **实现状态（T-15 / 2026-11-26）**：租户治理缺省为 `multi-tenant`，缺 origin 抛 `TENANT_ORIGIN_REQUIRED`、缺 per-realm research 工厂抛 `TENANT_FACTORY_REQUIRED`，无共享回退；`single-tenant` 必须由装配点显式声明（当前仅 runtime）。配额经 `quotaKey` coeffect 按 realm provide，覆盖工具/token/qps；对象 host 实例身份绑定 realm/principal/space，跨 realm grant 被拒。证据：`packages/agent/src/tenant/dual-tenant.spec.ts`、`scripts/red-cases/tenant-origin-missing.case.mjs`、`scripts/red-cases/tenant-realm-breach.case.mjs`。
+- **待补/待裁决（未实现）**：按域拒绝私有内部模块——按 domain/realm 阻断私有内部模块访问尚未落地；当前 realm 隔离与跨 realm grant 拒绝不等于按域的模块级拒绝，不据此扩大产品范围。
 
 ## 8 错误模型（缺口 8）
 

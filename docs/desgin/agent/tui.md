@@ -137,12 +137,14 @@ export function createAgentSignals(agent: Agent) {
 
 ## 5 插件 UI 槽位
 
-> **实现状态（2026-11-21 更新，T-01/T-02）**：运行时 TSX 插件加载与官方 Solid slots 已在本轮**实测通过**（AC-01）：`packages/tui/src/runtime-plugin-loader.tsx` 封装 `ensureRuntimePluginSupport`/`createRuntimePlugin`/`loadRuntimePlugin`，`packages/tui/src/slots-native.tsx` 包装官方 `createSolidSlotRegistry`/`createSlot`/`Slot`。测试证明插件加载后 Slot UI 可见、热卸载后恢复、坏插件渲染失败时旧 UI 保留（closure rule）。这两个文件是唯一允许直接 import 运行时插件 API 的**受控 seam**，已列入 `scripts/guard-architecture.mjs` 白名单；6 个业务组件文件（slots/signal/virtual/hud/frame-state/backend）仍零直接 `@opentui` import；受控 seam 文件按白名单例外（见 guard）。facade 的 string 槽位契约（`slots.ts` 的 `createSlotRegistry()`，IF-05）**保持不变**，官方 Solid slots（IF-03）作为受控 seam 并存，二者不冲突。D-04/O-11 原"延期"结论已由实测收敛为"本轮验证通过"。
+> **实现状态（2026-11-30 更新，T-01/T-02）**：运行时 TSX 插件加载与官方 Solid slots 已**实测通过**（AC-01）。`packages/tui/src/runtime-plugin-loader.tsx` 封装 `ensureRuntimePluginSupport`/`createRuntimePlugin`/`loadRuntimePlugin`；`packages/tui/src/slots-native.tsx` 包装官方 `createSolidSlotRegistry`/`createSlot`/`Slot`，仅作**受控 seam**（提供 `useZetaSlots`）；生产槽位注册/注销与 A→B→A 热替换实际由 `packages/tui/src/slots-reactive.tsx` 的 `createReactiveSlotHost` 实现：`register()` 返回的 disposer 内部调用 `entry.off()`，`unregister(id)` 按 id 调用 `off()`，`apply()` 在 `registry.batch()` 内先注销旧组再注册新组，`dispose()` 幂等全量注销（专测 `packages/tui/src/slots-reactive.spec.tsx`：「生产 slots 响应式：register/unregister/onCleanup 与 A→B→A 热替换」，含坏插件回退）。`runtime-plugin-loader.tsx` 与 `slots-native.tsx` 是唯一允许直接 import 运行时插件 API 的**受控 seam**，已列入 `scripts/guard-architecture.mjs` 白名单；`slots-reactive.tsx` 经 `slots-native` 间接使用官方 API；6 个业务组件文件（slots/signal/virtual/hud/frame-state/backend）仍零直接 `@opentui` import。facade 的 string 槽位契约（`slots.ts` 的 `createSlotRegistry()`，IF-05）**保持不变**，官方 Solid slots（IF-03）作为受控 seam 并存，二者不冲突。D-04/O-11 原"延期"结论已由实测收敛为"本轮验证通过"。
 
 使用 OpenTUI 官方 Solid slots（事实 API）：
 
 ```ts
-import { createSolidSlotRegistry, Slot, type SolidPlugin } from "@opentui/solid";
+// 生产路径经受控 seam 包装官方 API，业务模块不直接 import @opentui/solid
+import { createSolidSlotRegistry, Slot, type SolidPlugin } from "./slots-native";
+import { createReactiveSlotHost } from "./slots-reactive";
 
 export type ZetaSlots = {
   header: undefined;
@@ -157,10 +159,12 @@ const registry = createSolidSlotRegistry<CliRenderer, ZetaSlots, SlotContext>(re
   context: { agent, signals, theme },
 });
 
-export function registerUiPlugin(plugin: SolidPlugin<ZetaSlots, SlotContext>) {
-  registry.register(plugin);
-  return () => registry.unregister?.(plugin);  // 逆：若官方 API 支持；否则用 fiber dispose 管理
+// 生产宿主：注册/注销与热替换走 slots-reactive，官方 registry 只在 seam 内可见
+export function createUiHost(renderer: CliRenderer, context: SlotContext) {
+  return createReactiveSlotHost(renderer, context);
 }
+// disposer = host.register(plugin)（内部 entry.off()）；host.unregister(id) 按 id 注销；
+// host.apply([...]) 批量 A→B→A；host.dispose() 幂等清理。
 ```
 
 组件侧：
@@ -178,8 +182,8 @@ export function registerUiPlugin(plugin: SolidPlugin<ZetaSlots, SlotContext>) {
 **插件贡献方式**：
 
 - `@zeta-agent/agent` 的 UI 插件（如工具渲染器、主题、状态栏）导出 `SolidPlugin<ZetaSlots, SlotContext>`；
-- 它们由 `ctx.use(uiPluginComponent, config)` 加载，fiber 的 `apply` 中调用 `registry.register()` 并 `yield` 逆（unregister）；
-- 热替换 UI 插件时：fiber 卸载 → 逆注销槽位 → 新 fiber 注册新槽位；OpenTUI 只重绘变化部分（chord 的"插件 CSS 与代码一起热替换"模式）。
+- 它们由 `ctx.use(uiPluginComponent, config)` 加载；生产路径经 `slots-reactive.tsx` 的 `createReactiveSlotHost`：`register()` 返回 disposer（内部 `entry.off()`），`unregister(id)` 按 id 注销，`apply()` 在 `registry.batch()` 内先注销旧组再注册新组，`dispose()` 幂等全量注销；
+- 热替换 UI 插件时：fiber 卸载 → disposer / `host.unregister`（`off()`）→ 新 fiber `host.register` / `host.apply` 注册；专测 `slots-reactive.spec.tsx` 覆盖 BASE→A→B→A→BASE 的 A→B→A 热替换与坏插件回退，OpenTUI 只重绘变化部分（chord 的"插件 CSS 与代码一起热替换"模式）。
 - 运行时加载 TSX 插件需按官方文档引入 `@opentui/solid/runtime-plugin-support`，并配置 Bun 的 module map 与信任边界——这是 [framework §8](../framework/components.md#8-组件加载器与-hmr) HMR 与 OpenTUI 插件支持的交汇点，需实测。
 
 **与 pi 的 `registerMessageRenderer/registerToolRenderer/registerMarkdownTransformer` 对应**：这些都变成 `Slot` 贡献；`setWidget/setFooter/setHeader/custom` 变成对应槽位名。pi 的"扩展可完全替换 editor"用 `editor` 槽位实现。
