@@ -24,7 +24,7 @@
 
 这些 API 是 [framework-model/engineering §12 验收](../architecture/engineering.md#12-验收标准) 的落地手段。
 
-### 11.1 公开 API 与产品 profile（T-44 刷新；基线 `develop@345782f`，权威记录见 `.handoff/evidence/D-00/baseline.json`）
+### 11.1 公开 API 与产品 profile（基线权威记录仅本地保留）
 
 | 入口 | 公开 API | 说明 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@
 - 仅 `local-full`：prompts registry、themes registry。
 - 默认不装配：研究轨、daemon/remote、跨进程对象；`remote` 通过显式 SDK 注入，默认仍是 HTTP JSON-RPC + gRPC 风格状态码。真实 wire-level gRPC transport 组件已存在（`packages/deploy/src/grpc.ts`），但完整 gRPC 控制面/remote 拓扑未完成（A30 不写 pass，T-24 后续）。
 - 四态口径：研究轨/MCP/压缩均处于“组件存在 + 显式可注入”，默认不启用；压缩只有 surface/血缘与专测，尚未投影到 provider 请求（AC-18 未完成）；MCP 的真实 OAuth token endpoint 与 stdio/socket 字节传输仍由宿主注入（AC-19 未完成）。以上均不写“验收通过”。
-- T-44 当前基线 `develop@345782f`（CI 证据 run 46010977994 42/42 成功）；`develop@af37607` 为 historical 基线，不再表示当前状态。acceptance v2 判据见 `spec/03-acceptance.md`；按最新全量验收结果如实出结论，不沿用历史 40/40。
+- 当前基线以本地权威记录为准；CI 证据须按基线重采。历史基线不再表示当前状态。acceptance v2 判据见 `spec/03-acceptance.md`；按最新全量验收结果如实出结论，不沿用历史 40/40。
 
 CLI：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、`zeta --rpc`、`zeta --version`（返回 `zeta 0.1.0`）。发布与升级步骤见 [release-runbook.md](../delivery/release-runbook.md)。
 

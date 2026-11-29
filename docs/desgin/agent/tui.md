@@ -288,7 +288,7 @@ print/json/rpc 模式（[framework-model/engineering §9](../architecture/engine
 
 ## 13 pi 要素对照清单（T-13/T-14 执行阶段生成）
 
-下表逐项核对 pi 交互式 TUI 的关键体验要素与 zeta 实现的对应关系（体验等价，非像素/API 级 1:1）。证据见 `.handoff/evidence/T-01..T-14/`。
+下表逐项核对 pi 交互式 TUI 的关键体验要素与 zeta 实现的对应关系（体验等价，非像素/API 级 1:1）。证据仅本地保留。
 
 | pi 要素 | zeta 实现 | 达成 | 证据 |
 | --- | --- | --- | --- |
@@ -318,7 +318,7 @@ print/json/rpc 模式（[framework-model/engineering §9](../architecture/engine
 
 ## 13.1 第二轮深度复刻（生产接线）增补
 
-上一轮 §13 多项标注 ✅ 但生产路径未接线；第二轮已把下列能力真正接入 `renderTui()` 并用真实事件/键盘测试验证（证据见 `.handoff/` 本轮 STATE）：
+上一轮 §13 多项标注 ✅ 但生产路径未接线；第二轮已把下列能力真正接入 `renderTui()` 并用真实事件/键盘测试验证（证据仅本地保留）：
 
 | 能力 | 本轮接线 | 证据 |
 | --- | --- | --- |
