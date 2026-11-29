@@ -78,7 +78,7 @@ flowchart TB
             CORDIS["cordis：effect/coeffect · fiber · target/committed"]
             EV["events（五模式派发）"]
             CAP["capabilities（scope/seam/registry/health 并入）"]
-            LD["loader（profile/bundle/patch · HMR 并入）"]
+            LD["loader（bundle→profile→patch→overlay 四层 · HMR 并入）"]
             OBS["observability · security（HealthBoard 等）"]
         end
         FFA["Facade API：createContext() · defineKey() · 组件装配 · 插件加载"]
@@ -176,7 +176,7 @@ flowchart TB
 | `@zeta-agent/cordis` | effect/coeffect/fiber、context、target/committed、guard（论文复刻） | 无（最底层） |
 | `@zeta-agent/events` | emit/parallel/serial/bail/waterfall、声明合并静态约束 | cordis（listener 注册=effect） |
 | `@zeta-agent/capabilities` | 能力登记/范围路由/单一写入者断言（原 scope/seam/registry/health 职责并入） | cordis |
-| `@zeta-agent/loader` | profile/bundle/patch 分层、entry 对账、热替换（原 hmr 职责并入） | cordis、capabilities |
+| `@zeta-agent/loader` | **bundle → profile → patch → overlay 四层有序合并**（`LAYER_ORDER`，与传入顺序无关）；`EntryOwner` 记录 layer/source/file，`dumpConfig` 输出 `__owner`；patch 按 id 整块替换、name 不一致跳过告警；entry 对账、热替换（原 hmr 职责并入） | cordis、capabilities |
 | `@zeta-agent/observability` | effect 元树→span、脱敏、HealthBoard | cordis、capabilities |
 | `@zeta-agent/security` | 能力探测、隔离/seccomp、egress 默认拒绝 | cordis、capabilities |
 | `@zeta-agent/process` | SandboxExecutor 六方法契约、三平台隔离适配器、ProcessLauncher 兼容面 | cordis、capabilities、security |
@@ -185,7 +185,7 @@ flowchart TB
 
 **工程配置三重锁定（T-40 核对）**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.2` + `devEngines.runtime={name:bun,version:1.4.2,onFail:error}` + `engines.bun>=1.4.2` 三重锁定运行时；setup-bun 动作须读取同一版本（避免锁文件与 CI 漂移）。
 
-**Turbo 任务图（T-40 核对）**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck/test.outputs=[]`，`dev.cache=false,persistent=true`；性能预算由 `scripts/gate-performance.mjs` 脚本层门禁执行（非 turbo 任务），与 `bun run gates` 汇合。
+**Turbo 任务图（T-40 核对）**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck` 与 `test` 均无 `dependsOn` 且 `outputs=[]`，`dev.cache=false,persistent=true`；性能预算由脚本层门禁 `bun run gates:perf`（`scripts/gate-performance.mjs`）承担，**不在 turbo 任务中**，与 `bun run gates` 汇合。
 
 **Agent 框架（聚合包 `@zeta-agent/agent-framework`）**：
 

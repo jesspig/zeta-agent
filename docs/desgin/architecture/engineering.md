@@ -31,7 +31,7 @@
 
 - Bun 工作区写法：根 `package.json` 中 `"workspaces": ["apps/*", "packages/*"]`；需要根 `turbo.json` 与 lockfile（Bun 用 `bun.lock`）。
 - 任务声明在 `turbo.json` 的 `tasks` 中；`"dependsOn": ["^build"]` 表示先构建依赖包再构建本包；同包内任务依赖用不带 `^` 的字符串；`"outputs": ["dist/**"]` 才能缓存产物；`dev` 任务应设 `"cache": false, "persistent": true`。
-- 推荐根脚本用 `turbo run build`（而非 `turbo build`），避免与子命令冲突；根 `devEngines.packageManager` 可锁定 bun 版本。
+- 推荐根脚本用 `turbo run build`（而非 `turbo build`），避免与子命令冲突；本仓库实际用**顶层 `packageManager: "bun@1.4.2"` + `devEngines.runtime={name:"bun",version:"1.4.2",onFail:"error"}`** 锁定 bun（`devEngines.packageManager` 旧写法不再采用）。
 - Turborepo 不支持嵌套包（`apps/**` / `packages/**`），需 `packages/*` + `packages/group/*` 且不建 group 的 `package.json`。
 
 → 我们的 `turbo.json` 草案见 [§8](#8-构建任务图turbojson-草案)。
@@ -57,7 +57,7 @@
 
 | 依赖 | 建议约束 | 理由 |
 | --- | --- | --- |
-| bun | `devEngines.packageManager` 固定 `bun@1.4.2`（或团队统一版本） | 复现性；OpenTUI preload 与 native 渲染器对运行时敏感 |
+| bun | 顶层 `packageManager: bun@1.4.2` + `devEngines.runtime{name:bun,version:1.4.2,onFail:error}`（或团队统一版本） | 复现性；OpenTUI preload 与 native 渲染器对运行时敏感 |
 | typescript | `^5.9.2` | 工作区现状 |
 | turbo | `latest` → 锁定到具体版本后写入 lockfile | 官方建议 |
 | solid-js | `^1.9.16`（官方安全建议 ≥1.9.16） | Seroval 安全公告 |
@@ -86,12 +86,10 @@
       "outputs": ["dist/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"],
       "outputs": []
     },
     "test": {
-      "dependsOn": ["build"],
-      "outputs": ["coverage/**"]
+      "outputs": []
     },
     "dev": {
       "cache": false,
@@ -107,7 +105,8 @@
 {
   "private": true,
   "workspaces": ["apps/*", "packages/*", "packages/components/*", "packages/agent-components/*"],
-  "devEngines": { "packageManager": { "name": "bun", "version": "1.4.2" } },
+  "packageManager": "bun@1.4.2",
+  "devEngines": { "runtime": { "name": "bun", "version": "1.4.2", "onFail": "error" } },
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
@@ -118,7 +117,7 @@
 }
 ```
 
-任务顺序由 `dependsOn: ["^build"]` 自动得到 `cordis → {events, scope, registry, store…} → {loader, hmr} → framework facade → {decision, inbox, stream} → {tools, session} → loop → agent-framework facade → {agent, tui} → cli`，与 [§5.1 依赖图](./framework-model.md#51-组件子包清单与依赖图c-方案) 一致。`build` 产物放各包 `dist/**`；`dev` 不缓存。分组目录 `components/`、`agent-components/` 自身无 `package.json`，不产生 turbo 任务，只作为 workspace glob 的容器。
+任务顺序由 `dependsOn: ["^build"]` 自动得到：`cordis`/`process`（无内部依赖）→ `events`/`capabilities`/`loader`/`observability`/`security` → `framework` facade → `agent-framework` facade → `{agent, agent-components, tui}` → `zeta-cli`；`scope`/`registry`/`store`/`hmr` 已并入 `capabilities`/`loader`，不再单独成包。实际依赖图见 [§5.1 依赖图](./framework-model.md#51-组件子包清单与依赖图c-方案)。`build` 产物放各包 `dist/**`；`dev` 不缓存。分组目录 `components/`、`agent-components/` **各自有 `package.json`**（聚合包 `@zeta-agent/components`、`@zeta-agent/agent-components`，含 build/typecheck/test 脚本），因此**会产生 turbo 任务**；workspace glob 同时覆盖 `packages/*` 与 `packages/<group>/*`。
 
 
 ## 9 运行形态：CLI / SDK / RPC / 静默模式
@@ -197,7 +196,7 @@ interface PerformanceBudget {
 
 **Profiling 工具**：TUI Debug HUD（`monitorEventLoopDelay` + cpu/rss ring + p99，见 [observability.md §6](../framework/observability.md#6-debug-hud-与诊断)）；首帧时间（TimeToFirstDraw）；effect/fiber 派发延迟。
 
-**回归门禁**：引入 `perf` turbo 任务（与 build/test 同级）：
+**回归门禁**：由脚本层门禁 `bun run gates:perf`（`scripts/gate-performance.mjs`）承担，**不是 turbo 任务**（`turbo.json` 无 `perf` task）：
 - 基准用中位数 + min、warm-up、交错抗 JIT、`--base <main> --head .` 对比；
 - CI 卡阈值（延迟/内存/首帧），参考 opencode `strobe` 与 `script/bench.ts`；
 - 长会话虚拟滚动（`@tanstack/solid-virtual`）避免 `For each={messages()}` 全量挂载——见 [tui.md §4](../agent/tui.md#4-agentevent-solid-signal-映射) 的性能约束。
