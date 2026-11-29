@@ -12,16 +12,16 @@ coverage
 
 # logs and generated quality/release reports
 logs
-_.log
-report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+*.log
+report.[0-9]*_[0-9]*_[0-9]*_[0-9]*.json
 reports/
+
+# test-generated runner (not an intentionally committed fixture)
+packages/components/observability/src/__fixtures__/
 
 # dotenv environment variable files
 .env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
+.env.*
 
 # caches
 .eslintcache
@@ -29,8 +29,10 @@ reports/
 .turbo
 *.tsbuildinfo
 
-# IntelliJ based IDEs
+# IDE and OS metadata
 .idea
+.vscode
 
-# Finder (MacOS) folder config
+# Finder (MacOS) / Windows folder config
 .DS_Store
+Thumbs.db
