@@ -1,15 +1,15 @@
 # 架构与工程决策（architecture）
 
-> **目录定位**：把 [research](../research/README.md) 的事实转化为**架构决策与工程约束**——两个框架的边界、组件依赖、技术栈、事实登记与验收判据。本目录回答"我们决定怎么做"。
-> **所属索引**：[总索引](../README.md)　|　**事实来源**：[research](../research/README.md)
+> **目录定位**：声明项目的最终架构形态与工程契约——两个框架的边界、组件拼装、技术栈、依赖约束与设计事实登记。本目录回答"系统最终是什么"。
+> **所属索引**：[总索引](../README.md)　|　**事实登记**：[fact-registry.md](./fact-registry.md)（门禁机器源）
 
 ## 文档清单
 
 | 文档 | 内容 | 粒度 |
 | --- | --- | --- |
 | [framework-model.md](./framework-model.md) | 两个框架 + 应用形态、组件拼装模型、monorepo 目录、依赖约束 | 架构决策 |
-| [engineering.md](./engineering.md) | 技术栈事实、包命名/版本、turbo 构建图、运行形态、迁移映射、风险与验收 | 工程约束 |
-| [fact-registry.md](./fact-registry.md) | 来源 S1-S24、事实登记、双源验证、矛盾、缺口、自检门 | 事实核验 |
+| [engineering.md](./engineering.md) | 技术栈、包命名与版本、构建任务图、运行形态 | 工程约束 |
+| [fact-registry.md](./fact-registry.md) | 设计事实登记与来源分级 | 设计事实（门禁机器源） |
 
 ## 组件图（两个框架 + 应用形态）
 
@@ -64,8 +64,8 @@ flowchart LR
     AG & TU & AFW & FW --> CLI
 ```
 
-## 跨目录关系
+## 跨目录契约关系
 
-- 上游：[research](../research/README.md) 提供论文与项目事实。
-- 下游：[framework](../framework/README.md)、[agent-framework](../agent-framework/README.md) 实现本目录的决策；[agent](../agent/README.md)、[delivery](../delivery/README.md) 装配与落地。
-- 验收判据在 [engineering.md](./engineering.md) 与 [delivery/roadmap.md](../delivery/roadmap.md)。
+- 框架语义：[framework](../framework/README.md)、[agent-framework](../agent-framework/README.md) 展开两个框架的内部契约。
+- 应用装配：[agent](../agent/README.md) 装配业务插件；[capability-matrix.md](../delivery/capability-matrix.md) 是机器可读的能力口径。
+- 工程约束：[engineering.md](./engineering.md) 定义技术栈、包命名、构建图与运行形态；设计事实由 [fact-registry.md](./fact-registry.md) 登记。
