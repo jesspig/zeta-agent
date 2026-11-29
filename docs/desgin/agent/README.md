@@ -39,10 +39,10 @@ flowchart LR
         SUB["agent.subscribe()"]
     end
     subgraph TU["@zeta-agent/tui"]
-        SIG["signals.ts<br/>AgentEvent → Solid signal"]
+        SIG["signal.ts<br/>AgentEvent → Solid signal"]
         SLOT["slots.ts<br/>SolidPlugin 槽位"]
         REN["renderer (Zig native)"]
-        COMP["components/<br/>chat/tool/trace/status"]
+        COMP["components/<br/>message / tool-box / transcript / footer"]
     end
     SUB --> SIG
     SIG --> COMP
