@@ -18,8 +18,13 @@
 - `subscribe(listener)` 按注册顺序 `await`；listener 收到当前 run 的 signal。
 - `processEvents` 先归约 state，再 await listener——`pendingToolCalls` 等状态在事件发出时已经一致（pi e2e 测试 63-101）。
 - `agent_end` ≠ idle；`prompt()`/`waitForIdle()` 等所有 listener 完成。持久化插件挂在这里做提交屏障（[pi-baseline §4.3](../research/pi-baseline.md#4-earendil-workspi-agent-core极简-agent-运行时)）。
-- 无 active run 时 listener 被调用应抛错（pi 的 `"Agent listener invoked outside active run"`），保留。
+- 无 active run 时被调用应抛错（pi 的 `"Agent listener invoked outside active run"`）**仅限低层** `createRunGuard`/`createGuardedSink` 的 sink（`packages/agent-framework/src/runtime/agent-loop.ts:32-57`）；高层 `createEventStream().emit` **无 active-run 门控**，仍先归约 state 再按注册顺序 `await` listener（`runtime/agent.ts:255-293`），其空闲屏障是 in-flight 集合而非 run token。
 - 低层 API `runAgentLoop(emit)` / `AgentEventSink` 保留：只保序、不等待异步处理；需要屏障时用 `Agent` 类。
+
+### 当前未实现/待裁决
+
+- 待补：事件唯一标识与时间戳——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：事件前驱关联（事件间因果/前驱指针）——外部实践成熟，本仓库未纳入，不作为当前能力。
 
 
 ## 11 状态管理与持久化边界
@@ -28,6 +33,14 @@
 - `systemPrompt` 由 transcript 回放得到；工具声明通过 `declareToolChanges` 以 delta 对齐（pi 测试 164/212/247/282）——**保持 system 消息是单一事实源**。
 - 状态 mutator **不产生事件**（pi 测试 309-329）。
 - `AgentTool.replay?: "never"|"safe"` 原样保留：这是论文"durable intent exists but outcome unknown"的语义钩子，交给持久化插件解释（[plugin-system §5](../agent/plugin-system.md#5-会话与持久化插件)）。
+
+### 当前未实现/待裁决
+
+- 待补：成员独立上下文仅回传摘要——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：批量同步三步与写不可见（批量写入的中间态不可被观察到）——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：通道版本/已见版本与检查点版本元数据——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：TTL > 0 才自动压缩——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：压缩事件发布失败不改变返回值——外部实践成熟，本仓库未纳入，不作为当前能力。
 
 
 ## 12 模型服务作为 broker
@@ -58,7 +71,7 @@
 | 3 | error/aborted 硬退出 | continue 无效 |
 | 4 | end 不清队列 | 队列保留、无 prepareNextTurn |
 | 5 | continue 保证一次请求 | 已有自然请求时不叠加 |
-| 6 | hook no-throw | 抛错被归一化，有安全回退 |
+| 6 | 权限 hook fail-closed / 非权限 hook no-throw | 工具权限链（`beforeToolCall`/`afterToolCall`/`toolPermission`/ `security:*`）异常阻断并上抛、不回退 legacy；其余 hook 抛错归一化并有安全回退（`plugins/manager.ts:36-44,244-264`） |
 | 7 | streamFn 不抛错 | 失败走流协议 |
 | 8 | 迟到 onUpdate 丢弃 + durationMs 边界 | settle 后更新忽略 |
 | 9 | core 无持久化/provider 依赖 | 依赖图检查 |

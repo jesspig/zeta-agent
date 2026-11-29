@@ -44,20 +44,33 @@ export interface AgentCoreOptions {
 
 `CoreContextLike` 最小接口：`effect()`, `use()`, `get()`, `set()`, `onDispose()`。不暴露完整 `Context`（避免 core 被上层 ctx 结构绑架）。
 
-### 包子路径清单（与 package.json exports 同步，T-25）
+### 包子路径清单（以本包 `package.json` 的 `exports` 为事实源，T-25）
 
 | 子路径 | 内容 |
 | --- | --- |
-| `.` | 公开 facade（src/index.ts 全量导出，含 Context 兼容器 createCompatAccessor） |
-| `./context` | cordis effect/coeffect/fiber 语义单一入口（Context/createView/use/on/notify） |
-| `./objects` | 值对象工具 |
-| `./loader` | extension-policy / discovery（插件发现与审查） |
-| `./events` | 事件总线 |
-| `./observability` | 可观测性（诊断/观察者） |
+| `.` | 公开 facade（`src/index.ts` 全量导出：类型 / 运行时 / 插件 / 会话 / 工具面） |
 | `./types` | 公开类型（AgentTool/AgentPlugin/事件与钩子类型） |
-| `./package.json` | 包清单自省 |
+| `./runtime/agent` | Agent 类、事件流与状态归约 |
+| `./runtime/inbox` | inbox 队列（nextTurn/nextStep/followUp）与 QueueMode |
+| `./runtime/loop` | runLoop 与循环步骤编排 |
+| `./runtime/decision` | 三态决策（reasoning/acting/exit）与 waterfall |
+| `./runtime/core` | core 装配与 CorePluginApi |
+| `./plugins/types` | AgentPlugin / PluginContribution / PluginMetadata |
+| `./plugins/hook-chain` | 有序 hook 链、依赖拓扑排序与环隔离 |
+| `./plugins/manager` | 插件管理器与命名 hook 链 |
+| `./plugins/registry` | 插件 realm 与注册表 |
+| `./plugins/contribution-host` | 声明式贡献宿主（apply / disposeAll） |
+| `./plugins/plugin-source` | 插件来源抽象 |
+| `./plugins/isolated-evaluator` | 插件隔离审查/求值 |
+| `./plugins/eval-worker` | 隔离求值 worker（`.mjs`） |
+| `./session/surface` | 会话表面（状态/事件重绑定） |
+| `./session/offload` | 预算跟踪与卸载/压缩 |
+| `./tools/pipeline` | 工具流水线与权限单调裁决 |
+| `./tools/parallel` | 并行工具执行 |
+| `./tools/types` | 工具结果/终止等类型 |
+| `./package.json` | 本包包清单自省 |
 
-新增子路径必须同步本表与根 package.json 的 exports 字段（T-25 文档零漂移要求）。
+新增子路径必须同步本表与本包 `package.json` 的 `exports` 字段（T-25 文档零漂移要求）。
 
 
 ## 文档关系

@@ -105,7 +105,7 @@ export interface AgentPluginApi {
   onEvent(handler: (event: AgentEvent, signal?: AbortSignal) => void | Promise<void>): () => void;
   addConverter(fn: Converter): () => void;
   addContextTransform(fn: ContextTransform): () => void;
-  addBeforeToolCall(fn: BeforeHook): () => void;
+  addBeforeToolCall(fn: BeforeHook, options?: BeforeToolCallOptions): () => void; // options: { priority?, before? }（待对齐，见下）
   addAfterToolCall(fn: AfterHook): () => void;
   addTurnBoundary(fn: FinishTurn): () => void;
   addPrepareRequest(fn: PrepareRequest): () => void;
@@ -132,7 +132,9 @@ type LayerState = 'active' | 'degraded' | 'unsupported' | 'disabled';
 
 > **契约对齐（以代码为准）**：实现见 `packages/agent-framework/src/plugins/types.ts` 与 `runtime/core.ts`。`AgentPlugin.install(): Disposer` **无参数**，只提供生命周期逆操作；`core.ts` 装配时**只遍历 `plugin.contributions`**（tool/hook 等声明式贡献），从不调用 `install`。因此**声明式 `contributions` 是装配正途**，`install()` 仅为生命周期 disposer 钩子；`AgentPluginApi` 是 `createAgent`/core 在装配时对外提供的 hook 表面，不由 `install` 接收。
 >
-> `defineServicePlugin`（security/observability 使用）是 `AgentPlugin` 的一个便利构造器：其产出声明式 `contributions`；`capabilities()/onEffect()/addRedactor()` 由上述 `AgentPluginApi` 提供，默认实现为 no-op/`active`，由 `@zeta-agent/framework` 的对应组件（health/observability/security）在 facade 层提供。因此能力探测与观测既不需要插件深入内核，也能被 A21/A22 验证。
+> `defineServicePlugin`（security/observability 使用）是 `AgentPlugin` 的一个便利构造器：其产出声明式 `contributions`；`capabilities()/onEffect()/addRedactor()` 由上述 `AgentPluginApi` 提供。**能力探测默认全 `unsupported`**：`UNSUPPORTED_CAPABILITIES` 覆盖 `isolation`/`seccomp`/`fsConfinement`/`auditSink`/`egressDefaultDeny` 五项（`packages/agent-framework/src/runtime/core.ts:40,247`），只有宿主注入 `capabilities` 后才按能力状态上报；`onEffect`/`addRedactor` 的默认实现才是 no-op。不得把「默认 active」当作当前事实。因此能力探测与观测既不需要插件深入内核，也由宿主注入面承担上报。
+>
+> **顺序声明待对齐**：`BeforeToolCallOptions` 的实际形状为 `{ priority?: number; before?: readonly string[] }`（`packages/agent-framework/src/types.ts:96-100`）；facade 路径已把 `before` 映射为 `HookChain` 的 `dependsOn` 并透传 options（`packages/agent/src/facade.ts:1481-1495,2094-2107`），**core 路径当前未透传 options**（`packages/agent-framework/src/runtime/core.ts:347`）。因此 core 下 `{ priority, before }` 的生效状态标记为「待对齐」，不宣称已实现；内部链的 `order` 只是注册序号（`HookEntry.order: number`），不是对外的字符串数组选项。
 
 **每个注册都返回 disposer**——这是论文 revertible effect 的直接落地（[cordis-paper §4](../research/cordis-paper-theory.md#4-可撤销效应revertible-effects)）：插件卸载时，逆按 LIFO 撤销它的全部注册。若上层注入了 `ctx`，插件也可用 `ctx.effect` 把这些注册纳入 fiber 生命周期，实现 agent 插件的热重载。
 
@@ -165,7 +167,7 @@ type HookChain<T> = {
 
 1. **顺序确定**：`priority` 数值升序，同值按注册顺序；组合结果可打印为插件名列表，便于调试"谁在改我的上下文"。
 2. **await 屏障**：每个 hook 都 `await`；与 pi 的 listener 屏障语义一致。
-3. **no-throw 契约**：hook 必须返回安全回退值而非抛错（沿用 pi 的约定，[pi-baseline §9](../research/pi-baseline.md#9-重构必须保留的不变量清单) 第 6 条）；抛错被归一化并产生 `isError` 事件。
+3. **两类失败语义必须区分（以代码为准）**：工具权限链 **fail-closed**——`beforeToolCall`/`afterToolCall`/`toolPermission` 及 `security:*` 命名链（`packages/agent-framework/src/plugins/manager.ts:36-44`）异常直接阻断并上抛，绝不回退 legacy 放行（`manager.ts:244-264`；`tools/pipeline.ts:518` 以 `failClosed: true` 运行 `beforeToolCall`）；**非权限 hook** 才按 pi 约定归一化异常并安全回退（[pi-baseline §9](../research/pi-baseline.md#9-重构必须保留的不变量清单) 第 6 条，`plugins/hook-chain.ts:29-36`）。不可把「一律不抛、安全回退」套到权限链上。
 4. **可逆**：每个 `add` 返回 disposer，按 LIFO 撤销。
 5. **兼容层**：保留 `agent.prepareRequest = fn` 等字段赋值形式，内部转换为一个名为 `legacy:<field>` 的插件（优先级最低），老调用方零改动。
 
@@ -231,10 +233,15 @@ async function* agentIterator(input: AgentInput, api: AgentPluginApi): EffectIte
         : await executeToolCalls(toolCalls, api, signal);
       appendToolResultsInSourceOrder(results);                          // 与完成顺序解耦
       lastCompletedTurn = { message: assistant, toolResults, context, newMessages };
-      const decision = await api.finishTurn(lastCompletedTurn, signal);
+      const decision = await api.finishTurn(lastCompletedTurn, signal); // AgentDecision: reasoning | acting | exit
       emit({ type: "turn_end", message: assistant, toolResults });
-      if (decision?.action === "end") { emit({ type: "agent_end", messages }); return; }
-      explicitContinuation = decision?.action === "continue";
+      // 三动作（runtime/decision.ts:3-16 + runtime/loop.ts:120-126,150）：
+      //   跳出 end      ← kind === "exit"：硬终止，emit agent_end 并 return，队列原样保留；
+      //   继续 continue ← kind === "acting"（有 pendingToolCalls）或 kind === "reasoning"；
+      //   返回 natural  ← 无显式决策且内层无请求/工具，交还外层消费 followUp。
+      const action = decision === undefined ? "natural" : decision.kind === "exit" ? "end" : "continue";
+      if (action === "end") { emit({ type: "agent_end", messages }); return; }
+      explicitContinuation = action === "continue" && toolCalls.length === 0 && inbox.size("nextTurn") === 0 && inbox.size("nextStep") === 0;
       pending.push(...(await api.pollSteering()));
       if (toolCalls.length || pending.length) explicitContinuation = false;
     }
@@ -267,7 +274,14 @@ async function* agentIterator(input: AgentInput, api: AgentPluginApi): EffectIte
 | 10 | 内层退出：followUp → pending；否则 explicitContinuation → 一次 context-only；否则 break | `inbox.followUp()` 写 `nextTurn`；`QueueMode="step"` 决定每轮取几条；外层 while 处理 follow-up | `outerFollowUpOrBreak`、`inbox.size("nextTurn")`、`pollFollowUp?.() ?? inbox.poll("nextTurn")`、break |
 | 11 | 统一 `emit agent_end` | `agent_end` 后 `waitForIdle` 等 listener 屏障（≠ idle） | `emitAgentEnd`（幂等 `ended` 门） |
 
-> **边界说明**：`agent/pre-step`、`step/start`、`agent/turn-stopping`、`turn/end` 是框架事件组件（cordis 风格）的内部 hook 名，**不是** `AgentEvent` 的变体；§3.1 的 10 种 `AgentEvent` 是 loop 对外发出的运行时事件。`nextTurn/nextStep` 双队列只决定"何时把哪条消息交给下一轮"，不决定流的顺序——顺序由上表 11 步固定。§5.2 伪代码与本表任一处改动都需 §13 等价测试。
+> **边界说明与链名对照（以代码为准）**：`agent/pre-step`、`step/start`、`agent/turn-stopping`、`turn/end` 是装配/调度模型中的阶段别名，**不是** `AgentEvent` 变体，也不是真实 hook 链名；实际命名链为 `prepareNextTurn`、`turnBoundary`、`steering`、`followUp`（另有 `prepareRequest`、`beforeToolCall`、`afterToolCall` 等，见 `packages/agent-framework/src/runtime/core.ts:345-358` 与 `plugins/manager.ts`）。`steering`/`followUp` 是 source provider 链，不是 waterfall 阶段；`AgentPluginApi.addTurnBoundary` 注册到 `turnBoundary` 链，与图中的 `agent/turn-stopping` 对应。§3.1 的 10 种 `AgentEvent` 才是 loop 对外发出的运行时事件。`nextTurn/nextStep` 双队列只决定"何时把哪条消息交给下一轮"，不决定流的顺序——顺序由上表 11 步固定。§5.2 伪代码与本表任一处改动都需 §13 等价测试。
+>
+> §5.2 的二值 `end/continue` 在图表中应读作三动作：`exit → end`（跳出）、`acting/reasoning → continue`（继续）、无显式决策 `natural`（返回外层消费 follow-up），见 `runtime/decision.ts:3-16` 与 `runtime/loop.ts:120-126,150`。
+
+### 当前未实现/待裁决
+
+- 待补：步骤定义只读，且恢复时步数不符即拒绝——外部实践成熟，本仓库未纳入，不作为当前能力。
+- 待补：恢复标志只影响调度（不改变工具/事件语义）——外部实践成熟，本仓库未纳入，不作为当前能力。
 
 
 ## 6 取消与中断
@@ -330,7 +344,7 @@ classDiagram
 ```mermaid
 flowchart TD
     START[turn_start] --> CLAIM[claim inbox + 一条消息]
-    CLAIM --> PRE[agent/pre-step waterfall]
+    CLAIM --> PRE["agent/pre-step waterfall（实际链 prepareNextTurn / steering）"]
     PRE -->|reject| CLOSE[turn/end 无 step]
     PRE -->|enter| STEP[step/start]
     STEP --> CALL[prepareCall → stream 模型]
@@ -338,9 +352,9 @@ flowchart TD
     TC -->|是| EXEC[executeToolCalls 流水线]
     EXEC --> OWE{工具欠一次请求?}
     OWE -->|是| CLAIM
-    OWE -->|否| STOP[agent/turn-stopping serial]
+    OWE -->|否| STOP["agent/turn-stopping serial（实际链 turnBoundary）"]
     TC -->|否| STOP
-    STOP --> END[turn/end → 等下一条输入]
+    STOP --> END["turn/end → 等下一条输入（实际链 followUp / turnBoundary）"]
 ```
 
 ## 文档关系
