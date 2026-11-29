@@ -14,7 +14,7 @@ const EXTENSIONS = [".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.mjs
 
 function collect(dir, output = []) {
   for (const entry of readdirSync(dir)) {
-    // T-08：排除 worktree 副本与 .handoff 本地快照，避免同一测试文件被重复计数
+    // T-08：排除 worktree 副本与本地快照，避免同一测试文件被重复计数
     if (
       entry === "node_modules" ||
       entry === ".git" ||

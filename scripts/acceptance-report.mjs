@@ -117,7 +117,7 @@ const SPEC_ACC_PATH = ".handoff/spec/03-acceptance.md";
 
 /**
  * AC→用例映射校验（T-10）：49 条唯一；mapped 条目的仓库内测试锚点必须可读。
- * .handoff/ 下的锚点是规划宿主本地产物（D-07：不纳入 Git），缺席记 warning 不算失败；
+ * 本地锚点是规划宿主产物，缺席记 warning 不算失败；
  * 仓库内锚点缺席即失败（fail-closed）。
  */
 export function validateAcceptanceMap(root = ROOT, readBytes = (p) => readFileSync(p), anchorRoot = root) {
