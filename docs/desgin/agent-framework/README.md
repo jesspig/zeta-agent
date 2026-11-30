@@ -41,10 +41,9 @@ sequenceDiagram
 flowchart TD
     S[tool/call 落盘] --> P[presentCall]
     P --> PRE[tools/pre-execute waterfall]
-    PRE --> G[单调 guard: 只 deny]
-    G -->|通过| AP[approval ask 可选]
-    G -->|拒绝| R[error result + reason]
-    AP --> EX[tools/execute around: timeout/retry/metrics]
+    PRE --> G[单调 guard: ALLOW/DENY/ASK/PASSTHROUGH]
+    G -->|ALLOW| EX[tools/execute around: timeout/retry/metrics]
+    G -->|DENY/ASK| R[error result + reason，ASK 当前等同拒绝]
     EX --> BODY[tool body + fs 意图事件]
     BODY --> PC[projectContent]
     PC --> POST[tools/post-execute waterfall]
@@ -57,4 +56,4 @@ flowchart TD
 
 - 上游：[architecture/framework-model.md](../architecture/framework-model.md)、[framework](../framework/README.md) 的 facade。
 - 下游：[agent/plugin-system.md](../agent/plugin-system.md) 用插件装配出具体 agent；[agent/tui.md](../agent/tui.md) 订阅事件。
-- 不变量清单：[research/pi-baseline.md](../research/pi-baseline.md) 与 [state-and-events.md](./state-and-events.md)。
+- 不变量与顺序契约：[state-and-events.md](./state-and-events.md)。

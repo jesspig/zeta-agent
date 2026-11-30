@@ -1,30 +1,30 @@
 # Agent 框架总览
 
-> **文档定位**：Agent 框架总览（从 `05-Agent开发框架层设计.md` 拆分/重命名而来，内容保持原样，链接已按新结构重写）。
+> **文档定位**：Agent 框架总览——系统的定位、包边界与 facade 出口。
 > **所属索引**：[本目录索引](./README.md) · [总索引](../README.md)
-> **来源分级**：一手来源为 [在线论文](https://arxiv.org/abs/2608.25512v1) 与 [GitHub 源码](https://github.com/earendil-works/pi)（逐文件链接见正文）；汇总见 [事实登记](../architecture/fact-registry.md)。
+> **契约依据**：[事实登记](../architecture/fact-registry.md)。
 
 ## 目录
 
-- [1 定位：保留极简，替换扩展方式](#1-定位保留极简替换扩展方式)
+- [1 定位：不变量与扩展契约](#1-定位不变量与扩展契约)
 - [2 包边界与依赖](#2-包边界与依赖)
 
-## 1 定位：保留极简，替换扩展方式
+## 1 定位：不变量与扩展契约
 
-pi-agent-core 的价值在于**不变量与顺序控制**：6 个源文件、10 个事件、一条工具流水线、一组 hook 字段（[pi-baseline §4](../research/pi-baseline.md#4-earendil-workspi-agent-core极简-agent-运行时)）。我们要做的是：
+系统以**不变量与顺序控制**为核心：10 种事件、一条工具流水线、有序 hook 管线。
 
-- **原样保留**：`runLoop` 状态机的轮次边界、事件屏障、工具流水线阶段顺序、`terminate` 规则、错误归一化、system 消息作为单一事实源。
-- **替换**：把"可写字段 + previous-hook monkey-patch"升级为**有序插件管线**（论文意义上的 component/fiber 插件），使 [pi-baseline §9](../research/pi-baseline.md#9-重构必须保留的不变量清单) 的每条不变量都有插件版等价测试。
-- **不引入**：内置工具、provider 目录、持久化、会话抽象——这些在 [06](../agent/plugin-system.md) 以插件实现。
+- **运行时契约**：`runLoop` 状态机的轮次边界、事件屏障、工具流水线阶段顺序、`terminate` 规则、错误归一化；system 消息是单一事实源。
+- **扩展契约**：扩展通过**有序插件管线**装配，插件可作为 component/fiber 加载与撤销；字段赋值形式在内部归一化为插件，只有一条执行路径。
+- **边界**：框架不提供内置工具、provider 目录、持久化与会话抽象；这些能力由 [agent 插件系统](../agent/plugin-system.md) 提供。
 
-> 核心判断：**重构的风险不是功能缺失，而是顺序语义漂移**。因此 §13 的等价测试先于实现。
+> 顺序语义是核心契约：事件与工具结果的顺序由 [不变量清单](./state-and-events.md#13-不变量清单) 固定。
 
-> **框架定位（概念修正）**：`@zeta-agent/agent-framework` 是由内部组件（loop/turn/inbox、tools/decision/guard、session/stream/interrupt）**拼装成的 Agent 框架**，对上层应用只暴露 facade API（`createAgent()` / `Agent` / `AgentPlugin` / `AgentRuntime`，见 `src/index.ts`）。应用（CLI/TUI/未来形态）调用 facade，**不 import 内部组件**。本框架通过 `@zeta-agent/framework` 的 facade 使用通用能力，也不深入其内核。详见 [framework-model/engineering §4](../architecture/framework-model.md#4-两个框架与应用形态组件拼装模型)。
+> **框架定位**：`@zeta-agent/agent-framework` 是由内部组件（loop/turn/inbox、tools/decision/guard、session/stream/interrupt）**拼装成的 Agent 框架**，对上层应用只暴露 facade API（`createAgent()` / `Agent` / `AgentPlugin` / `AgentRuntime`，见 `src/index.ts`）。上层应用调用 facade，**不 import 内部组件**。本框架通过 `@zeta-agent/framework` 的 facade 使用通用能力，也不深入其内核。详见 [framework-model §4](../architecture/framework-model.md#4-两个框架与应用形态组件拼装模型)。
 
 
 ## 2 包边界与依赖
 
-**决议（解决 [03 O-1](../architecture/engineering.md#11-风险回滚与开放问题)）**：`@zeta-agent/agent-framework` 只依赖 `@zeta-agent/framework` 的 **facade**（`src/index.ts` 的导出），**不 import 其 `src/components/**` 内部组件**；运行时通过构造参数注入 facade 句柄（`CoreContextLike`）：
+**包边界**：`@zeta-agent/agent-framework` 只依赖 `@zeta-agent/framework` 的 **facade**（`src/index.ts` 的导出），**不 import 其 `src/components/**` 内部组件**；运行时通过构造参数注入 facade 句柄（`CoreContextLike`）：
 
 ```ts
 export interface AgentCoreOptions {
@@ -38,18 +38,18 @@ export interface AgentCoreOptions {
 
 理由：
 
-1. 与 pi-agent-core 完全一致的解耦（只依赖 `pi-ai` + `pi-schema`），便于单独发布与测试；
+1. 与通用运行时解耦：只依赖公开的 facade 类型，包可独立发布与测试；
 2. 需要 fiber 语义时（如工具插件热重载），由上层把 `ctx` 注入，插件通过 `AgentPluginApi` 使用；
-3. 类型导入保证 `AgentEvent` 等可与 core 的 `CoeffectKey` 互操作，但不产生运行时耦合。
+3. 类型导入保证 `AgentEvent` 等可与通用框架的 `CoeffectKey` 互操作，但不产生运行时耦合。
 
-`CoreContextLike` 最小接口：`effect()`, `use()`, `get()`, `set()`, `onDispose()`。不暴露完整 `Context`（避免 core 被上层 ctx 结构绑架）。
+`CoreContextLike` 最小接口：`effect()`, `use()`, `get()`, `set()`, `onDispose()`；不暴露完整 `Context`。
 
-### 包子路径清单（与 package.json exports 同步，T-25）
+### 包子路径清单（以本包 package.json exports 为事实源）
 
 | 子路径 | 内容 |
 | --- | --- |
 | `.` | 公开 facade（src/index.ts 全量导出，含 Context 兼容器 createCompatAccessor） |
-| `./context` | cordis effect/coeffect/fiber 语义单一入口（Context/createView/use/on/notify） |
+| `./context` | effect/coeffect/fiber 语义单一入口（Context/createView/use/on/notify） |
 | `./objects` | 值对象工具 |
 | `./loader` | extension-policy / discovery（插件发现与审查） |
 | `./events` | 事件总线 |
@@ -57,7 +57,7 @@ export interface AgentCoreOptions {
 | `./types` | 公开类型（AgentTool/AgentPlugin/事件与钩子类型） |
 | `./package.json` | 包清单自省 |
 
-新增子路径必须同步本表与根 package.json 的 exports 字段（T-25 文档零漂移要求）。
+本表以本包 `package.json` 的 `exports` 声明为事实源；子路径的增删以该声明为准。
 
 
 ## 文档关系

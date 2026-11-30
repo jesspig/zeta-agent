@@ -9,9 +9,9 @@
 | --- | --- | --- |
 | [plugin-system.md](./plugin-system.md) | 插件清单、工具/技能/提示词/会话/权限/MCP/模式插件、装配流程、自演化安全 | 插件系统 |
 | [tui.md](./tui.md) | OpenTUI Solid 架构、signal 桥、插件槽位、主题/快捷键、测试 | TUI |
-| [security.md](./security.md) | 安全与多租户（缺口 4+3）：威胁模型、执行隔离、egress、凭证、审计、错误模型 | 缺口补全 |
+| [security.md](./security.md) | 安全与多租户：威胁模型、执行隔离、egress、凭证、审计、错误模型 | 安全设计 |
 
-## 用例图（极简 harness 当前做什么）
+## 用例图（极简 harness 的能力）
 
 ```mermaid
 flowchart LR
@@ -39,10 +39,10 @@ flowchart LR
         SUB["agent.subscribe()"]
     end
     subgraph TU["@zeta-agent/tui"]
-        SIG["signals.ts<br/>AgentEvent → Solid signal"]
+        SIG["signal.ts<br/>AgentEvent → Solid signal"]
         SLOT["slots.ts<br/>SolidPlugin 槽位"]
         REN["renderer (Zig native)"]
-        COMP["components/<br/>chat/tool/trace/status"]
+        COMP["components/<br/>message / tool-box / transcript / footer"]
     end
     SUB --> SIG
     SIG --> COMP
@@ -54,4 +54,4 @@ flowchart LR
 
 - 上游：[agent-framework](../agent-framework/README.md) 提供 `createAgent()` 与事件；[framework](../framework/README.md) 提供 `ctx.slots`。
 - 部署与运行形态：[architecture/engineering.md](../architecture/engineering.md)。
-- 落地阶段：[delivery/roadmap.md](../delivery/roadmap.md)。
+- 执行隔离与信任边界：[security.md](./security.md)。

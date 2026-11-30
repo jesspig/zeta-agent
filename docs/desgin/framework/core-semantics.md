@@ -1,8 +1,8 @@
 # 核心语义：effect、coeffect 与 fiber
 
-> **文档定位**：核心语义：effect、coeffect 与 fiber（从 `04-开发框架层设计.md` 拆分/重命名而来，内容保持原样，链接已按新结构重写）。
+> **文档定位**：核心语义：effect、coeffect 与 fiber。
 > **所属索引**：[本目录索引](./README.md) · [总索引](../README.md)
-> **来源分级**：一手来源为 [在线论文](https://arxiv.org/abs/2608.25512v1) 与 [GitHub 源码](https://github.com/earendil-works/pi)（逐文件链接见正文）；汇总见 [事实登记](../architecture/fact-registry.md)。
+> **设计依据**：公开论文与规格；契约汇总见 [事实登记](../architecture/fact-registry.md)。
 
 ## 目录
 
@@ -28,7 +28,7 @@ export const defineKey = <T>(namespace: string, name: string, opts?: KeyOptions<
 // 例：export const ToolsKey = defineKey<ToolRegistry>("@zeta-agent/tools", "registry", { commutative: true });
 ```
 
-`namespace + name` 防止 key collision（[framework-model/engineering §6.2](../architecture/framework-model.md)）；`operations` 是论文定义 29 的 `A k`，`commutative` 是定义 46 的见证——**声明为 true 是 provider 的义务**，运行时不校验。
+`namespace + name` 防止 key collision（[framework-model §6.2](../architecture/framework-model.md)）；`operations` 是键上公开的操作集合，`commutative` 是可交换见证——**声明为 true 是 provider 的义务**，运行时不校验。
 
 ### 3.2 组件与 fiber
 
@@ -39,14 +39,14 @@ export interface Component<P = unknown, D extends CoeffectKey<any>[] = any, R ex
   readonly inject: D;               // 需要的键（规格 d）
   readonly provide: R;              // 可提供的键（p）
   apply(ctx: FiberContext, config: P): Effect | Promise<Effect>;  // Effect 为 §4.1 定义的 4 形态联合
-  accepts?: Record<string, (value: unknown) => unknown>; // 版本映射，借鉴 chord
+  accepts?: Record<string, (value: unknown) => unknown>; // 按字符串版本映射 value 的变换
 }
 
-// 已按 cordis 官方源码校正为 6 态（原草案 5 态）
+// 6 态生命周期
 export type LifecycleState =
-  | { kind: "PENDING" }                                 // 依赖未齐备或已卸载；官方 FiberState.PENDING
-  | { kind: "DISPOSED" }                                // 独立终态；官方 FiberState.DISPOSED
-  | { kind: "FAILED"; error: unknown }                  // §4.4 failure 扩展
+  | { kind: "PENDING" }                                 // 依赖未齐备或已卸载
+  | { kind: "DISPOSED" }                                // 独立终态
+  | { kind: "FAILED"; error: unknown }                  // 失败并携带错误
   | { kind: "LOADING"; iter: EffectIterator; dispose: Disposer; committed: View }
   | { kind: "ACTIVE"; dispose: Disposer; committed: View }
   | { kind: "UNLOADING"; dispose: Disposer; committed: View };
@@ -63,19 +63,19 @@ export interface Fiber<P = unknown> {
 }
 ```
 
-`View = Map<CoeffectKey<any>, Impl>`：记录每个声明键由哪个服务实现提供。早期草案是 `Map<key, FiberId>`（只存 uid），按 [cordis 源码验证](../research/cordis-source-verification.md) 校正为 `Impl`，因为官方 `committed: Dict<Impl>` 带三层信息：
+`View = Map<CoeffectKey<any>, Impl>`：记录每个声明键由哪个服务实现提供；`Impl` 携带三层信息：
 
 ```ts
 interface Impl {
-  uid: FiberId;            // provider uid（保留"存 uid 不存值"的语义，P4）
-  value: unknown;          // 绑定的值（官方含 value）
+  uid: FiberId;            // provider uid（存 uid 不存值）
+  value: unknown;          // 绑定的值
   check?(): boolean;       // 动态能力判定（读取时调用，impl.check()）
   dependents: Set<FiberId>;// 依赖此服务的 fiber（guard 撤回机制的载体）
   isolate: symbol;         // 所属 realm
 }
 ```
 
-`check()` 让能力可动态失效（权限撤销时 provider 可让 check 返回 false）；`dependents` 是 provider 撤回延迟到消费者去活的真实机制（[framework-model §6.1b 运行状态写入权表](../architecture/framework-model.md) 的运行时载体）。这两层是纯 uid 模型丢失的。
+`check()` 让能力可动态失效（权限撤销时 provider 可让 check 返回 false）；`dependents` 是 provider 撤回延迟到消费者去活的真实机制（[framework-model §6.1b 运行状态写入权表](../architecture/framework-model.md) 的运行时载体）。
 
 ### 3.3 Context
 
@@ -98,7 +98,7 @@ export interface Context {
 }
 ```
 
-`ctx[key]` 解析算法（论文算法 6，[cordis-paper §10.4](../research/cordis-paper-system.md)）：沿 fiber 链向上，找到第一个 committed view 绑定该键的 fiber → 返回；遇到声明但未提交的 fiber → 抛 `INACTIVE_ACCESS`；到根仍未声明 → 抛 `UNDECLARED_ACCESS`。`ctx.get(key)` 是不失败的 store 查询；`ctx[key]` 强制规格检查。
+`ctx[key]` 解析算法（算法 6）：沿 fiber 链向上，找到第一个 committed view 绑定该键的 fiber → 返回；遇到声明但未提交的 fiber → 抛 `INACTIVE_ACCESS`；到根仍未声明 → 抛 `UNDECLARED_ACCESS`。`ctx.get(key)` 是不失败的 store 查询；`ctx[key]` 强制规格检查。
 
 
 ## 4 核心原语 ctx.effect
@@ -107,8 +107,8 @@ export interface Context {
 
 ```ts
 export type Disposer<T = void> = () => T | Promise<T>;
-export type EffectIterator = AsyncIterable<Disposer>;   // 旧名保留，等价 AsyncIterable<Disposer>
-// 已按 cordis 官方源码扩展为 4 种形态（原草案只支持 AsyncGenerator | Disposer）
+export type EffectIterator = AsyncIterable<Disposer>;   // 等价于 AsyncIterable<Disposer>
+// 4 种形态
 export type Effect =
   | Disposer                                      // 同步 disposer
   | Iterable<Disposer>                            // 同步 iterable
@@ -118,9 +118,9 @@ export type EffectCallback = (ctx: FiberContext) => Effect;
 export const composeDispose = (...ds: Disposer[]): Disposer;  // effect 内前插组合 ⇒ LIFO
 ```
 
-> **来源校正（[cordis 源码验证 §3](../research/cordis-source-verification.md#3-我们设计中错误或过简的部分)）**：官方 `Effect` 接受这 4 种形态。撤销有**两层语义**——单个 effect 内严格 LIFO 串行；fiber 卸载多个顶层 effect 时是 `Promise.all(disposables.reverse())`，**逆序启动、并发执行**，一个 teardown 不等待另一个。有依赖顺序的清理交给 effect iterator 或 service（`Impl.dependents`）。我们的 `composeDispose` 只保证 effect 内 LIFO，fiber 级并发语义需另述。
+> **撤销契约**：`Effect` 接受这 4 种形态。撤销有**两层语义**——单个 effect 内严格 LIFO 串行；fiber 卸载多个顶层 effect 时是 `Promise.all(disposables.reverse())`，**逆序启动、并发执行**，一个 teardown 不等待另一个。有依赖顺序的清理交给 effect iterator 或 service（`Impl.dependents`）。`composeDispose` 保证 effect 内 LIFO，fiber 级并发语义如上。
 
-采用 async generator 是论文的 `Maybe(ℑ)` 续延在 TS 中的自然对应（[cordis-paper §4.3](../research/cordis-paper-theory.md)）：`yield dispose` = 一个 effect 步骤；`return` = 终止；`for await` 的每次迭代之间就是可中断边界。
+采用 async generator 对应 `Maybe(ℑ)` 续延：`yield dispose` = 一个 effect 步骤；`return` = 终止；`for await` 的每次迭代之间就是可中断边界。
 
 ### 4.2 算法
 
@@ -155,26 +155,26 @@ function effect(ctx: Context, callback: EffectCallback, label?: string): Dispose
 
 **三条不可妥协的细节**：
 
-> **P0 修订（[10 CORE-2](../research/dsh-optimizations.md#3-核心运行时优化core)）**：除"LIFO + 一次性"外，**exact disposer 身份是 load-bearing**——复合 generator effect 必须直接 `yield` 底层注册返回的那个 disposer，不能 `yield` 包装函数。包装会让注销变成并发兄弟，在最后一个 turn 仍在 drain 时就触发 teardown。`assertNoResidue` 需断言 teardown 位于正确的嵌套 yield 位置，而非仅"调用过一次"。
+> **契约**：除"LIFO + 一次性"外，**exact disposer 身份是 load-bearing**——复合 generator effect 必须直接 `yield` 底层注册返回的那个 disposer，不能 `yield` 包装函数。包装会让注销变成并发兄弟，在最后一个 turn 仍在 drain 时就触发 teardown。`assertNoResidue` 断言 teardown 位于正确的嵌套 yield 位置，而非仅"调用过一次"。
 
 1. `armed` 防止二次撤销（在不产生该 effect 的状态上施加逆，违反 witness 前提）；
 2. `guard` 在每次迭代前检查，既是中断也是"可取消"的实现（对应 agent 的 AbortSignal，见 [agent-framework §6](../agent-framework/runtime.md#6-取消与中断)）；
 3. 逆前插到 `ctx.dispose`，实现递归上下文 `∂²Γ`——子组件的撤销也是父组件的一个 effect。
 
-**不验证的内容**：逆是否真的撤销（witness）；同键操作是否真的可交换（commutativity witness）。这两条都是 provider 作者义务，由测试与代码审查保证（[cordis-paper §10.1](../research/cordis-paper-system.md)）。
+**不验证的内容**：逆是否真的撤销（witness）；同键操作是否真的可交换（commutativity witness）。这两条都是 provider 作者义务，由测试与代码审查保证。
 
-### 4.3 与 chord 的统一
+### 4.3 设计取舍：统一到 ctx.effect
 
-chord 的 `host.serve` / `self.contribute` / `host.references`（[02 chord 报告 §3.1](../research/pi-baseline.md)）在 `zeta-agent` 中全部归约为 `ctx.effect`：
+系统的服务声明、注册贡献与引用读取统一归约为 `ctx.effect` 与 committed view：
 
-| chord 概念 | zeta 归约 |
+| 能力 | 系统契约 |
 | --- | --- |
-| `host.serve(Type, factory)` | `ctx.provide(Key, impl)` → `ctx.set` → `ctx.effect` |
-| `self.contribute(Registry, value)` | `ctx.provide(registryKey, value)` + `compose` 作为 value 的操作 |
-| `host.references(Type)` | `ctx[key]` / watchable view（committed view 的只读投影） |
-| facet `setup` 只声明 | `component.apply` 只在加载时执行 effect；声明部分同步、无副作用 |
+| 服务注册 | `ctx.provide(Key, impl)` → `ctx.set` → `ctx.effect` |
+| 注册贡献 | `ctx.provide(registryKey, value)` + `compose` 作为 value 的操作 |
+| 引用读取 | `ctx[key]` / watchable view（committed view 的只读投影） |
+| 声明与执行分离 | `component.apply` 只在加载时执行 effect；声明部分同步、无副作用 |
 
-chord 的 "facet 在 load 之后不可能失败" 原则（setup 只做声明）我们保留：**`apply` 中任何可能失败的资源操作都必须通过 `ctx.effect` 的 yield 步骤完成，失败走 §7 的 FAILED 路径**，不会留下半加载状态。
+**取舍**：加载阶段的声明部分同步、无副作用；**`apply` 中任何可能失败的资源操作都必须通过 `ctx.effect` 的 yield 步骤完成，失败走 §7 的 FAILED 路径**，不会留下半加载状态。
 
 
 ## 5 撤销协议与 LIFO 累积器
@@ -183,18 +183,18 @@ chord 的 "facet 在 load 之后不可能失败" 原则（setup 只做声明）�
 
 - 每个 effect 步骤 `yield` 一个逆；逆只负责撤销**该步骤在自己施加点产生的影响**。
 - 撤销顺序严格 LIFO：`inverse = value ∘ inverse`。
-- 嵌套：`ctx.use` 实例化子 fiber 时，父 fiber 得到的逆是"把子 fiber 的 target 设为 null 并 unload"——**子 fiber 的所有 effect 随父 fiber 一起撤销**（论文定义 52，[cordis-paper §8.2](../research/cordis-paper-system.md)）。
+- 嵌套：`ctx.use` 实例化子 fiber 时，父 fiber 得到的逆是"把子 fiber 的 target 设为 null 并 unload"——**子 fiber 的所有 effect 随父 fiber 一起撤销**（定义 52）。
 - 一次性：多次调用 `dispose()` 只有第一次生效。
 - 可观测性：`ctx.registry` + `ctx[@@store]` 提供测试断言入口；逆调用计数可通过 `onDispose` hook 观察。
 
-### 5.2 获取 vs 发射（论文 §12.1，[cordis-paper-system §12.1](../research/cordis-paper-system.md#12-讨论边界复用权限语言与循环依赖)）
+### 5.2 获取 vs 发射
 
 | 类别 | 例子 | 处理 |
 | --- | --- | --- |
 | 获取（acquisition） | 注册监听、开连接、建会话、占端口、加路由 | 记录在内，逆自动撤销 |
 | 发射（emission） | 发消息、写外部文件、调外部 API | 视为 `idΓ`，**不自动撤销**；需 withhold 或 compensation |
 
-`ctx.effect` 的文档必须明确：开发者只能把"获取"放进 yield 的逆里；把"发射"的补偿放进去属于应用级补偿策略，需显式标记 `compensate: true` 并自行保证观察等价。
+`ctx.effect` 契约：只有"获取"能放进 yield 的逆里；"发射"的补偿属于应用级策略，须显式标记 `compensate: true` 并自行保证观察等价。
 
 
 ## 6 依赖注入与隔离
@@ -214,27 +214,27 @@ function set(ctx, key, value) {
 }
 ```
 
-`set` 是 `𝔈*Σ`（[cordis-paper §5.1](../research/cordis-paper-theory.md)），自动获得跟踪与恢复；`notify` 对每个活 fiber 检查：键是否在其 `inject` 中、realm 是否一致 → `refresh(fiber)`（论文算法 3，[cordis-paper §10.2](../research/cordis-paper-system.md)）。`refresh` 幂等使 neutral 变更无害。
+`set` 是 `𝔈*Σ`，自动获得跟踪与恢复；`notify` 对每个活 fiber 检查：键是否在其 `inject` 中、realm 是否一致 → `refresh(fiber)`（算法 3）。`refresh` 幂等使 neutral 变更无害。
 
 ### 6.2 隔离与拦截
 
 - `ctx.isolate(key, realm?)`：派生一个子 context，只覆盖 `@@isolate[key]`，父表不变；逆为 identity（丢弃派生 context 即可）。`realm` 省略时生成新 symbol。用于**多 agent 会话 / 多租户 / 测试沙箱**：同一工具键在不同会话解析到不同实现。
-- `ctx.intercept(key, metadata)`：派生 context，把 metadata 按 key 的 monoid 合并到 `@@intercept`（right-biased，context 优先）。provider 在依赖被调用时 consult 元数据决定是否允许（如只读数据库、路径白名单）。**不改变依赖是否满足，因此不触发 reload**（[cordis-paper §5.3](../research/cordis-paper-theory.md)）。
+- `ctx.intercept(key, metadata)`：派生 context，把 metadata 按 key 的 monoid 合并到 `@@intercept`（right-biased，context 优先）。provider 在依赖被调用时 consult 元数据决定是否允许（如只读数据库、路径白名单）。**不改变依赖是否满足，因此不触发 reload**。
 - 两者都是 derived realization（论文定义 23），没有需要跟踪的 effect；恢复=丢弃派生 context。
 
 ### 6.3 committed view 与读取
 
-fiber 通过 `ctx[key]` 读依赖时，读的是**自己 committed view 指向的 provider 的绑定**，而不是裸 store（[cordis-paper §10.4](../research/cordis-paper-system.md)）。这保证：
+fiber 通过 `ctx[key]` 读依赖时，读的是**自己 committed view 指向的 provider 的绑定**，而不是裸 store。这保证：
 
 - 加载期间（含自己的 teardown）读到的依赖集合不变（Thm 71）；
-- 未声明的访问在运行期被拒绝，形成 capability 式门禁（[cordis-paper-system §12.3](../research/cordis-paper-system.md#12-讨论边界复用权限语言与循环依赖)）。
+- 未声明的访问在运行期被拒绝，形成 capability 式门禁。
 
 
 ## 7 生命周期状态机
 
 ### 7.1 状态图
 
-> **6 态定义（与 §3.2 类型、cordis 官方一致）**：`PENDING`（初始；依赖未齐备或已卸载，对应旧草案的 INACTIVE）、`LOADING`、`ACTIVE`、`UNLOADING`、`FAILED`、`DISPOSED`（独立终态，O-Remove 后）。早期草案的单一 `INACTIVE` 已拆为 `PENDING` + `DISPOSED`。
+> **6 态定义**（与 §3.2 类型一致）：`PENDING`（初始；依赖未齐备或已卸载）、`LOADING`、`ACTIVE`、`UNLOADING`、`FAILED`、`DISPOSED`（独立终态，O-Remove 后）。
 
 ```mermaid
 stateDiagram-v2
@@ -253,7 +253,7 @@ stateDiagram-v2
     end note
 ```
 
-### 7.2 实现算法（论文算法 4-5 的 TS 化）
+### 7.2 运行时算法
 
 ```ts
 function use<P>(ctx: Context, component: Component<P>, config: P): Fiber {
@@ -271,7 +271,7 @@ function targetOf(fiber: Fiber): View | null {
   for (const key of fiber.component.inject) {
     const provider = activeProviderOf(key, fiber.ctx);   // 只看 ACTIVE fiber 的表
     if (!provider) return null;                          // γ ⊭ d
-    view.set(key, provider);                             // 存 Impl（含 value/check/dependents/isolate），非纯 uid
+    view.set(key, provider);                             // 存 Impl（含 value/check/dependents/isolate）
   }
   return view;
 }
@@ -319,7 +319,7 @@ async function unload(fiber: Fiber): Promise<void> {
 
 ### 7.3 必须保持的语义（对应元理论）
 
-| 语义 | 实现位置 | 论文保证 |
+| 语义 | 实现位置 | 保证 |
 | --- | --- | --- |
 | 只在依赖齐备时开始加载 | `targetOf` 返回 null 时不 L-Begin | Thm 70 |
 | 撤回延迟到消费者去活之后 | `unload` 先 `await` 所有 notified fiber 到 PENDING/DISPOSED | Thm 70 |
@@ -330,11 +330,11 @@ async function unload(fiber: Fiber): Promise<void> {
 
 ### 7.4 失败与取消
 
-**T-41 有意偏离（有界 200ms guard）**：本仓 loader 的静止等待采用 `guard` 有界 200ms 上限 —— 与论文 Thm 73『系统必然静止』的无限等待语义不同。理由：宿主进程不能因单个卡住的 provider fiber 无限阻塞装配；超时后记录诊断并按 FAILED 处理（不是静默放行）。需要严格 Thm 73 语义的调用方，可通过 loader 选项启用严格 guard（无界等待 + 显式超时由调用方控制），此时偏离消解。该偏离已在 `docs/desgin/architecture/fact-registry.md` 登记为有意偏差。
+**有界静止等待（`guardTimeoutMs`）**：系统对 loader 的静止等待采用有界上限（默认 200ms），超时后记录诊断并按 FAILED 处理（不静默放行），避免宿主进程因单个卡住的 provider fiber 无限阻塞装配。需要无界等待的调用方可通过 loader 选项启用严格 guard，由调用方显式控制超时。
 
-- **失败**（论文 §4.4）：迭代抛错 → 进入 `FAILED`，把已累积的逆跑完（什么都没安装），错误留在 fiber 上；**不重试、不传播给父、兄弟不受影响**。`FAILED` 的 fiber 保持 quiet，target 即使非 null 也不会自动重启；配置 revision 才重试。
+- **失败**：迭代抛错 → 进入 `FAILED`，把已累积的逆跑完（什么都没安装），错误留在 fiber 上；**不重试、不传播给父、兄弟不受影响**。`FAILED` 的 fiber 保持 quiet，target 即使非 null 也不会自动重启；配置 revision 才重试。
 - **取消**：`ctx.effect` 的 guard 可接入 `AbortSignal`；agent 的 abort 通过取消在途迭代实现（[agent-framework §6](../agent-framework/runtime.md#6-取消与中断)）。取消与失败不同：取消后 `state` 回 PENDING 且不写错误。
-- **异步惯性**：TS 的 Promise 是 eager，`schedule()` 直接返回 Promise；宿主是惰性时（如 Rust future）需显式 spawn。我们使用 Bun/TS，取 eager 语义。
+- **异步惯性**：系统使用 Bun/TS 的 eager Promise 语义，`schedule()` 直接返回 Promise；惰性宿主需显式 spawn。
 
 
 ## UML 视图
