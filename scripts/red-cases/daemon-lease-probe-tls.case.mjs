@@ -31,6 +31,7 @@ async function rpc(daemon, id) {
 
 /** RED-12：daemon 租约/探针/TLS 三类关键失败的反例；只用 loopback 与假时钟，不访问外网。 */
 export default {
+  expected: "green",
   id: "RED-12-daemon-lease-probe-tls",
   title: "daemon 明文非 loopback 必须拒绝、未 ready 必须 503、租约 TTL 过期必须停止服务",
   expectation:

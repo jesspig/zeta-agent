@@ -13,7 +13,7 @@ import {
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/agent/src/research/promotion.ts:66-89,118-120（promote 只验 seal 合法性，不校验授权是否已消费/绑定 pipeline）；pipeline.spec.ts:299-305 当前断言复用不抛错";
+  "packages/agent/src/research/promotion.ts,118-120（promote 只验 seal 合法性，不校验授权是否已消费/绑定 pipeline）；pipeline.spec.ts 当前断言复用不抛错";
 
 function identity() {
   return createEpisodeIdentity({
@@ -44,6 +44,7 @@ function events() {
 }
 
 export default {
+  expected: "green",
   id: "RED-04-research-pipeline-seal-transfer",
   title: "pipeline 签发的晋升授权不能被低阶 promote 复用",
   expectation: "pipeline 已消费的候选 seal 再交给裸 promote() 时必须拒绝（授权不可转移/不可重放）",

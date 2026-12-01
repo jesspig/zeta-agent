@@ -12,8 +12,8 @@ import { installMcpPlugin } from "../../packages/agent/src/plugins/mcp/index.ts"
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/agent/src/facade.ts:2046-2058（toToolSchema 只投影扁平 parameters，丢弃 MCP input/outputSchema）" +
-  " / packages/agent/src/plugins/mcp/oauth-grant.ts:87-92（login 直接接受 code，无 discovery/PKCE/callback）";
+  "packages/agent/src/facade.ts（toToolSchema 只投影扁平 parameters，丢弃 MCP input/outputSchema）" +
+  " / packages/agent/src/plugins/mcp/oauth-grant.ts（login 直接接受 code，无 discovery/PKCE/callback）";
 
 const SCHEMA = {
   type: "object",
@@ -200,6 +200,7 @@ async function probeOAuth() {
 }
 
 export default {
+  expected: "green",
   id: "RED-14-mcp-schema-oauth",
   title: "MCP schema 必须进入生产 provider 请求；OAuth 必须 discovery/PKCE/callback/持久化且失败关闭",
   expectation:

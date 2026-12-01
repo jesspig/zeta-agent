@@ -2,9 +2,10 @@ import { FiberSystem, key } from "../../packages/components/cordis/src/fiber.ts"
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/components/cordis/src/fiber.ts:304-306（target 非空变化时 state=LOADING 且 dispose=NOOP，旧 dispose 被丢弃）；fixture 用 FiberSystem.claim/release/notify 模拟无空窗的 provider 原子替换";
+  "packages/components/cordis/src/fiber.ts（target 非空变化时 state=LOADING 且 dispose=NOOP，旧 dispose 被丢弃）；fixture 用 FiberSystem.claim/release/notify 模拟无空窗的 provider 原子替换";
 
 export default {
+  expected: "green",
   id: "RED-03-fiber-target-change-disposer",
   title: "非空 target 变化必须先执行旧 disposer",
   expectation: "provider 从 v1 原子替换为 v2（target 非空 → 非空）后，consumer 的旧 apply disposer 至少执行一次",
