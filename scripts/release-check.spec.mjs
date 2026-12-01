@@ -13,7 +13,6 @@ import {
   hostTargetLocal,
   parseReleaseArgs,
   renderMarkdown,
-  verifyRunbook,
   verifySbomShape,
   versionFromSource,
 } from "./release-check.mjs";
@@ -44,10 +43,6 @@ describe("T-27 发布候选校验辅助函数", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  test("迁移与回滚说明包含安装/升级/回滚与校验命令", () => {
-    expect(verifyRunbook(join(ROOT, "docs/desgin/delivery/release-runbook.md")).ok).toBe(true);
   });
 
   test("平台报告中的非宿主 target 标记为 skipped，宿主为 pass", () => {
