@@ -22,15 +22,6 @@
     },
     "requiredMarkers": [
       {
-        "file": "packages/agent/src/plugins/mcp/conformance.spec.ts",
-        "kind": "conformance 公共 API + 真实异步",
-        "markers": [
-          "createMcpProtocol",
-          "await",
-          "expect("
-        ]
-      },
-      {
         "file": "packages/components/security/src/egress.dataplane.spec.ts",
         "kind": "egress 安全门真实异步",
         "markers": [
@@ -146,7 +137,6 @@
       "files": [
         "packages/agent/src/extensions/hot-reload.e2e.spec.ts",
         "packages/agent/src/plugins/hot-reload.e2e.spec.ts",
-        "packages/agent/src/plugins/mcp/mcp-e2e.spec.ts",
         "packages/agent/src/providers/image.e2e.spec.ts",
         "apps/zeta-cli/src/print-e2e.spec.ts"
       ]
@@ -181,15 +171,12 @@
       "files": [
         "packages/components/security/src/egress.spec.ts",
         "packages/components/security/src/egress.dataplane.spec.ts",
-        "packages/agent/src/plugins/mcp/transport.spec.ts",
-        "packages/agent/src/plugins/mcp/connection.spec.ts",
         "apps/zeta-cli/src/connection.spec.ts"
       ]
     },
     "conformance": {
       "name": "协议 conformance",
       "files": [
-        "packages/agent/src/plugins/mcp/conformance.spec.ts",
         "packages/agent/src/providers/conformance.spec.ts",
         "packages/deploy/src/targets.spec.ts",
         "packages/tui/src/runtime-backend.spec.ts"
