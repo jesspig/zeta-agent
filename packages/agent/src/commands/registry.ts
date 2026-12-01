@@ -28,6 +28,8 @@ export interface CommandSpec {
   readonly name: string;
   readonly description: string;
   readonly category: CommandCategory;
+  /** false 表示仅出现在目录中、没有后端实现；execute 必须显式失败而不是静默成功。 */
+  readonly available?: boolean;
   readonly handler: (context: CommandContext) => void | Promise<void>;
 }
 
@@ -134,10 +136,12 @@ export function parseCommand(input: string): ParsedCommand | undefined {
 export function createCommandRegistry(): CommandRegistry {
   const specs = new Map<string, CommandSpec>();
   for (const name of BUILTIN_COMMAND_NAMES) {
+    // 目录项只声明可发现性；没有后端的命令标 available=false，执行时显式返回未接入。
     specs.set(name, {
       name,
       description: DESCRIPTION_BY_NAME[name] ?? name,
       category: CATEGORY_BY_NAME[name] ?? "runtime",
+      available: false,
       handler: () => {},
     });
   }
@@ -151,6 +155,9 @@ export function createCommandRegistry(): CommandRegistry {
       const spec = specs.get(parsed.name);
       if (spec === undefined) {
         return { ok: false, name: parsed.name, args: parsed.args, error: "UNKNOWN_COMMAND" };
+      }
+      if (spec.available === false) {
+        return { ok: false, name: parsed.name, args: parsed.args, error: "COMMAND_NOT_INTEGRATED" };
       }
       await spec.handler({ name: parsed.name, args: parsed.args, raw: parsed.raw });
       return { ok: true, name: parsed.name, args: parsed.args };
