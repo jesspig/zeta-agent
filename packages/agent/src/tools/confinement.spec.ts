@@ -54,7 +54,7 @@ describe("T-02 文件工具实际目标边界", () => {
 
   test("根内的目录联接指向根外目录时读取被拒绝", async () => {
     const linkDir = join(root, "escape-dir");
-    if (!makeJunction(linkDir, outside)) return; // 平台不支持时跳过，不计为通过
+    if (!makeJunction(linkDir, outside)) throw new Error("LINK_CREATION_UNAVAILABLE: 无法创建目录联接或符号链接，用例不能静默通过");
     const content = await readVia(join(linkDir, "secret.txt"));
     const text = typeof content === "object" && content !== null
       ? String((content as Record<string, unknown>).error ?? "")

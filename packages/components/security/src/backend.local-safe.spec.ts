@@ -147,14 +147,20 @@ describe("T-12 local-safe 文件原子边界", () => {
     expect(temps()).toEqual([]);
   });
 
-  test("中间路径段为符号链接时被逐级 no-symlink 校验拒绝", async () => {
-    if (process.platform === "win32") return; // POSIX 符号链接；Windows junction 由 confinement.spec.ts 覆盖
-    const { symlinkSync, mkdirSync } = await import("node:fs");
+  test("中间路径段为符号链接或目录联接时被逐级 no-symlink 校验拒绝", async () => {
+    const { mkdirSync } = await import("node:fs");
     const inner = file("inner");
     mkdirSync(inner);
     writeFileSync(join(inner, "secret.txt"), "SECRET", "utf8");
     const link = file("linked");
-    symlinkSync(inner, link, "dir");
+    // Windows 目录联接无需管理员权限；POSIX 用目录符号链接。创建失败即失败，不静默跳过。
+    if (process.platform === "win32") {
+      const { execFileSync } = await import("node:child_process");
+      execFileSync("cmd", ["/c", "mklink", "/J", link, inner], { stdio: "ignore" });
+    } else {
+      const { symlinkSync } = await import("node:fs");
+      symlinkSync(inner, link, "dir");
+    }
     const backend = make();
 
     const result = await backend.file.read(join(link, "secret.txt"));
