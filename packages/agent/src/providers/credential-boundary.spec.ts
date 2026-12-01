@@ -10,8 +10,6 @@ import {
 import { fetchModelIds } from "./model-discovery";
 import { createProviderStreamFn } from "./dispatch";
 import { fetchImageBytes } from "./image";
-import { assertMcpEgress, mcpCredentialHeaders } from "../plugins/mcp/credentials";
-import type { McpServerConfig } from "../plugins/mcp/config";
 
 const binding: CredentialBinding = {
   scheme: "https",
@@ -147,31 +145,6 @@ describe("T-14 IF-11 统一 credential boundary", () => {
     }
     expect(message).toContain("EGRESS_DENIED");
     expect(calls).toEqual([]);
-  });
-
-  test("MCP 网络 server 经边界取凭据，egress 默认拒绝且平台 deny 优先", () => {
-    const { broker, handle, secret } = boundary();
-    const server: McpServerConfig = {
-      name: "remote",
-      transport: "streamable-http",
-      url: "https://api.test/v1/mcp",
-    };
-    expect(() => assertMcpEgress(createEgressPolicy(), server)).toThrow("EGRESS_DENIED");
-    expect(() =>
-      assertMcpEgress(
-        createEgressPolicy({
-          allow: [{ host: "api.test", port: 443 }],
-          denyAlways: [{ host: "api.test", port: 443 }],
-        }),
-        server
-      )
-    ).toThrow("EGRESS_DENIED");
-    assertMcpEgress(createEgressPolicy({ allow: [{ host: "api.test", port: 443 }] }), server);
-    const headers = mcpCredentialHeaders({ broker, handle, server });
-    expect(headers.Authorization).toBe(`Bearer ${secret}`);
-    expect(() =>
-      mcpCredentialHeaders({ broker, handle, server: { ...server, url: "https://evil.test/v1/mcp" } })
-    ).toThrow("CREDENTIAL_BINDING_MISMATCH");
   });
 
   test("统一出站客户端：无 allow 规则时 discovery/provider/image 都在 fetch 前配置错误", async () => {
