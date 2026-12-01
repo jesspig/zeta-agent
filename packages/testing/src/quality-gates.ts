@@ -4,6 +4,7 @@
 
 export type GateStatus = "pass" | "fail" | "skipped" | "unverified";
 export type GateCategory =
+  | "structure"
   | "tests"
   | "performance"
   | "security"
@@ -54,6 +55,7 @@ export interface GateSummary {
 }
 
 const CATEGORIES: readonly GateCategory[] = [
+  "structure",
   "tests",
   "performance",
   "security",
