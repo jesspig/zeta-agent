@@ -305,7 +305,6 @@ async function runTui(args: CliArgs, bundle: AgentBundle): Promise<number> {
     name: "connect",
     description: "设置 API Base URL 与 Key（仅内存）",
     category: "session",
-    available: true,
     handler: () => {
       // 实际交互由 TUI 的 /connect 本地命令打开连接对话框处理。
       notice("请用 /connect 打开连接对话框，输入 Base URL 与 API Key");

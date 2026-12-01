@@ -62,7 +62,17 @@ const current = {
   fail: Number(failMatch[1]),
   files: Number(filesMatch[1]),
 };
+if (update) {
+  writeFileSync(
+    baselinePath,
+    JSON.stringify({ note: "零回归基线：由 --update 生成，pass 与 files 均为精确值，只允许上调。", pass: current.pass, files: current.files }, null, 2) + "\n",
+    "utf8"
+  );
+  console.log(`PASS 已写入零回归基线 ${current.pass} pass / ${current.files} files`);
+}
+
 console.log(`基线: ${BASELINE.pass} pass / ${BASELINE.fail} fail / ${BASELINE.files} files`);
+if (update) process.exit(0);
 console.log(`当前: ${current.pass} pass / ${current.fail} fail / ${current.files} files`);
 
 if (current.fail !== 0) fail(`存在失败测试: ${current.fail}`);
