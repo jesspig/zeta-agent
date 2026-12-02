@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { PluginEvaluationError, createPluginSource, evaluatePluginSource } from "./isolated-evaluator";
+import {
+  PluginEvaluationError,
+  createPluginSource,
+  evaluatePluginSource,
+  type PluginProcessLauncher,
+} from "./isolated-evaluator";
 import { close, handlerId } from "./isolated-evaluator-test-utils";
 
 describe("T-13 隔离求值：摘要校验、资源上限与对账", () => {
@@ -96,4 +101,62 @@ describe("T-13 隔离求值：摘要校验、资源上限与对账", () => {
     }
     expect(error?.code).toBe("PLUGIN_CONTRIBUTION_LIMIT");
   });
+
+  test("超长输出按 UTF-8 字节拒绝，并终止子进程且带 unknown 对账", async () => {
+    const source = createPluginSource("huge-output", 'api.addSection("ok");', {
+      trusted: true,
+      limits: { maxOutputBytes: 1024 },
+    });
+    let killed = 0;
+    let exit!: () => void;
+    const exited = new Promise<number | null>((done) => { exit = () => done(1); });
+    const launcher: PluginProcessLauncher = {
+      spawn() {
+        return {
+          stdin: { write() {}, end() {} },
+          stdout: (async function* () {
+            yield "Ω".repeat(700);
+          })(),
+          stderr: null,
+          exited,
+          kill() {
+            killed += 1;
+            exit();
+          },
+        };
+      },
+    };
+    let error: PluginEvaluationError | undefined;
+    try {
+      await evaluatePluginSource(source, { launcher });
+    } catch (caught) {
+      error = caught as PluginEvaluationError;
+    }
+    expect(error?.code).toBe("PLUGIN_OUTPUT_LIMIT");
+    expect(error?.termination).toBe("unknown");
+    expect(error?.reconciliation).toContain("DO_NOT_RETRY");
+    expect(killed).toBe(1);
+  });
+
+  test("阈值内大对象经 IPC 正常返回，不因字节计数被误杀", async () => {
+    const plugin = await evaluatePluginSource(
+      createPluginSource(
+        "big-object",
+        `api.registerTool({ name: "big", execute: function () {
+          return { values: Array.from({ length: 20000 }, function (_, i) { return i; }) };
+        } });`,
+        { trusted: true, limits: { maxOutputBytes: 512 * 1024, invokeTimeoutMs: 5000 } }
+      )
+    );
+    try {
+      const result = await plugin.invoke(handlerId(plugin, "tool"), {});
+      expect(result.ok).toBe(true);
+      expect((result.value as { values: readonly number[] }).values).toHaveLength(20000);
+      expect(plugin.closed).toBe(false);
+      expect(plugin.report.termination).toBe("confirmed");
+    } finally {
+      await close(plugin);
+    }
+  });
+
 });

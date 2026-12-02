@@ -10,6 +10,8 @@ import { createRuntimeProbeSource, type AgentRuntimeLike } from "./runtime-probe
 import { createTokenVerifier } from "./token";
 import type { RuntimeProtocol } from "@zeta-agent/agent";
 
+const TEST_TOKEN = "test-token-for-daemon-control-plane-000001";
+
 function makeRuntime(): RpcRuntime {
   const protocol: RuntimeProtocol = {
     session: { id: "session-1", messages: () => [], reset: () => {} },
@@ -28,7 +30,7 @@ function makeRuntime(): RpcRuntime {
 
 function options(partial: Partial<DaemonOptions> = {}): DaemonOptions {
   return {
-    token: "test-token",
+    token: TEST_TOKEN,
     config: { target: "linux-x64", port: 0 },
     runtime: makeRuntime(),
     port: 0,
@@ -47,14 +49,22 @@ async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<void
 
 interface IpcClient {
   send(message: unknown): void;
+  sendRaw(data: string): void;
   close(): void;
+  readonly closed: Promise<void>;
 }
 
-async function connectIpc(port: number, onFrame: (frame: Record<string, unknown>) => void): Promise<IpcClient> {
+async function connectIpc(
+  port: number,
+  onFrame: (frame: Record<string, unknown>) => void,
+  onClose?: () => void
+): Promise<IpcClient> {
   return new Promise<IpcClient>((resolve, reject) => {
     const decoder = new TextDecoder();
     let buffer = "";
     let settled = false;
+    let markClosed!: () => void;
+    const closed = new Promise<void>((done) => { markClosed = done; });
     void Bun.connect({
       hostname: "127.0.0.1",
       port,
@@ -65,9 +75,13 @@ async function connectIpc(port: number, onFrame: (frame: Record<string, unknown>
             send(message) {
               socket.write(`${JSON.stringify(message)}\n`);
             },
+            sendRaw(data) {
+              socket.write(data);
+            },
             close() {
               socket.end();
             },
+            closed,
           });
         },
         data(_socket, data) {
@@ -85,8 +99,13 @@ async function connectIpc(port: number, onFrame: (frame: Record<string, unknown>
             }
           }
         },
+        close() {
+          markClosed();
+          onClose?.();
+        },
         error(_socket, error) {
           if (!settled) reject(error);
+          markClosed();
         },
       },
     }).catch((error: unknown) => {
@@ -106,11 +125,9 @@ describe("T-21 daemon 实际启动与控制面", () => {
     expect(daemon.ipcPort).toBeGreaterThan(0);
 
     const health = await fetch(`${daemon.url}/health`).then((response) => response.json());
-    expect(health).toMatchObject({
-      ready: true,
-      live: true,
-      digest: computeDaemonConfigDigest({ target: "linux-x64", port: 0 }, "digest-1"),
-    });
+    expect(health).toMatchObject({ ready: true, live: true });
+    expect(health).not.toHaveProperty("digest");
+    expect(daemon.health()).not.toHaveProperty("digest");
 
     const denied = await fetch(`${daemon.url}/rpc`, {
       method: "POST",
@@ -121,7 +138,7 @@ describe("T-21 daemon 实际启动与控制面", () => {
 
     const granted = await fetch(`${daemon.url}/rpc`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer test-token" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${TEST_TOKEN}` },
       body: rpcBody(2),
     });
     expect(granted.status).toBe(200);
@@ -133,7 +150,7 @@ describe("T-21 daemon 实际启动与控制面", () => {
     expect(notFound.status).toBe(404);
     const invalid = await fetch(`${daemon.url}/rpc`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer test-token" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${TEST_TOKEN}` },
       body: "{oops",
     });
     expect(invalid.status).toBe(200);
@@ -143,7 +160,7 @@ describe("T-21 daemon 实际启动与控制面", () => {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: "Bearer test-token",
+        authorization: `Bearer ${TEST_TOKEN}`,
         "x-zeta-generation": "999999",
       },
       body: rpcBody(3),
@@ -161,14 +178,14 @@ describe("T-21 daemon 实际启动与控制面", () => {
     try {
       clientA = await connectIpc(daemon.ipcPort, (frame) => seenA.push(frame));
       clientB = await connectIpc(daemon.ipcPort, (frame) => seenB.push(frame));
-      clientA.send({ kind: "hello", token: "test-token", generation: daemon.generation });
-      clientB.send({ kind: "hello", token: "test-token", generation: daemon.generation });
+      clientA.send({ kind: "hello", token: TEST_TOKEN, generation: daemon.generation });
+      clientB.send({ kind: "hello", token: TEST_TOKEN, generation: daemon.generation });
       await waitFor(() => seenA.some((frame) => frame.kind === "hello.ack") && seenB.some((frame) => frame.kind === "hello.ack"));
       expect(daemon.clients).toBe(2);
 
-      clientA.send({ kind: "heartbeat", token: "test-token", generation: daemon.generation, seq: 1 });
+      clientA.send({ kind: "heartbeat", token: TEST_TOKEN, generation: daemon.generation, seq: 1 });
       await waitFor(() => seenA.some((frame) => frame.kind === "heartbeat.ack" && frame.seq === 1));
-      clientA.send({ kind: "heartbeat", token: "test-token", generation: daemon.generation - 1, seq: 2 });
+      clientA.send({ kind: "heartbeat", token: TEST_TOKEN, generation: daemon.generation - 1, seq: 2 });
       await waitFor(() => seenA.some((frame) => frame.kind === "error" && frame.error === "STALE_GENERATION"));
 
       daemon.emit({ type: "test.event", value: 7 });
@@ -235,7 +252,7 @@ describe("T-21 daemon 实际启动与控制面", () => {
 
     const response = await fetch(`${second.url}/rpc`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer test-token" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${TEST_TOKEN}` },
       body: rpcBody(3),
     });
     const standbyReply = (await response.json()) as { error?: { code?: number } };
@@ -341,9 +358,13 @@ describe("T-16 daemon 租约/探针/TLS 硬化", () => {
       expect(first.configDigest()).toMatch(/^[0-9a-f]{64}$/);
       expect(second.configDigest()).toBe(first.configDigest());
       expect(changed.configDigest()).not.toBe(first.configDigest());
-      expect((await (await fetch(`${first.url}/digest`)).json()) as { digest: string }).toEqual({
-        digest: first.configDigest(),
+      const deniedDigest = await fetch(`${first.url}/digest`);
+      expect(deniedDigest.status).toBe(401);
+      const grantedDigest = await fetch(`${first.url}/digest`, {
+        headers: { authorization: `Bearer ${TEST_TOKEN}` },
       });
+      expect(grantedDigest.status).toBe(200);
+      expect((await grantedDigest.json()) as { digest: string }).toEqual({ digest: first.configDigest() });
     } finally {
       await first.stop();
       await second.stop();
@@ -392,7 +413,7 @@ describe("T-16 daemon 租约/探针/TLS 硬化", () => {
 
   test("token 仅哈希存储，HTTP 校验全部走常数时间比较", async () => {
     const comparisons: Array<[number, number]> = [];
-    const verifier = createTokenVerifier("t16-secret-token", {
+    const verifier = createTokenVerifier("t16-secret-token-for-control-plane-0001", {
       equal(left, right) {
         comparisons.push([left.byteLength, right.byteLength]);
         return timingSafeEqual(Buffer.from(left), Buffer.from(right));
@@ -409,7 +430,7 @@ describe("T-16 daemon 租约/探针/TLS 硬化", () => {
       expect(denied.status).toBe(401);
       const granted = await fetch(`${daemon.url}/rpc`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer t16-secret-token" },
+        headers: { "content-type": "application/json", authorization: "Bearer t16-secret-token-for-control-plane-0001" },
         body: rpcBody(2),
       });
       expect(granted.status).toBe(200);
@@ -488,3 +509,134 @@ describe("T-16 daemon 租约/探针/TLS 硬化", () => {
     });
   }
 });
+
+
+describe("T-23 daemon 控制面安全负向用例", () => {
+  test("弱 token 在监听之前被拒绝", () => {
+    expect(() => startDaemon(options({ token: "weak" }))).toThrow("DAEMON_TOKEN_WEAK");
+    expect(() => startDaemon(options({ token: "" }))).toThrow("DAEMON_TOKEN_REQUIRED");
+  });
+
+  test("/health 不泄露 digest，/digest 无 token 返回 401、带 token 才返回", async () => {
+    const daemon = startDaemon(options());
+    try {
+      const health = await fetch(`${daemon.url}/health`).then((response) => response.json());
+      expect(health).not.toHaveProperty("digest");
+      expect(daemon.health()).not.toHaveProperty("digest");
+      expect((await fetch(`${daemon.url}/digest`)).status).toBe(401);
+      const granted = await fetch(`${daemon.url}/digest`, {
+        headers: { authorization: `Bearer ${TEST_TOKEN}` },
+      });
+      expect(granted.status).toBe(200);
+      expect((await granted.json()) as { digest: string }).toEqual({ digest: daemon.configDigest() });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("health RPC 与 /health 都不返回 digest", async () => {
+    const daemon = startDaemon(options());
+    try {
+      const reply = await daemon.rpc({ jsonrpc: "2.0", id: 1, method: "health", params: {} });
+      expect(reply.result).toMatchObject({ ready: true, live: true });
+      expect(reply.result).not.toHaveProperty("digest");
+      expect(daemon.health()).not.toHaveProperty("digest");
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("/rpc 请求体超过字节上限返回 413，未完成解析即拒绝", async () => {
+    const daemon = startDaemon(options({ maxRpcBodyBytes: 128 }));
+    try {
+      const oversized = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "prompt",
+        params: { text: "x".repeat(512) },
+      });
+      const response = await fetch(`${daemon.url}/rpc`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${TEST_TOKEN}` },
+        body: oversized,
+      });
+      expect(response.status).toBe(413);
+      expect(await response.json()).toMatchObject({ error: "PAYLOAD_TOO_LARGE" });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("RPC 方法白名单拒绝未知方法与原型链方法", async () => {
+    const daemon = startDaemon(options());
+    try {
+      for (const method of ["not.a.method", "__proto__", "constructor", "toString"]) {
+        const reply = await daemon.rpc({ jsonrpc: "2.0", id: 1, method, params: {} });
+        expect(reply.error?.code).toBe(-32601);
+      }
+      const response = await fetch(`${daemon.url}/rpc`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${TEST_TOKEN}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "__proto__", params: {} }),
+      });
+      expect(((await response.json()) as { error?: { code?: number } }).error?.code).toBe(-32601);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("IPC 鉴权失败累计到阈值后断开连接", async () => {
+    const daemon = startDaemon(options({ maxAuthFailures: 3 }));
+    const seen: Record<string, unknown>[] = [];
+    try {
+      const client = await connectIpc(daemon.ipcPort, (frame) => seen.push(frame));
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        client.send({ kind: "hello", token: "wrong-token" });
+      }
+      await client.closed;
+      await waitFor(() => daemon.clients === 0);
+      expect(seen.filter((frame) => frame.error === "UNAUTHORIZED")).toHaveLength(3);
+      expect(daemon.clients).toBe(0);
+    } finally {
+      await daemon.stop();
+    }
+  }, 30_000);
+
+  test("IPC 连接数上限拒绝额外客户端", async () => {
+    const daemon = startDaemon(options({ maxIpcClients: 1 }));
+    const acks: Record<string, unknown>[] = [];
+    let first: IpcClient | undefined;
+    let extra: IpcClient | undefined;
+    try {
+      first = await connectIpc(daemon.ipcPort, (frame) => acks.push(frame));
+      first.send({ kind: "hello", token: TEST_TOKEN, generation: daemon.generation });
+      await waitFor(() => acks.some((frame) => frame.kind === "hello.ack"));
+
+      extra = await connectIpc(daemon.ipcPort, () => undefined);
+      extra.send({ kind: "hello", token: TEST_TOKEN, generation: daemon.generation });
+      await extra.closed;
+      await waitFor(() => daemon.clients === 1);
+      expect(daemon.clients).toBe(1);
+    } finally {
+      first?.close();
+      extra?.close();
+      await daemon.stop();
+    }
+  }, 30_000);
+
+  test("IPC 按 UTF-8 字节计数，超长单行触发断连而非按字符放行", async () => {
+    const daemon = startDaemon(options({ maxIpcBufferBytes: 1024 }));
+    let client: IpcClient | undefined;
+    try {
+      client = await connectIpc(daemon.ipcPort, () => undefined);
+      client.sendRaw("Ω".repeat(600));
+      await client.closed;
+      await waitFor(() => daemon.clients === 0);
+      expect(daemon.clients).toBe(0);
+    } finally {
+      client?.close();
+      await daemon.stop();
+    }
+  }, 30_000);
+});
+

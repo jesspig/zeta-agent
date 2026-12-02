@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 
+export const MIN_CONTROL_TOKEN_CHARS = 32;
+
 export interface TokenVerifierDeps {
   /** 可注入的常数时间比较实现，用于直接断言 daemon 不会使用 `===` 比较 token。 */
   readonly equal?: (left: Uint8Array, right: Uint8Array) => boolean;
@@ -38,5 +40,6 @@ export function createTokenVerifierFromHash(hash: string, deps: TokenVerifierDep
 
 export function createTokenVerifier(token: string, deps: TokenVerifierDeps = {}): TokenVerifier {
   if (typeof token !== "string" || token.length === 0) throw new Error("DAEMON_TOKEN_REQUIRED");
+  if (token.length < MIN_CONTROL_TOKEN_CHARS) throw new Error("DAEMON_TOKEN_WEAK");
   return createTokenVerifierFromHash(hashControlToken(token), deps);
 }

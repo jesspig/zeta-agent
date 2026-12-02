@@ -130,7 +130,7 @@ describe("T-11 SQLite SessionStore 专项", () => {
     store.close();
   });
 
-  test("旧版 meta 表迁移到 v1 frame schema", async () => {
+  test("legacy_frames 不再迁移：旧库保持只读，legacy 数据原样保留", async () => {
     const path = tempPath();
     const db = new Database(path);
     db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
@@ -142,11 +142,29 @@ describe("T-11 SQLite SessionStore 专项", () => {
     db.close();
 
     const store = createSqliteSessionStore({ path });
-    expect(store.migrate().from).toBe(0);
-    expect(store.version).toBe(1);
-    expect(store.projection().messages.map((item) => item.content)).toEqual(["legacy-sqlite"]);
-    const appended = await store.append({ role: "assistant", content: "new" } satisfies AgentMessage);
-    expect(appended.seq).toBe(2);
+    expect(store.version).toBe(0);
+    expect(store.state).toBe("readonly");
+    expect(store.migrate()).toEqual({ from: 0, to: 0, migrated: false });
+    expect(store.projection().messages).toEqual([]);
+    await expect(store.append({ role: "user", content: "blocked" } satisfies AgentMessage)).rejects.toMatchObject({
+      code: "SESSION_READONLY",
+    });
+    store.close();
+
+    const reopened = new Database(path, { readonly: true });
+    const legacy = reopened.query("SELECT payload FROM legacy_frames").all() as Array<{ payload: string }>;
+    expect(legacy).toHaveLength(1);
+    expect(JSON.parse(legacy[0]!.payload)).toMatchObject({ content: "legacy-sqlite" });
+    reopened.close();
+  });
+
+  test("PRAGMA 名必须走白名单，拼接注入与原型键均被拒绝", () => {
+    const store = createSqliteSessionStore({ path: tempPath() });
+    expect(store.pragma("journal_mode")).toBe("wal");
+    expect(store.pragma("synchronous")).toBe(2);
+    expect(() => store.pragma("journal_mode; DROP TABLE frames")).toThrow("SQLITE_PRAGMA_NOT_ALLOWED");
+    expect(() => store.pragma("constructor")).toThrow("SQLITE_PRAGMA_NOT_ALLOWED");
+    expect(() => store.pragma("__proto__")).toThrow("SQLITE_PRAGMA_NOT_ALLOWED");
     store.close();
   });
 

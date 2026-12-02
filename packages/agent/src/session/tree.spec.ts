@@ -3,12 +3,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRecap, type SemanticRecap } from "@zeta-agent/agent-framework";
-import {
-  createSessionTree,
-  parseJsonl,
-  serializeJsonl,
-  type JsonlEntry,
-} from "./tree";
+import { createSessionTree, serializeJsonl, type JsonlEntry } from "./tree";
+import { splitJsonlLines } from "./jsonl-parse";
+
+function parseEntries(text: string): JsonlEntry[] {
+  return splitJsonlLines(text).map((line) => JSON.parse(line) as JsonlEntry);
+}
 
 /** 取条目的消息内容；recap 条目没有 message。 */
 function contentOf(entry: JsonlEntry): unknown {
@@ -48,11 +48,11 @@ describe("T-16 JSONL 序列化", () => {
     ];
     const line = serializeJsonl(entries);
     expect(line.trim().split("\n")).toHaveLength(2);
-    expect(parseJsonl(line)).toEqual(entries);
+    expect(parseEntries(line)).toEqual(entries);
   });
 
-  test("parseJsonl 跳过空行", () => {
-    expect(parseJsonl("\n\n")).toEqual([]);
+  test("共享 JSONL 行切分跳过空行", () => {
+    expect(splitJsonlLines("\n\n")).toEqual([]);
   });
 });
 

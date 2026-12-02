@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { AgentMessage, CompactionLineage, SemanticRecap } from "@zeta-agent/agent-framework";
+import { splitJsonlLines } from "./jsonl-parse";
 
 /** 单条 JSONL 记录：id / parentId 构成会话树，payload 承载消息或 recap。 */
 export type JsonlEntry =
@@ -21,15 +22,6 @@ export type JsonlEntry =
 
 export function serializeJsonl(entries: readonly JsonlEntry[]): string {
   return entries.map((entry) => JSON.stringify(entry)).join("\n") + (entries.length > 0 ? "\n" : "");
-}
-
-export function parseJsonl(text: string): JsonlEntry[] {
-  const out: JsonlEntry[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim().length === 0) continue;
-    out.push(JSON.parse(line) as JsonlEntry);
-  }
-  return out;
 }
 
 export interface SessionTree {
@@ -72,7 +64,7 @@ function makeId(): string {
  */
 export function createSessionTree(options: SessionTreeOptions): SessionTree {
   let entries: JsonlEntry[] = existsSync(options.path)
-    ? parseJsonl(readFileSync(options.path, "utf8"))
+    ? splitJsonlLines(readFileSync(options.path, "utf8")).map((line) => JSON.parse(line) as JsonlEntry)
     : [];
   let leafId: string | undefined = entries.at(-1)?.id;
   const lineages: CompactionLineage[] = entries

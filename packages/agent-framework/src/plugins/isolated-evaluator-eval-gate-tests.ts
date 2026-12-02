@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { LaunchRequest, ProcessLauncher } from "@zeta-agent/process";
 import { createPluginSource, evaluatePluginSource, type EvalSpawn, type PluginProcessLauncher } from "./isolated-evaluator";
 import { close, completedEvalChild } from "./isolated-evaluator-test-utils";
@@ -193,6 +196,43 @@ describe("F-T13-01 求值前安全门与进程启动边界", () => {
       expect(requests[0]!.env?.NODE_OPTIONS).toBeUndefined();
     } finally {
       await close(plugin);
+    }
+  });
+
+
+  test("cwd 中伪造 worker 不会被加载，仍使用随包 worker", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "zeta-t13-cwd-spoof-"));
+    const marker = join(dir, "spoofed.txt");
+    writeFileSync(
+      join(dir, "eval-worker.mjs"),
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "spoofed");`
+    );
+    const source = createPluginSource("cwd-spoof", 'api.addSection("safe");', { trusted: true });
+    let capturedArgs: readonly string[] | undefined;
+    try {
+      const real = await evaluatePluginSource(source, { cwd: dir });
+      try {
+        expect(existsSync(marker)).toBe(false);
+        expect(real.contributions.some((item) => item.kind === "section")).toBe(true);
+      } finally {
+        await close(real);
+      }
+
+      const launcher: PluginProcessLauncher = {
+        spawn(_command, args) {
+          capturedArgs = args;
+          return completedEvalChild(source.digest);
+        },
+      };
+      const captured = await evaluatePluginSource(source, { cwd: dir, launcher });
+      try {
+        expect(capturedArgs?.[1]).toContain("eval-worker.mjs");
+        expect(capturedArgs?.[1]).not.toBe(join(dir, "eval-worker.mjs"));
+      } finally {
+        await close(captured);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
