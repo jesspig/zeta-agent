@@ -1,5 +1,4 @@
 preload = ["./scripts/test-preload.ts"]
 
 [test]
-testTimeout = 30000
 preload = ["./scripts/test-preload.ts", "@opentui/solid/preload"]
