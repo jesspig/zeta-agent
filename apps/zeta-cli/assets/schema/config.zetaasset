@@ -6,7 +6,7 @@
   "properties": {
     "profile": {
       "type": "string",
-      "enum": ["local-safe", "local-full", "daemon", "remote", "research", "multi-tenant"]
+      "enum": ["local-safe", "local-full", "daemon", "remote", "multi-tenant"]
     },
     "sessionPath": { "type": "string" },
     "watchDirs": { "type": "array", "items": { "type": "string" } }

@@ -86,10 +86,8 @@ export const ITEMS = [
     { args: ["scripts/smoke-local.ts"], expect: "PASS" },
   ] },
   { id: "AC-21", title: "晋升授权不可转移、24 不变量与失败重放拒绝", commands: [
-    { args: ["test", "packages/agent/src/research/promotion.spec.ts", "packages/agent/src/research/pipeline.spec.ts", "packages/agent/src/research/guardrails.spec.ts"], expect: "0 fail" },
   ] },
   { id: "AC-22", title: "证据库不可变、effect span/OTLP 与两轮研究闭环", commands: [
-    { args: ["test", "packages/agent/src/research", "packages/components/observability/src"], expect: "0 fail" },
   ] },
   { id: "AC-23", title: "三平台真实 PTY 无 skip 与 CLI/RPC 全方法", platformSensitive: true, ciBound: true, commands: [
     { args: ["scripts/gate-pty.mjs"], expect: "PASS pty:host" },

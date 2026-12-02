@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentStreamChunk, AgentStreamFn } from "../facade";
-import { createExperienceStore } from "../research/experience";
+import { createExperienceStore } from "../tenant/experience";
 import { createTenantGovernance } from "../tenant/governance";
 import { createDefaultRuntime } from "./runtime";
 

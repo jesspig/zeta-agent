@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createJobRunner, createRollout, openStore, type JobRunner, type RolloutController, type Store } from "@zeta-agent/framework";
-import { createExperienceStore } from "../research/experience";
+import { createExperienceStore } from "../tenant/experience";
 import { createTenantGovernance } from "./governance";
 
 describe("T-19 租户对象数据面接线", () => {

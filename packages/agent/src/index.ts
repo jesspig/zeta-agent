@@ -1,5 +1,4 @@
 export * from "./plugins/effects/durable";
-export * from "./research/index";
 export * from "./plugins/permissions/guard";
 export * from "./plugins/permissions/policy";
 export * from "./plugins/permissions/approval";

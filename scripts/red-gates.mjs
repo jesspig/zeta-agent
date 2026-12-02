@@ -18,7 +18,6 @@ const CASES = [
   "./red-cases/loop-decision-end-followup.case.mjs",
   "./red-cases/fiber-update-active-consumer.case.mjs",
   "./red-cases/fiber-target-change-disposer.case.mjs",
-  "./red-cases/research-pipeline-seal-transfer.case.mjs",
   "./red-cases/session-agent-restore.case.mjs",
   "./red-cases/compaction-second-request.case.mjs",
   "./red-cases/tenant-origin-missing.case.mjs",

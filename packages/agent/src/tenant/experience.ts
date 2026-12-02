@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, extname } from "node:path";
 import { atomicWriteFileSync } from "@zeta-agent/security";
 import { realmForSpace, type Principal } from "@zeta-agent/capabilities";
-import type { ResearchMode } from "./frozen";
+type ResearchMode = "live" | "replay";
 
 export interface ExperienceEntry {
   readonly id: string;

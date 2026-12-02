@@ -13,7 +13,6 @@ export type AssemblyProfile =
   | "local-full"
   | "daemon"
   | "remote"
-  | "research"
   | "multi-tenant";
 
 export const ASSEMBLY_PROFILES: readonly AssemblyProfile[] = Object.freeze([
@@ -21,7 +20,6 @@ export const ASSEMBLY_PROFILES: readonly AssemblyProfile[] = Object.freeze([
   "local-full",
   "daemon",
   "remote",
-  "research",
   "multi-tenant",
 ]);
 

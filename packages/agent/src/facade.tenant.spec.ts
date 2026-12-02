@@ -4,7 +4,7 @@ import type { AgentStreamChunk, AgentStreamRequest } from "./facade";
 import { createAgent } from "./facade";
 import { createDurableEffects, type DurableEffects } from "./plugins/effects/durable";
 import type { SessionStore } from "./session/store";
-import { createExperienceStore } from "./research/experience";
+import { createExperienceStore } from "./tenant/experience";
 import { createTenantGovernance } from "./tenant/governance";
 
 const freshResearch = () => createExperienceStore();

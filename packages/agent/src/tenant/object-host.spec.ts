@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defineContract, defineFacet, grantFor } from "@zeta-agent/framework";
-import { createExperienceStore } from "../research/experience";
+import { createExperienceStore } from "../tenant/experience";
 import { createTenantGovernance } from "./governance";
 
 const Service = defineContract({

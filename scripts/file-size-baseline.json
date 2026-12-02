@@ -9,23 +9,20 @@
     "packages/tui/src/runtime.tsx": 1018,
     "packages/agent-framework/src/runtime/invariants.spec.ts": 1002,
     "packages/agent-framework/src/plugins/isolated-evaluator.ts": 811,
-    "packages/agent/src/research/decision.ts": 799,
     "packages/framework/src/loader/hmr.ts": 770,
     "packages/agent-framework/src/runtime/core.ts": 753,
     "packages/framework/src/objects/host.ts": 717,
-    "packages/agent/src/research/pipeline.ts": 705,
     "apps/zeta-cli/src/index.ts": 659,
     "packages/agent/src/session/sqlite-store.ts": 656,
-    "scripts/acceptance-report.mjs": 654,
+    "scripts/acceptance-report.mjs": 652,
     "packages/deploy/src/daemon.ts": 644,
     "packages/framework/src/context.ts": 633,
     "packages/agent/src/session/jsonl-store.ts": 615,
     "packages/components/cordis/src/fiber.ts": 595,
     "packages/tui/src/components/editor.tsx": 575,
-    "packages/agent/src/research/experience.ts": 562,
+    "packages/agent/src/tenant/experience.ts": 562,
     "packages/components/observability/src/index.ts": 556,
     "packages/components/security/src/backend.ts": 547,
-    "packages/agent/src/providers/dispatch.ts": 544,
-    "packages/agent/src/research/orchestration.ts": 539
+    "packages/agent/src/providers/dispatch.ts": 544
   }
 }

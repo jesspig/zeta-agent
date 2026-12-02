@@ -1,7 +1,7 @@
 # 设计能力清单
 
 > **用途**：列明系统最终提供的能力及其装配契约。系统通过公开 API 提供显式注入点，标准 profile 按设计装配默认集合。
-> **装配口径**：`local-safe` 为默认 profile；`local-full` / `daemon` / `remote` / `research` / `multi-tenant` 为显式选择的 profile，未知 profile 失败关闭。
+> **装配口径**：`local-safe` 为默认 profile；`local-full` / `daemon` / `remote` / `multi-tenant` 为显式选择的 profile，未知 profile 失败关闭。
 
 ## 设计口径
 
@@ -123,25 +123,6 @@
       "service:prompts:registry",
       "service:resources:watcher",
       "service:session:control",
-      "service:themes:registry",
-      "session:store",
-      "skills:registry"
-    ],
-    "research": [
-      "builtin:bash",
-      "builtin:edit",
-      "builtin:find",
-      "builtin:grep",
-      "builtin:ls",
-      "builtin:powershell",
-      "builtin:read",
-      "builtin:write",
-      "mode:interactive",
-      "mode:json",
-      "mode:print",
-      "mode:rpc",
-      "service:prompts:registry",
-      "service:resources:watcher",
       "service:themes:registry",
       "session:store",
       "skills:registry"
