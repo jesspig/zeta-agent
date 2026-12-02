@@ -487,28 +487,6 @@ describe("T-07 生产路径单一 manager 探针", () => {
     agent.api.addWrap("probe-wrap", { handler: () => undefined });
   }
 
-  test("生产路径所有 hook 注册经同一 manager，legacy 字段经 setLegacy 适配", () => {
-    const manager = new ProbeManager();
-    const agent = createAgent({
-      includeBuiltins: false,
-      pluginManager: manager,
-      loopHooks: {
-        prepareRequest: (input) => input,
-        prepareNextTurn: () => undefined,
-        finishTurn: () => undefined,
-        pollFollowUp: () => [],
-      },
-      streamFn: async function* () { yield "ok"; },
-    });
-    registerAllHooks(agent);
-
-    for (const chain of HOOK_CHAINS) expect(manager.events).toContain(`add:${chain}`);
-    for (const field of ["prepareRequest", "prepareNextTurn", "turnBoundary", "pollFollowUp"]) {
-      expect(manager.events).toContain(`legacy:${field}`);
-    }
-    expect(manager.chain("prepareRequest").snapshot().map((entry) => entry.name))
-      .toContain("legacy:prepareRequest");
-  });
 
   test("真实回合中每条 hook 链都由 manager 驱动", async () => {
     const manager = new ProbeManager();
@@ -545,23 +523,6 @@ describe("T-07 生产路径单一 manager 探针", () => {
     expect(manager.events).toContain("chain:streamFn");
   });
 
-  test("legacy loopHooks 在同一链中真实执行", async () => {
-    const manager = new ProbeManager();
-    const seen: string[] = [];
-    const agent = createAgent({
-      includeBuiltins: false,
-      pluginManager: manager,
-      streamFn: async function* () { yield "ok"; },
-      loopHooks: {
-        prepareRequest: (request) => { seen.push("legacy-request"); return request; },
-        finishTurn: () => { seen.push("legacy-finish"); return undefined; },
-      },
-    });
-    await agent.prompt("x");
-    expect(seen).toEqual(["legacy-request", "legacy-finish"]);
-    expect(manager.events).toContain("run:prepareRequest");
-    expect(manager.events).toContain("run:turnBoundary");
-  });
 
   test("依赖环只让目标插件 FAILED，健康插件 hook 仍执行", async () => {
     const seen: string[] = [];

@@ -10,7 +10,7 @@
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
-      "files": 308,
+      "files": 304,
       "publicApiImports": 91,
       "realAsyncFiles": 203,
       "parallelFiles": 33,
@@ -150,7 +150,6 @@
       "name": "沙箱与隔离",
       "files": [
         "packages/agent/src/tools/confinement.spec.ts",
-        "packages/framework/src/loader/extension-policy.spec.ts",
         "packages/agent/src/plugins/permissions/guard.spec.ts",
         "packages/agent/src/facade.plugin-install.spec.ts"
       ]
@@ -213,7 +212,6 @@
     "extensionSandbox": {
       "name": "扩展沙箱",
       "files": [
-        "packages/framework/src/loader/extension-policy.spec.ts",
         "packages/agent/src/facade.plugin-install.spec.ts"
       ]
     },

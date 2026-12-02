@@ -135,14 +135,6 @@ function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], a
 }
 
 
-/** 核心 loop 钩子契约：由 facade 侧的编排注入。 */
-export interface CoreLoopHooks {
-  readonly prepareNextTurn?: (context: unknown, signal?: AbortSignal) => unknown | Promise<unknown>;
-  readonly prepareRequest?: (request: unknown, signal?: AbortSignal) => unknown | Promise<unknown>;
-  readonly finishTurn?: LoopRuntime["finishTurn"];
-  readonly pollFollowUp?: LoopRuntime["pollFollowUp"];
-}
-
 function createSharedEventBus(): EventBus {
   const listeners = new Map<string, Set<(event: AgentEvent) => void>>();
   return {

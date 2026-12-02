@@ -175,4 +175,3 @@ export function createGrpcRemoteClient(
   };
 }
 
-export const GRPC_PROTO_ERROR_CODE = RPC_ERROR_CODES.INVALID_REQUEST;

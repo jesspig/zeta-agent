@@ -57,41 +57,6 @@ describe("T-06 公共 facade 生命周期", () => {
     expect(order.indexOf("finishTurn:end")).toBeLessThan(order.indexOf("agent_end"));
   });
 
-  test("T-07 普通 hook 抛错归一化，legacy prepareRequest 屏障仍完整", async () => {
-    const gate = deferred();
-    const order: string[] = [];
-    let streams = 0;
-    const agent = createAgent({
-      includeBuiltins: false,
-      emissionPolicy: "direct",
-      streamFn: async function* () {
-        streams += 1;
-        order.push(`stream:${streams}`);
-        yield "ok";
-      },
-      loopHooks: {
-        prepareRequest: async (request) => {
-          order.push("legacy:start");
-          await gate.promise;
-          order.push("legacy:end");
-          return request;
-        },
-      },
-    });
-    agent.api.addPrepareRequest(() => { throw new Error("ordinary hook down"); });
-    agent.api.addPrepareRequest((request) => {
-      order.push("healthy");
-      return request;
-    });
-    const running = agent.prompt("go");
-    await waitUntil(() => order.includes("legacy:start"));
-    expect(streams).toBe(0);
-    gate.resolve();
-    await running;
-    expect(order.indexOf("legacy:end")).toBeLessThan(order.indexOf("healthy"));
-    expect(order.indexOf("healthy")).toBeLessThan(order.indexOf("stream:1"));
-    expect(streams).toBe(1);
-  });
 
   test("prompt/reset 互斥，idle 等待 agent_end listener", async () => {
     const runGate = deferred();
@@ -241,35 +206,6 @@ describe("T-06 公共 facade 生命周期", () => {
 
     expect(streams).toBe(2);
     expect(seen).toEqual(["first", "follow"]);
-    expect(agent.queueSize("followUp")).toBe(0);
-  });
-
-  test("产品路径 decision end：保留 followUp，下一次 prompt 才消费", async () => {
-    let streams = 0;
-    const seen: string[] = [];
-    let decisions = 0;
-    const agent = createAgent({
-      includeBuiltins: false,
-      emissionPolicy: "direct",
-      // 只让第一次 prompt 硬终止；之后恢复默认 natural，验证保留队列能被下一次 prompt 消费。
-      loopHooks: { finishTurn: () => (++decisions === 1 ? { action: "end" } : undefined) },
-      streamFn: async function* (request) {
-        streams += 1;
-        const users = request.messages.filter((message) => message.role === "user");
-        seen.push(String(users.at(-1)?.content ?? ""));
-        yield "ok";
-      },
-    });
-    agent.followUp({ role: "user", content: "follow" });
-
-    await agent.prompt("first");
-    expect(streams).toBe(1);
-    expect(seen).toEqual(["first"]);
-    expect(agent.queueSize("followUp")).toBe(1);
-
-    await agent.prompt("second");
-    expect(streams).toBe(3);
-    expect(seen).toEqual(["first", "second", "follow"]);
     expect(agent.queueSize("followUp")).toBe(0);
   });
 

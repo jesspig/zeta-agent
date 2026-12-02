@@ -107,16 +107,6 @@ export type SpawnImpl = (
   sink: OutputSink
 ) => SpawnedProcess;
 
-/** 默认会被子进程继承的敏感键；即使未显式 deny 也一律剥离。 */
-const DEFAULT_DENY_ENV: readonly string[] = Object.freeze([
-  "AWS_SECRET_ACCESS_KEY",
-  "AWS_ACCESS_KEY_ID",
-  "AWS_SESSION_TOKEN",
-  "GITHUB_TOKEN",
-  "GH_TOKEN",
-  "NPM_TOKEN",
-  "AZURE_STORAGE_KEY",
-]);
 
 export function buildShellEnv(
   base: Readonly<Record<string, string | undefined>>,

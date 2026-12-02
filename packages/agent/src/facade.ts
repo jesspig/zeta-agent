@@ -37,7 +37,6 @@ import {
   type ContextTransform,
   type Converter,
   type CoreContextLike,
-  type CoreLoopHooks,
   type DurableExtensionSpec,
   type BudgetTracker,
   type EffectMeta,
@@ -539,7 +538,6 @@ export interface AgentOptions {
   readonly pluginManager?: AgentPluginManager;
   /** 不可信扩展的来源/digest/capability 审查策略；缺省禁用不可信扩展。 */
   readonly pluginPolicy?: ExtensionPolicy;
-  readonly loopHooks?: CoreLoopHooks;
   readonly includeBuiltins?: boolean;
   readonly securityBackend?: ExecutionBackend;
   /** 后端档位：local-safe（默认，真实结构化文件边界）或沙箱档位（未接线时失败关闭）。 */
@@ -647,8 +645,6 @@ export interface AgentOptions {
   readonly auditEndpoint?: string;
   /** socket 模式的客户端认证令牌；缺省从 AUDIT_CLIENT_TOKEN_ENV 读取，不进产物。 */
   readonly auditToken?: string;
-  /** @deprecated facade 不再自行写无签名旁路文件；落盘由 daemon 独占。 */
-  readonly auditDir?: string;
   /** 可选会话存储：agent_end 的 newMessages 在 awaited listener 中逐条落盘后再 resolve prompt；创建时同步回放 committed transcript。 */
   readonly sessionStore?: SessionStore;
   /** 可选 broker；注入后所有模型请求统一经它路由，注册/切换不动 Agent 实例。 */
@@ -1436,24 +1432,6 @@ export function createAgent(options: AgentOptions = {}): Agent {
     );
   }
 
-  // legacy 字段赋值转换为 `legacy:<field>` 条目，参与同一链（最低优先级），不再旁路执行。
-  const legacyHooks = options.loopHooks;
-  if (legacyHooks?.prepareRequest !== undefined) {
-    pluginManager.setLegacy("prepareRequest", (input) =>
-      legacyHooks.prepareRequest!(input, activeSignal) ?? input);
-  }
-  if (legacyHooks?.prepareNextTurn !== undefined) {
-    pluginManager.setLegacy("prepareNextTurn", (input) =>
-      legacyHooks.prepareNextTurn!(input, activeSignal));
-  }
-  if (legacyHooks?.finishTurn !== undefined) {
-    pluginManager.setLegacy("turnBoundary", (input) =>
-      legacyHooks.finishTurn!(turnFromEvent(input as AgentEvent), activeSignal));
-  }
-  if (legacyHooks?.pollFollowUp !== undefined) {
-    pluginManager.setLegacy("pollFollowUp", async () =>
-      (await legacyHooks.pollFollowUp!(activeSignal)) ?? undefined);
-  }
 
   async function pollQueueSources(signal: AbortSignal, kinds: "all" | "steering" = "all"): Promise<void> {
     await hookRun("steering", inbox, signal);
