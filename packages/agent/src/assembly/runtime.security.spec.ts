@@ -56,5 +56,4 @@ describe("T-25 默认 runtime 安全边界注入", () => {
     expect(auditSink.entries.some((entry) => entry.record.toolName === "emit")).toBe(true);
     await runtime.dispose();
   }, 15000);
-  });
 });
