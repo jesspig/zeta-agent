@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export interface EgressRule {
   readonly host: string;
   readonly port?: number;
@@ -32,12 +34,12 @@ function matches(rule: EgressRule, target: EgressTarget): boolean {
 }
 
 export function isEgressAllowed(policy: EgressPolicy, target: EgressTarget): boolean {
-  if (policy.denyAlways.some((rule) => matches(rule, target))) return false;
-  return policy.allow.some((rule) => matches(rule, target));
+  return decideEgress(policy, target).allowed;
 }
 
 export function assertEgressAllowed(policy: EgressPolicy, target: EgressTarget): void {
-  if (!isEgressAllowed(policy, target)) throw new Error("EGRESS_DENIED");
+  const decision = decideEgress(policy, target);
+  if (!decision.allowed) throw new Error(decision.reason ?? "EGRESS_DENIED");
 }
 
 /** URL → 目标（含协议默认端口）；所有网络调用必须先归一化成这个结构再过门禁。 */
@@ -69,6 +71,61 @@ function isPrivateAddress(host: string): boolean {
   if (m !== null && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
   if (/^169\.254\./.test(h) || /^100\.64\./.test(h) || /^fc/i.test(h) || /^fe[89ab]/i.test(h)) return true;
   return false;
+}
+
+/** 解析结果中的私网/保留地址（含 IPv4-mapped IPv6）一律视为禁用地址。 */
+export function isForbiddenAddress(address: string): boolean {
+  const value = address.toLowerCase().replace(/^\[|\]$/g, "");
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped !== null && mapped[1] !== undefined) return isPrivateAddress(mapped[1]);
+  if (isPrivateAddress(value)) return true;
+  if (isIP(value) !== 4) return false;
+  const octets = value.split(".").map(Number);
+  const first = octets[0];
+  const second = octets[1];
+  // 0/8、192.0.0/24、198.18/15、组播与保留段都不能成为出站连接目标。
+  return first === 0 || first === 192 && second === 0 ||
+    first === 198 && (second === 18 || second === 19) || (first ?? -1) >= 224;
+}
+
+/** 参数级门禁与数据面共用的裁决结果；reason 只在拒绝时给出。 */
+export interface EgressDecision {
+  readonly allowed: boolean;
+  readonly reason?: "EGRESS_DENIED" | "EGRESS_PRIVATE_ADDRESS";
+}
+
+export interface EgressDecisionContext {
+  /** DNS 解析出的 IP；数据面用它做二次裁决并把连接绑定到该地址。 */
+  readonly resolvedAddress?: string;
+}
+
+/** 唯一策略裁决函数：denyAlways 优先，allow 显式放行，解析到私网则拒绝。 */
+export function decideEgress(
+  policy: EgressPolicy,
+  target: EgressTarget,
+  context: EgressDecisionContext = {}
+): EgressDecision {
+  const denied = (reason: NonNullable<EgressDecision["reason"]>): EgressDecision => ({ allowed: false, reason });
+  if (policy.denyAlways.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");
+  if (!policy.allow.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");
+  const resolved = context.resolvedAddress;
+  if (resolved !== undefined && isForbiddenAddress(resolved)) {
+    // 仅当策略显式允许该私网目标本身（本地 fixture / loopback collector）时才放行。
+    const explicitLoopback = isPrivateAddress(target.host) && target.host.toLowerCase() === resolved.toLowerCase();
+    if (!explicitLoopback) return denied("EGRESS_PRIVATE_ADDRESS");
+  }
+  return { allowed: true };
+}
+
+/** 平台强制层：把同一裁决对象应用到连接目标，生产装配显式注入。 */
+export function createPolicyEnforcer(policy: EgressPolicy, name = "policy"): EgressEnforcer {
+  return {
+    name,
+    enforce(target) {
+      const decision = decideEgress(policy, target);
+      if (!decision.allowed) throw new Error(decision.reason ?? "EGRESS_DENIED");
+    },
+  };
 }
 
 /** 携带凭据的 http 目标必须是 loopback 且显式允许；否则拒绝明文外发。 */
@@ -191,11 +248,26 @@ export interface EgressHopRecord {
   readonly reason?: string;
 }
 
+/** 已解析并裁决通过的连接目标；transport 必须用 address 建连，不得重新解析 host。 */
+export interface PinnedTarget {
+  readonly host: string;
+  readonly address: string;
+  readonly port: number;
+}
+
+/** 可选的受控传输层：显式注入后，连接由 address 决定，SNI/Host 仍保留原主机名。 */
+export interface EgressTransport {
+  (url: string, init: RequestInit, pinned: PinnedTarget): Promise<Response>;
+}
+
 export interface EgressGatewayOptions {
   readonly policy: EgressPolicy;
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
   readonly enforcers?: readonly EgressEnforcer[];
+  readonly transport?: EgressTransport;
+  /** 生产装配开启：resolver 未返回可连接的 IP 字面量即失败关闭。 */
+  readonly requirePinnedAddress?: boolean;
   /** 逐跳审计：每跳策略裁决后回调；缺省无审计（调用方装配时显式提供）。 */
   readonly onHop?: (record: EgressHopRecord) => void;
 }
@@ -228,13 +300,11 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
 
   function checkHop(url: string, hop: number): void {
     const target = resolveEgressTarget(url);
-    const deny = (): never => {
-      onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "denied", reason: "EGRESS_DENIED" });
-      throw new Error("EGRESS_DENIED");
-    };
-    if (policy.denyAlways.some((rule) => matches(rule, target))) deny();
-    if (!policy.allow.some((rule) => matches(rule, target))) deny();
-    if (isPrivateAddress(target.host) && !policy.allow.some((rule) => matches(rule, target))) deny();
+    const decision = decideEgress(policy, target);
+    if (!decision.allowed) {
+      onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "denied", reason: decision.reason });
+      throw new Error(decision.reason ?? "EGRESS_DENIED");
+    }
     try {
       for (const enforcer of enforcers) enforcer.enforce(target);
     } catch (error) {
@@ -260,8 +330,10 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
       for (let hop = 0; hop <= MAX_EGRESS_REDIRECTS; hop += 1) {
         checkHop(url, hop);
         const hopTarget = resolveEgressTarget(url);
+        let address: string;
         try {
-          await dns.lookup(hopTarget.host);
+          // 解析结果必须留下并被绑定到本跳连接，不能由底层 fetch 再解析一次。
+          address = await dns.lookup(hopTarget.host);
         } catch (error) {
           // DNS 层拒绝同样逐跳留痕：默认拒绝不是静默失败。
           onHop?.({
@@ -269,6 +341,22 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
             decision: "denied", reason: error instanceof Error ? error.message : String(error),
           });
           throw error;
+        }
+        const addressDecision = decideEgress(policy, hopTarget, { resolvedAddress: address });
+        if (!addressDecision.allowed) {
+          onHop?.({
+            ts: Date.now(), hop, host: hopTarget.host, port: hopTarget.port,
+            decision: "denied", reason: addressDecision.reason,
+          });
+          throw new Error(addressDecision.reason ?? "EGRESS_DENIED");
+        }
+        const pinned = isIP(address) !== 0;
+        if (!pinned && options.requirePinnedAddress === true) {
+          onHop?.({
+            ts: Date.now(), hop, host: hopTarget.host, port: hopTarget.port,
+            decision: "denied", reason: "EGRESS_DNS_UNPINNED",
+          });
+          throw new Error("EGRESS_DNS_UNPINNED");
         }
 
         const hopInit: RequestInit & { duplex?: string } = {
@@ -283,7 +371,22 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
           if (typeof ReadableStream !== "undefined" && body instanceof ReadableStream) hopInit.duplex = "half";
         }
         if (outbound.signal !== undefined) hopInit.signal = outbound.signal;
-        const response = await options.fetch(url, hopInit);
+        let transportUrl = url;
+        let pinnedTarget: PinnedTarget | undefined;
+        if (pinned) {
+          const parsed = new URL(url);
+          const authority = parsed.host;
+          parsed.hostname = isIP(address) === 6 ? "[" + address + "]" : address;
+          transportUrl = parsed.toString();
+          const hopHeaders = new Headers(hopInit.headers);
+          if (!hopHeaders.has("host")) hopHeaders.set("host", authority);
+          hopInit.headers = hopHeaders;
+          (hopInit as RequestInit & { servername?: string }).servername = hopTarget.host;
+          pinnedTarget = { host: hopTarget.host, address, port: hopTarget.port };
+        }
+        const response = options.transport !== undefined && pinnedTarget !== undefined
+          ? await options.transport(transportUrl, hopInit, pinnedTarget)
+          : await options.fetch(transportUrl, hopInit);
         const location = response.headers.get("location");
         if (!REDIRECT_STATUSES.has(response.status) || location === null || location.length === 0) return response;
         if (hop === MAX_EGRESS_REDIRECTS) throw new Error("EGRESS_REDIRECT_LIMIT");

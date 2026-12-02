@@ -82,6 +82,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@zeta-agent/cordis": "workspace:*",
+        "@zeta-agent/security": "workspace:*",
       },
     },
     "packages/components/process": {
