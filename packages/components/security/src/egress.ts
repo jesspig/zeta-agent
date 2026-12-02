@@ -62,6 +62,12 @@ export function resolveEgressTarget(url: string): EgressTarget {
   return { host: parsed.hostname, port };
 }
 
+/** 仅本机 loopback 控制面允许明文承载凭据；非本机目标仍必须 https。 */
+function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127\./.test(h);
+}
+
 function isPrivateAddress(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "localhost" || h.endsWith(".localhost")) return true;
@@ -97,7 +103,7 @@ export interface EgressDecision {
 export interface EgressDecisionContext {
   /** DNS 解析出的 IP；数据面用它做二次裁决并把连接绑定到该地址。 */
   readonly resolvedAddress?: string;
-  /** 当前跳的 URL scheme；携带凭据时只有 https 才是安全传输。 */
+  /** 当前跳的 URL scheme；携带凭据时只有 https 或本机 loopback 控制面才是安全传输。 */
   readonly scheme?: string;
   /** 请求头或查询串是否携带凭据；由唯一网关从每个请求计算后传入。 */
   readonly carriesCredential?: boolean;
@@ -110,7 +116,7 @@ export function decideEgress(
   context: EgressDecisionContext = {}
 ): EgressDecision {
   const denied = (reason: NonNullable<EgressDecision["reason"]>): EgressDecision => ({ allowed: false, reason });
-  if (context.carriesCredential === true && context.scheme !== "https:") {
+  if (context.carriesCredential === true && context.scheme !== "https:" && !isLoopbackHost(target.host)) {
     return denied("EGRESS_INSECURE_SCHEME");
   }
   if (policy.denyAlways.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");

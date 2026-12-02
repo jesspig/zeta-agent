@@ -1,3 +1,4 @@
+const TEST_DAEMON_TOKEN = "test-cli-token-0123456789abcdef0123456789";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,10 +54,10 @@ function bundle_without_store() {
 
 describe("T-21 CLI daemon / remote / RPC 接线", () => {
   test("--daemon/--remote、--endpoint、--token 解析", () => {
-    const daemon = parseArgs(["--daemon", "--token", "t"]);
+    const daemon = parseArgs(["--daemon", "--token", TEST_DAEMON_TOKEN]);
     expect(daemon.mode).toBe("daemon");
-    expect(daemon.token).toBe("t");
-    const remote = parseArgs(["--remote", "--endpoint", "http://127.0.0.1:4100", "--token", "t"]);
+    expect(daemon.token).toBe(TEST_DAEMON_TOKEN);
+    const remote = parseArgs(["--remote", "--endpoint", "http://127.0.0.1:4100", "--token", TEST_DAEMON_TOKEN]);
     expect(remote.mode).toBe("remote");
     expect(remote.endpoint).toBe("http://127.0.0.1:4100");
   });
@@ -66,11 +67,11 @@ describe("T-21 CLI daemon / remote / RPC 接线", () => {
   });
 
   test("CLI daemon 真实启动并响应 RPC 帧", async () => {
-    const handle = startCliDaemon(parseArgs(["--daemon", "--token", "t"]), bundle(), { port: 0 });
+    const handle = startCliDaemon(parseArgs(["--daemon", "--token", TEST_DAEMON_TOKEN]), bundle(), { port: 0 });
     expect(handle.port).toBeGreaterThan(0);
     const response = await fetch(`${handle.url}/rpc`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer t" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${TEST_DAEMON_TOKEN}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "prompt", params: { text: "hi" } }),
     });
     const reply = (await response.json()) as Record<string, unknown>;
@@ -81,11 +82,11 @@ describe("T-21 CLI daemon / remote / RPC 接线", () => {
   test("CLI daemon 的 session.* 经真实 SessionStore 返回持久化消息", async () => {
     const b = bundle();
     await b.sessionStore!.append({ role: "user", content: "cli-persistent-marker" });
-    const handle = startCliDaemon(parseArgs(["--daemon", "--token", "t"]), b, { port: 0 });
+    const handle = startCliDaemon(parseArgs(["--daemon", "--token", TEST_DAEMON_TOKEN]), b, { port: 0 });
     try {
       const response = await fetch(`${handle.url}/rpc`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer t" },
+        headers: { "content-type": "application/json", authorization: `Bearer ${TEST_DAEMON_TOKEN}` },
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 7,
@@ -108,7 +109,7 @@ describe("T-21 CLI daemon / remote / RPC 接线", () => {
       session: createMemorySessionControl(),
     };
     const daemon = startDaemon({
-      token: "t",
+      token: TEST_DAEMON_TOKEN,
       config: { target: "linux-x64" },
       runtime,
       port: 0,
@@ -129,7 +130,7 @@ describe("T-21 CLI daemon / remote / RPC 接线", () => {
         "--endpoint",
         daemon.url,
         "--token",
-        "t",
+        TEST_DAEMON_TOKEN,
         '{"jsonrpc":"2.0","id":1,"method":"health"}',
       ]),
       writer
@@ -142,7 +143,7 @@ describe("T-21 CLI daemon / remote / RPC 接线", () => {
 
   test("CLI 注入 runtimeFactory/autoRestart，故障后自动重建并提升代次", async () => {
     let created = 0;
-    const handle = startCliDaemon(parseArgs(["--daemon", "--token", "t"]), bundle(), {
+    const handle = startCliDaemon(parseArgs(["--daemon", "--token", TEST_DAEMON_TOKEN]), bundle(), {
       port: 0,
       runtimeFactory: () => {
         created += 1;

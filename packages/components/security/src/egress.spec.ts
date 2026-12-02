@@ -37,6 +37,12 @@ describe("T-21 egress", () => {
       .toBe("EGRESS_INSECURE_SCHEME");
   });
 
+  test("本机 loopback 控制面允许明文承载凭据", () => {
+    const policy = createEgressPolicy({ allow: [{ host: "127.0.0.1", port: 4310 }] });
+    expect(decideEgress(policy, { host: "127.0.0.1", port: 4310 }, { scheme: "http:", carriesCredential: true }))
+      .toEqual({ allowed: true });
+  });
+
   test("assertEgressAllowed 拒绝时抛 EGRESS_DENIED", () => {
     const policy = createEgressPolicy({ allow: [{ host: "api.example.com", port: 443 }] });
     expect(() => assertEgressAllowed(policy, { host: "evil.example", port: 443 })).toThrow("EGRESS_DENIED");

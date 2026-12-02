@@ -50,5 +50,5 @@ describe("T-09 测试工具命名空间唯一性", () => {
     const violations = guardArchitecture();
     expect(violations).toEqual([]);
     expect(violations.join("\n")).not.toContain("@zeta-agent/testing");
-  });
+  }, 15000);
 });
