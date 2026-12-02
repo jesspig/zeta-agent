@@ -1,9 +1,10 @@
 import {
-  createApprovalBroker,
+  createSharedApproval,
   createStoreSessionControl as createAgentStoreSessionControl,
   encodeControlFrame,
   type AgentMessage,
   type ApprovalChannel,
+  type ApprovalBroker,
   type ApprovalRequest,
   type ControlAction,
   type RuntimeProtocol,
@@ -56,7 +57,9 @@ export interface RpcRuntime {
   readonly protocol: RuntimeProtocol;
   readonly probes: ProbeSource;
   readonly session?: RpcSessionControl;
-  readonly approval?: ApprovalSeam;
+  readonly approval?: ApprovalSeam | ApprovalBroker;
+  /** control-plane 创建的单一 broker；优先于通道，确保 facade/RPC 同一实例。 */
+  readonly approvalBroker?: ApprovalBroker;
   /** 宿主扩展方法（如 remote backend 执行）；与内建方法走同一 dispatch 与错误契约。 */
   readonly methods?: Readonly<Record<string, (params: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown>>;
 }
@@ -148,8 +151,16 @@ let approvalSeq = 0;
  * T-10 control 协议 + T-14 审批通道 + 探针的 JSON-RPC 投影。
  * 所有方法都经同一 dispatcher，daemon / remote / headless 共用。
  */
+function resolveBroker(runtime: RpcRuntime): ApprovalBroker | undefined {
+  if (runtime.approvalBroker !== undefined) return runtime.approvalBroker;
+  const seam = runtime.approval;
+  if (seam === undefined) return undefined;
+  if ("consumed" in seam) return seam as ApprovalBroker;
+  return createSharedApproval(seam);
+}
+
 export function createRpcDispatcher(runtime: RpcRuntime): RpcDispatcher {
-  const broker = createApprovalBroker(runtime.approval);
+  const broker = resolveBroker(runtime);
 
   async function dispatchControl(id: number, action: ControlAction, message?: AgentMessage, text?: string): Promise<RpcResponse> {
     try {
@@ -246,9 +257,12 @@ export function createRpcDispatcher(runtime: RpcRuntime): RpcDispatcher {
           if (typeof params.tool !== "string" || params.tool.length === 0) {
             return failure(id, RPC_ERROR_CODES.INVALID_PARAMS, "APPROVAL_TOOL_REQUIRED");
           }
-          const requestId = typeof params.requestId === "string" && params.requestId.length > 0
-            ? params.requestId
-            : `rpc-approval-${(approvalSeq += 1)}`;
+          const decisionId = typeof params.decisionId === "string" && params.decisionId.length > 0
+            ? params.decisionId
+            : typeof params.requestId === "string" && params.requestId.length > 0
+              ? params.requestId
+              : `rpc-approval-${(approvalSeq += 1)}`;
+          const requestId = decisionId;
           const approval: ApprovalRequest = {
             requestId,
             stage: typeof params.stage === "string" ? params.stage : "plan",
@@ -256,10 +270,14 @@ export function createRpcDispatcher(runtime: RpcRuntime): RpcDispatcher {
             args: isRecord(params.args) ? params.args : {},
             ...(typeof params.reason === "string" ? { reason: params.reason } : {}),
           };
-          const decision = await broker.request(approval);
+          const decision = broker === undefined
+            ? { state: "unavailable" as const, allowed: false, requestId, reason: "APPROVAL_BROKER_UNAVAILABLE" }
+            : await broker.request(approval);
           return success(id, {
             state: decision.state,
             allowed: decision.allowed,
+            verdict: decision.allowed ? "ALLOW" : "DENY",
+            decisionId: decision.requestId,
             requestId: decision.requestId,
             ...(decision.replyId === undefined ? {} : { replyId: decision.replyId }),
             ...(decision.reason === undefined ? {} : { reason: decision.reason }),

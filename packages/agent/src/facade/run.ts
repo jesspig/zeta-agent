@@ -15,7 +15,7 @@ import {
 } from "@zeta-agent/agent-framework";
 import { isLoopDecision, projectCompactionMessages, streamErrorMessage } from "./transcript";
 import type { AgentContext } from "./context";
-import type { AgentToolSchema } from "./types.stream";
+import { createRunResult, type AgentRunError, type AgentToolSchema, type RunResult } from "./types.stream";
 
 /** 模型在纯文本流中用该标记请求工具调用（stub 期间尚无结构化 tool-call 通道）。 */
 const TOOL_MARKER_RE = /@@TOOL:([A-Za-z0-9_.:-]+):(.*?)@@/g;
@@ -39,6 +39,13 @@ export function toToolSchema(tool: PluginTool): AgentToolSchema {
   };
 }
 
+function toRunError(error: unknown): AgentRunError {
+  const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+    ? error.code
+    : "AGENT_RUN_FAILED";
+  return { code, message: streamErrorMessage(error) };
+}
+
 /** provider schema 从最终 active registry 生成，未支持工具不进入模型可见面。 */
 export function providerToolSchemas(ctx: AgentContext): AgentToolSchema[] {
   const active = new Set(ctx.activeToolNamesSnapshot());
@@ -57,7 +64,7 @@ function textSnapshot(content: string): AssistantMessageEvent {
   return { type: "text_delta", delta: content };
 }
 
-export function startRun(ctx: AgentContext, userText: string | undefined, externalSignal?: AbortSignal): Promise<readonly AgentMessage[]> {
+export function startRun(ctx: AgentContext, userText: string | undefined, externalSignal?: AbortSignal): Promise<RunResult> {
   if (ctx.disposed) throw new Error("AGENT_DISPOSED: dispose 后不再接受新 run");
   if (ctx.activeRun !== undefined) throw new Error("ACTIVE_RUN: 同一 Agent 同时只能运行一个 prompt/continue");
   const controller = new AbortController();
@@ -67,7 +74,7 @@ export function startRun(ctx: AgentContext, userText: string | undefined, extern
   };
   if (externalSignal?.aborted === true) onAbort();
   else externalSignal?.addEventListener("abort", onAbort, { once: true });
-  const lease: RunLease = { generation: ++ctx.generation, controller, promise: Promise.resolve([]) };
+  const lease: RunLease = { generation: ++ctx.generation, controller, promise: Promise.resolve(createRunResult([])) };
   ctx.activeRun = lease;
   ctx.aborted = false;
   ctx.lastTurnHadNativeTools = false;
@@ -82,14 +89,15 @@ export function startRun(ctx: AgentContext, userText: string | undefined, extern
 interface RunLease {
   readonly generation: number;
   readonly controller: AbortController;
-  promise: Promise<readonly AgentMessage[]>;
+  promise: Promise<RunResult>;
 }
 
-export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: string): Promise<readonly AgentMessage[]> {
+export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: string): Promise<RunResult> {
+  let runFailure: AgentRunError | undefined;
   const signal = lease.controller.signal;
   const initialMessageCount = ctx.stream.getState().messages.length;
   ctx.activeSignal = signal;
-  if (userText === undefined && ctx.stream.getState().messages.length === 0) return ctx.stream.getState().messages;
+  if (userText === undefined && ctx.stream.getState().messages.length === 0) return createRunResult(ctx.stream.getState().messages);
   await ctx.stream.emit({ type: "agent_start" }, signal);
   // task 贡献作为后台作业在轮首执行（失败不影响主流程，由 hook chain 归一化）。
   const tasks = ctx.dispatchScope.getStore()?.tasks
@@ -229,6 +237,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
             } else if (chunk.type === "error") {
               stopReason = "error";
               failure = chunk.error;
+              runFailure = toRunError(chunk.error);
               terminal = {
                 ...(chunk.durationMs !== undefined ? { durationMs: chunk.durationMs } : {}),
                 ...(chunk.responseId !== undefined ? { responseId: chunk.responseId } : {}),
@@ -245,6 +254,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       } catch (error) {
         stopReason = signal.aborted ? "aborted" : "error";
         failure = error;
+        runFailure = toRunError(error);
       }
       if (signal.aborted) stopReason = "aborted";
       if (stopReason === "error") content = `Error: ${streamErrorMessage(failure)}`;
@@ -326,15 +336,19 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
         budgetTracker: ctx.compaction.budgetTracker,
         signal,
       }));
+  let caughtError: AgentRunError | undefined;
   try {
     await runLoop(runtime);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    ctx.lastRunError = { code: "AGENT_RUN_FAILED", message };
-    await ctx.stream.emit({ type: "run_error", error: ctx.lastRunError }, signal);
-    unsubscribeCompaction?.();
+    caughtError = toRunError(error);
   }
+  const error = runFailure ?? caughtError;
+  if (error !== undefined) {
+    ctx.lastRunError = error;
+    await ctx.stream.emit({ type: "run_error", error }, signal);
+  }
+  unsubscribeCompaction?.();
   const allMessages = ctx.stream.getState().messages;
   ctx.lastRunMessages = allMessages.slice(initialMessageCount);
-  return allMessages;
+  return createRunResult(allMessages, error);
 }

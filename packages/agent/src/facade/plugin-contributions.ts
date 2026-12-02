@@ -8,10 +8,12 @@ import {
   type HookEntry,
   type HookSnapshot,
   type PluginContribution,
+  type PluginRegistry,
   type ToolDescriptor,
 } from "@zeta-agent/agent-framework";
 import { createPluginTransaction, DEFAULT_EXTENSION_POLICY, reviewExtension, type Disposer } from "@zeta-agent/framework";
 import type { AgentContext } from "./context";
+import { registryView } from "./contribution-context";
 import type { WrapRegistrationOptions, TaskRegistrationOptions, PluginInstallation, PluginReviewRecord } from "./types.plugin";
 import { createEventBus, createPluginInvocationGate, extensionSourceOf, isIsolatedPlugin } from "./plugin-review";
 
@@ -69,18 +71,23 @@ type FacadeHookOptions = { readonly failClosed?: boolean; readonly reverse?: boo
 
 /** 插件注册、调用快照与安装事务：HMR 只影响之后的新调用，在途 lease 归零后才撤销旧世代。 */
 export function setupPluginInfrastructure(ctx: AgentContext): void {
-  ctx.pluginTools = new Map<string, PluginToolEntry>();
-  ctx.declaredLoadout = new Map<string, import("@zeta-agent/agent-framework").PluginTool>();
+  // 六类贡献注册表全部来自 per-agent framework Context 的 coeffect 提供方。
+  const { registries, realm: defaultRealm } = ctx.contributionContext;
+  const toolRegistry = registries.tool as unknown as PluginRegistry<PluginToolEntry>;
+  const loadoutRegistry = registries.loadout as unknown as PluginRegistry<import("@zeta-agent/agent-framework").PluginTool>;
+  ctx.pluginToolsRegistry = toolRegistry;
+  ctx.declaredLoadoutRegistry = loadoutRegistry;
+  ctx.pluginTools = registryView(toolRegistry, defaultRealm);
+  ctx.declaredLoadout = registryView(loadoutRegistry, defaultRealm);
   // 插件生命周期（有序注册 / 幂等 disposer / LIFO 撤销）由 agent-framework 的核心管线提供。
   ctx.pluginManager = ctx.options.pluginManager ?? new AgentPluginManager();
   ctx.events = createEventBus();
 
-  const defaultRealm = ctx.tenantScope?.realm ?? DEFAULT_PLUGIN_REALM;
   ctx.defaultRealm = defaultRealm;
-  const sectionRegistry = createPluginRegistry<{ readonly text: string }>();
-  const wrapRegistry = createPluginRegistry<NonNullable<WrapRegistrationOptions["handler"]>>();
-  const taskRegistry = createPluginRegistry<NonNullable<TaskRegistrationOptions["handler"]>>();
-  const serviceRegistry = createPluginRegistry<unknown>();
+  const sectionRegistry = registries.section;
+  const wrapRegistry = registries.wrap as unknown as PluginRegistry<NonNullable<WrapRegistrationOptions["handler"]>>;
+  const taskRegistry = registries.task as unknown as PluginRegistry<NonNullable<TaskRegistrationOptions["handler"]>>;
+  const serviceRegistry = registries.service;
   const pluginInstallations: PluginInstallation[] = [];
   const pluginReviews: PluginReviewRecord[] = [];
   ctx.sectionRegistry = sectionRegistry;
@@ -220,7 +227,7 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
   function registerToolEntry(tool: import("@zeta-agent/agent-framework").PluginTool, meta: Partial<import("@zeta-agent/agent-framework").ContributionContext> = {}): Disposer {
     const name = tool.name;
     if (typeof name !== "string" || name.length === 0) throw new Error("api.registerTool: name required");
-    const existing = ctx.pluginTools.get(name);
+    const existing = toolRegistry.resolve(name, defaultRealm);
     if (existing !== undefined) {
       if (existing.meta.required || meta.required === true) throw new Error(`REQUIRED_ROOT_REPLACED: ${name}`);
       if (!existing.meta.replaceable) throw new Error(`REPLACE_REJECTED: ${name}`);
@@ -238,10 +245,18 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
       ...(meta.capabilities === undefined ? {} : { capabilities: meta.capabilities }),
       trusted: meta.trusted ?? false,
     };
-    const dispose = ctx.addDisposer(() => {
-      if (ctx.pluginTools.get(name)?.token === token) ctx.pluginTools.delete(name);
+    const entry: PluginToolEntry = { tool, token, meta: entryMeta, dispose: () => {} };
+    const dispose = toolRegistry.register({
+      name,
+      realm: entryMeta.realm,
+      order: entryMeta.order,
+      replaceable: entryMeta.replaceable,
+      required: entryMeta.required,
+      source: entryMeta.source,
+      value: entry,
     });
-    ctx.pluginTools.set(name, { tool, token, meta: entryMeta, dispose });
+    Object.assign(entry, { dispose });
+    ctx.addDisposer(dispose);
     return dispose;
   }
   ctx.registerToolEntry = registerToolEntry;

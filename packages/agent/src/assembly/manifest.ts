@@ -1,3 +1,5 @@
+import type { CapabilityEvidence, CapabilityState } from "@zeta-agent/capabilities/probe";
+export type { CapabilityState } from "@zeta-agent/capabilities/probe";
 import { type ResourceType } from "../resources/registry";
 import {
   builtinsForProfile,
@@ -5,13 +7,13 @@ import {
   type AssemblyProfile,
 } from "./builtins";
 
-/** 能力四态，与 security 的 LayerState 对齐但增加 disabled（明确禁用）。 */
-export type CapabilityState = "active" | "degraded" | "unsupported" | "disabled";
-
+/** 能力六态统一定义在 @zeta-agent/capabilities/probe；此处只做再导出。 */
 export interface CapabilityDiagnostic {
   readonly id: string;
   readonly state: CapabilityState;
   readonly reason: string;
+  /** 折叠时从同一份报告继承，供可见性与验收核对。 */
+  readonly evidence?: readonly CapabilityEvidence[];
 }
 
 /** 安装注册表中真实发现的一条资源（由 ResourceRegistry.discover 投影而来）。 */

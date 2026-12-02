@@ -4,6 +4,8 @@ export * from "./plugins/permissions/policy";
 export * from "./plugins/permissions/approval";
 export * from "./plugins/hot-reload";
 export * from "./facade";
+export { authorizeToolCall } from "./facade/permission";
+export type { DecisionEnvelope, DecisionEvidence, DecisionInput, QuotaVerdict } from "./facade/permission";
 export * from "./assembly";
 export * from "./commands/registry";
 export * from "./resources/trust";

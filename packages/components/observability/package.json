@@ -12,7 +12,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@zeta-agent/cordis": "workspace:*"
+    "@zeta-agent/cordis": "workspace:*",
+    "@zeta-agent/security": "workspace:*"
   },
   "scripts": {
     "build": "bun build ./src/index.ts --outdir dist --target bun",

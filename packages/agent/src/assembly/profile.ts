@@ -1,4 +1,10 @@
 import {
+  createCapabilityReport,
+  isCapabilityState,
+  type CapabilityReport,
+  type CapabilityReportMap,
+} from "@zeta-agent/capabilities/probe";
+import {
   CRITICAL_LAYERS,
   operationState,
   type Capabilities,
@@ -26,52 +32,102 @@ export function operationForTool(name: string): OperationName | undefined {
   return TOOL_OPERATION[name];
 }
 
-function describe(state: CapabilityState, subject: string, profile: AssemblyProfile): string {
-  if (state === "active") return `${subject} 在 ${profile} 下真实可用`;
-  if (state === "disabled") return `${subject} 在 ${profile} 下被明确禁用`;
-  if (state === "degraded") return `${subject} 降级，失败关闭，不得宣称 active`;
-  return `${subject} 未接入真实后端，unsupported（不伪装 active）`;
-}
-
-/**
- * 由当前 backend 的真实能力报告生成诊断。profile 只控制暴露范围，
- * 不修改能力状态：shell 等未实现能力在 local-full 下仍如实标记 unsupported。
- */
-export function diagnoseCapabilities(
-  profile: AssemblyProfile,
+/** 后端自身的探测结果转成统一报告：声明档位不参与状态判定。 */
+export function reportsFromBackend(
   capabilities: Capabilities,
-  operations: OperationCapabilityReport
-): CapabilityDiagnostic[] {
-  const diagnostics: CapabilityDiagnostic[] = [];
+  operations: OperationCapabilityReport,
+  options: { readonly profile?: AssemblyProfile; readonly now?: () => number } = {}
+): CapabilityReportMap {
+  const observedAt = options.now?.() ?? Date.now();
+  const reports: Record<string, CapabilityReport> = {};
 
   for (const layer of CRITICAL_LAYERS) {
     const state = capabilities[layer as CapabilityKey] as CapabilityState;
-    diagnostics.push({
-      id: `capability:${layer}`,
+    reports[`capability:${layer}`] = createCapabilityReport(
       state,
-      reason: describe(state, `capability.${layer}`, profile),
-    });
+      `capability.${layer} 的后端探测结果：${state}`,
+      [{ source: "security.capabilities", detail: `${layer}=${state}`, ok: state === "active" }],
+      observedAt
+    );
   }
-
   for (const operation of Object.keys(operations.operations) as OperationName[]) {
     const state = operationState(operations, operation) as CapabilityState;
-    diagnostics.push({
-      id: `operation:${operation}`,
+    reports[`operation:${operation}`] = createCapabilityReport(
       state,
-      reason: describe(state, `operation.${operation}`, profile),
-    });
+      `operation.${operation} 的后端探测结果：${state}`,
+      [{ source: "security.operations", detail: `${operation}=${state}`, ok: state === "active" }],
+      observedAt
+    );
   }
-
   for (const [tool, operation] of Object.entries(TOOL_OPERATION)) {
     const state = operationState(operations, operation) as CapabilityState;
-    diagnostics.push({
-      id: `tool:${tool}`,
+    reports[`tool:${tool}`] = createCapabilityReport(
       state,
-      reason: `${describe(state, `operation.${operation}`, profile)} → tool.${tool}`,
-    });
+      `tool.${tool} 走 operation.${operation}，探测结果：${state}`,
+      [{ source: "security.operations", detail: `${tool}->${operation}=${state}`, ok: state === "active" }],
+      observedAt
+    );
   }
 
+  if (options.profile !== undefined) {
+    const observed = [
+      ...CRITICAL_LAYERS.map((layer) => capabilities[layer as CapabilityKey] as CapabilityState),
+      ...Object.values(operations.operations) as CapabilityState[],
+    ];
+    const sawActive = observed.some((state) => state === "active");
+    const failed = observed.some((state) => state === "degraded" || state === "unsupported" || state === "disabled");
+    const state: CapabilityState = failed
+      ? sawActive ? "partial" : "degraded"
+      : sawActive ? "partial" : "pending";
+    reports[`profile:${options.profile}`] = createCapabilityReport(
+      state,
+      `profile ${options.profile} 从 ${observed.length} 条真实观察折叠为 ${state}，声明档位不单独定状态`,
+      [{ source: "backend-fold", detail: `observations=${observed.length} observed-active=${observed.filter((item) => item === "active").length}`, ok: sawActive }],
+      observedAt
+    );
+  }
+  return reports;
+}
+
+/** 所有诊断只能由报告折叠产生；无报告时是 pending，绝不把声明当 active。 */
+export function foldCapabilityReports(
+  profile: AssemblyProfile,
+  reports: CapabilityReportMap
+): CapabilityDiagnostic[] {
+  const diagnostics: CapabilityDiagnostic[] = [];
+  for (const [id, report] of Object.entries(reports)) {
+    if (report === undefined || !isCapabilityState(report.state)) continue;
+    diagnostics.push({
+      id,
+      state: report.state,
+      reason: report.reason,
+      evidence: report.evidence,
+    });
+  }
+  const profileId = `profile:${profile}`;
+  if (!diagnostics.some((item) => item.id === profileId)) {
+    diagnostics.unshift({
+      id: profileId,
+      state: "pending",
+      reason: "profile 声明未经能力报告探测，失败关闭",
+      evidence: [{ source: "policy", detail: "declaration-only", ok: false }],
+    });
+  }
   return diagnostics;
+}
+
+/**
+ * 由能力报告生成诊断：兼容旧的三参数调用，但内部仍先转成报告再折叠，不另开状态口径。
+ */
+export function diagnoseCapabilities(
+  profile: AssemblyProfile,
+  reportsOrCapabilities: CapabilityReportMap | Capabilities,
+  operations?: OperationCapabilityReport
+): CapabilityDiagnostic[] {
+  const reports: CapabilityReportMap = operations === undefined
+    ? reportsOrCapabilities as CapabilityReportMap
+    : reportsFromBackend(reportsOrCapabilities as Capabilities, operations);
+  return foldCapabilityReports(profile, reports);
 }
 
 /**

@@ -2,12 +2,16 @@
  * 显式装配上下文：createAgent 的各职责阶段只通过这个 per-agent 对象共享状态。
  * 字段由阶段按原初始化顺序填齐；不引入任何模块级可变单例。
  */
-import { aggregateUsage, createEventStream, createInitialState, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
-import { createApprovalBroker, type ApprovalBroker } from "../plugins/permissions/approval";
+import { aggregateUsage, createEventStream, createInitialState, DEFAULT_PLUGIN_REALM, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
+import type { ApprovalBroker } from "../plugins/permissions/approval";
+import { createSharedApproval } from "../assembly/control-plane";
+import type { DecisionEnvelope } from "./permission";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { SessionStore } from "../session/store";
 import type { TenantScope } from "../tenant/governance";
 import { resolveAssemblyProfile } from "../assembly/builtins";
 import { defaultSecurityBackend } from "./plugin-review";
+import { createContributionContext } from "./contribution-context";
 import { resolveStructuredBackend } from "@zeta-agent/security";
 import { replayCommittedTranscript, projectionMessages, type RestoredTranscript } from "./transcript";
 import { DEFAULT_EMISSION_TOOLS } from "./assembly";
@@ -46,9 +50,13 @@ export function createAgentContext(options: AgentOptions) {
   const backendProfile = options.backendProfile ?? "local-safe";
   const securityBackend = options.securityBackend ?? defaultSecurityBackend(allowedDirectories, backendProfile);
   const structuredBackend = options.structuredBackend ?? resolveStructuredBackend(securityBackend, allowedDirectories);
-  const approvalBroker: ApprovalBroker = createApprovalBroker(options.approvalChannel);
+  // broker 只由 control-plane 工厂创建；显式注入时 facade 与 RPC 复用同一实例。
+  const approvalBroker: ApprovalBroker = options.approvalBroker ?? createSharedApproval(options.approvalChannel ?? options.confirmChannel);
   const emissionPolicy = options.emissionPolicy ?? "withhold";
   const baseEmissionTools = options.emissionTools ?? (emissionPolicy === "direct" ? [] : DEFAULT_EMISSION_TOOLS);
+
+  const contributionRealm = tenantScope?.realm ?? DEFAULT_PLUGIN_REALM;
+  const contributionContext = createContributionContext(contributionRealm);
 
   const ctx = {
     options,
@@ -66,6 +74,7 @@ export function createAgentContext(options: AgentOptions) {
     securityBackend,
     structuredBackend,
     assemblyProfile: resolveAssemblyProfile(options.assemblyProfile),
+    capabilityReports: (options.capabilityReports ?? {}) as CapabilityReportMap,
     capabilityDiagnostics: undefined as unknown as readonly import('../assembly/manifest').CapabilityDiagnostic[],
     nextApprovalId: undefined as any,
     recomputeEmissionTools: undefined as any,
@@ -73,6 +82,10 @@ export function createAgentContext(options: AgentOptions) {
     durableEffects: undefined as any,
     isEmissionTool: undefined as any,
     egressPolicy: undefined as any,
+    egressResolver: undefined as import("@zeta-agent/security").DnsResolver | undefined,
+    egressEnforcers: [] as readonly import("@zeta-agent/security").EgressEnforcer[],
+    egressTransport: undefined as import("@zeta-agent/security").EgressTransport | undefined,
+    egressRequirePinnedAddress: false as boolean,
     socketSink: undefined as any,
     auditSink: undefined as any,
     closeAuditSink: undefined as any,
@@ -82,7 +95,13 @@ export function createAgentContext(options: AgentOptions) {
     compaction: undefined as unknown as import('./types.agent').AgentCompactionHandle | undefined,
     persistCompaction: undefined as unknown as (lineages: readonly import('@zeta-agent/agent-framework').CompactionLineage[]) => Promise<void>,
     emitCompaction: undefined as unknown as (event: import('@zeta-agent/agent-framework').CompactionEvent) => Promise<void>,
-    resolveApproval: undefined as any,
+    resolveApproval: undefined as unknown as (request: import("../plugins/permissions/approval").ApprovalRequest, signal?: AbortSignal) => Promise<import("../plugins/permissions/approval").ApprovalDecision>,
+    decisions: new Map<string, DecisionEnvelope>(),
+    decisionByDigest: new Map<string, DecisionEnvelope>(),
+    decisionEnvelopes: undefined as unknown as () => readonly DecisionEnvelope[],
+    decisionSeq: 0,
+    nextDecisionId: undefined as unknown as () => string,
+    permissionBypass: options.permissionBypass === true,
     localFinalization: undefined as any,
     toolDefinitions: undefined as unknown as import('../tools/builtins').ToolDefinition[],
     contributions: undefined as unknown as readonly import('@zeta-agent/agent-framework').PluginContribution[],
@@ -100,7 +119,10 @@ export function createAgentContext(options: AgentOptions) {
     spanPipeline: undefined as any,
     spanCollector: undefined as unknown as SpanCollectorHandle | undefined,
     activeRun: undefined as any,
+    contributionContext,
     pluginTools: undefined as any,
+    pluginToolsRegistry: undefined as any,
+    declaredLoadoutRegistry: undefined as any,
     declaredLoadout: undefined as any,
     pluginManager: undefined as unknown as import('@zeta-agent/agent-framework').AgentPluginManager,
     events: undefined as any,
@@ -162,10 +184,10 @@ export function createAgentContext(options: AgentOptions) {
     hotSwapPlugin: undefined as any,
     revertHotPlugin: undefined as any,
     permissionGate: options.permissionGate,
-    permissionStage: options.permissionStage ?? "plan",
     confirmChannel: options.confirmChannel,
     approvalBroker,
     permissionPolicy: options.permissionPolicy,
+    permissionStage: options.permissionStage ?? "plan",
     approvalSeq: 0,
     runToolSeq: 0,
     emissionPolicy,

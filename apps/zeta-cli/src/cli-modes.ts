@@ -150,7 +150,11 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
 
   const startSteer = createSteerRunner({
     isBusy: () => agent.state.isStreaming || agent.state.pendingToolCalls.size > 0,
-    prompt: (text) => agent.prompt(text),
+    prompt: async (text) => {
+      const result = await agent.prompt(text);
+      if (!result.ok && result.error !== undefined) notice(`运行失败 ${result.error.code}: ${result.error.message}`);
+      return result;
+    },
     waitForIdle: () => agent.waitForIdle(),
     onBusy: () => notice("正在运行中：请等待完成，或按 Esc 中止后再发送"),
     onError: (error) => notice(`发送失败：${(error as Error).message}`),

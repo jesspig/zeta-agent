@@ -30,19 +30,24 @@ import type {
   BackendProfile,
   CredentialBoundaryRef,
   CredentialVault,
+  DnsResolver,
+  EgressEnforcer,
   EgressPolicy,
   EgressTarget,
+  EgressTransport,
   ExecutionBackend,
   FinalizedState,
   SecretBroker,
   StructuredExecutionBackend,
 } from "@zeta-agent/security";
 import type { PermissionGate } from "../plugins/permissions/guard";
-import type { ApprovalChannel } from "../plugins/permissions/approval";
+import type { ApprovalBroker, ApprovalChannel } from "../plugins/permissions/approval";
 import type { PermissionPolicy } from "../plugins/permissions/policy";
 import type { DurableEffects, Receipt } from "../plugins/effects/durable";
+import type { DecisionEnvelope } from "./permission";
 import type { ToolDefinition, ToolResourceLimits } from "../tools/builtins";
 import type { ProviderBroker, ProviderRegistrationOptions } from "../providers/broker";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { AssemblyProfile } from "../assembly/builtins";
 import type { CapabilityDiagnostic } from "../assembly/manifest";
 import type { SessionStore } from "../session/store";
@@ -67,7 +72,7 @@ export interface ConfirmRequest {
   readonly reason?: string;
 }
 
-/** 注入式确认通道：返回 true 表示批准 ASK；false 或抛错维持 fail-closed。 */
+/** 兼容确认通道：由 control-plane 显式转换成 broker 的一个 ApprovalChannel，不再形成独立裁决分支。 */
 export interface ConfirmChannel {
   confirm(request: ConfirmRequest): Promise<boolean>;
 }
@@ -84,6 +89,8 @@ export interface AgentOptions {
   readonly backendProfile?: BackendProfile;
   /** 产品 profile：local-safe 默认收敛，local-full 显式 opt-in；只控制暴露范围，不伪造能力。 */
   readonly assemblyProfile?: AssemblyProfile;
+  /** 已探测能力报告；createAgent 保持同步，只消费注入的同一份报告，不重复探测。 */
+  readonly capabilityReports?: CapabilityReportMap;
   /**
    * 本 agent 实际安装的服务名；由统一装配 manifest 注入。
    * 缺省时按 assemblyProfile 从注册表派生，避免 facade 与 manifest 手写清单漂移。
@@ -146,6 +153,16 @@ export interface AgentOptions {
    * 对所有工具调用生效，非发射工具的外联目标同样受控。
    */
   readonly egressPolicy?: EgressPolicy;
+  /** 生产装配显式注入的 DNS resolver：解析结果会绑定到实际连接，不接受恒等默认。 */
+  readonly egressResolver?: DnsResolver;
+  /** 生产装配显式注入的平台强制层；缺省由策略 enforcer 兜底。 */
+  readonly egressEnforcers?: readonly EgressEnforcer[];
+  /** 生产装配显式注入的受控传输层，按已解析 IP 建连并保留原 SNI/Host。 */
+  readonly egressTransport?: EgressTransport;
+  /** 开启后 resolver 必须返回 IP 字面量，否则数据面失败关闭。 */
+  readonly egressRequirePinnedAddress?: boolean;
+  /** 生产开关：显式装配系统 DNS resolver、pinned transport 与严格解析模式。 */
+  readonly egressProduction?: boolean;
   /** shell 命令的显式出站目标；未提供时结构化 shell 不声明网络目标（默认拒绝）。 */
   readonly egressTarget?: EgressTarget;
   /** read/grep/find 的字节、条目、深度与运行时间上限；超限显式截断或失败。 */
@@ -168,8 +185,12 @@ export interface AgentOptions {
   readonly auditSink?: AuditSink;
   /** 权限策略 AST：与 gate 叠加，restrict 单调收紧，override 不可提升 bypass-immune 拒绝。 */
   readonly permissionPolicy?: PermissionPolicy;
-  /** 四态审批通道；未注入时 ASK 保持 fail-closed（confirmChannel 作为兼容适配器）。 */
+  /** 四态审批通道；未注入 approvalBroker 时由 control-plane 工厂据此创建 broker。 */
   readonly approvalChannel?: ApprovalChannel;
+  /** control-plane 创建的单一 broker；与 RPC approve 共用同一实例。 */
+  readonly approvalBroker?: ApprovalBroker;
+  /** ASK 时跳过非免疫 ASK 的 bypass 开关；DENY 不受影响。 */
+  readonly permissionBypass?: boolean;
   /** 单次 run 的 provider 回合上限。 */
   readonly turnBudget?: number;
   /** 工具调用缺省超时（毫秒）；工具自身 timeoutMs 优先。 */
@@ -228,8 +249,8 @@ export interface AgentCompactionHandle {
 }
 
 export interface Agent extends PluginApiSurface {
-  prompt(text: string, signal?: AbortSignal): Promise<readonly AgentMessage[]>;
-  continue(signal?: AbortSignal): Promise<readonly AgentMessage[]>;
+  prompt(text: string, signal?: AbortSignal): Promise<import("./types.stream").RunResult>;
+  continue(signal?: AbortSignal): Promise<import("./types.stream").RunResult>;
   /** 运行中注入 steer 消息：下一轮轮首进入 transcript，无需等待新 prompt。 */
   steer(message: AgentMessage): void;
   /** 运行中注入 followUp 消息：按队列语义留到下一次轮首消费。 */
@@ -251,6 +272,8 @@ export interface Agent extends PluginApiSurface {
   readonly disposed: boolean;
   /** 与 waitForIdle 相同的 lease 视图：run + tool lease 计数。 */
   readonly activeLeaseCount: number;
+  /** 本 agent 已产出的裁决包快照（按调用顺序）；审计 causalId 即 decisionId。 */
+  decisionEnvelopes(): readonly DecisionEnvelope[];
   /** 安装或替换一个热重载插件世代；失败时旧世代保持 ACTIVE。 */
   hotSwapPlugin(id: string, plugin: AgentPlugin): HotPluginGeneration;
   /** 回滚到该世代被替换前的插件；用于 HMR 分区补偿。 */
@@ -275,7 +298,9 @@ export interface Agent extends PluginApiSurface {
   readonly toolDefinitions: readonly ToolDefinition[];
   readonly assembly: readonly string[];
   readonly assemblyProfile: AssemblyProfile;
-  /** 能力诊断：每个 builtin 工具/后端操作/关键层的真实状态。 */
+  /** 能力报告：本 agent 所有可见性判断共用的同一份探测事实。 */
+  readonly capabilityReports: CapabilityReportMap;
+  /** 能力诊断：从同一份报告折叠出的每个 builtin 工具/后端操作/关键层状态。 */
   readonly capabilityDiagnostics: readonly CapabilityDiagnostic[];
   /** 最终 active registry 中可供模型选择的工具名（可执行或显式注入）。 */
   readonly activeToolNames: readonly string[];

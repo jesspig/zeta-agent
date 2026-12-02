@@ -154,7 +154,8 @@ describe("T-06 公共 facade 生命周期", () => {
       expect(executions).toBe(0);
       expect(events.some((event) => event.type === "message_end" && String(event.message.content).includes("safe failure"))).toBe(true);
       expect(events.some((event) => event.type === "turn_end")).toBe(true);
-      expect(events.at(-1)?.type).toBe("agent_end");
+      expect(events.some((event) => event.type === "agent_end")).toBe(true);
+      expect(events.at(-1)?.type).toBe("run_error");
     }
   });
 

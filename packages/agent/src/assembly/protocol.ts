@@ -24,6 +24,7 @@ export interface ControlResult {
   readonly action: ControlAction;
   readonly messages?: readonly AgentMessage[];
   readonly error?: string;
+  readonly errorCode?: string;
 }
 
 export interface RuntimeEvent {
@@ -192,14 +193,14 @@ export function createRuntimeProtocol(
           if (typeof frame.text !== "string") {
             return { type: "control.result", ok: false, action, error: "CONTROL_TEXT_REQUIRED" };
           }
-          const messages = await agent.prompt(frame.text);
+          const result = await agent.prompt(frame.text);
           await agent.waitForIdle();
-          return { type: "control.result", ok: true, action, messages };
+          return { type: "control.result", ok: result.ok, action, messages: result, ...(result.error === undefined ? {} : { error: result.error.message, errorCode: result.error.code }) };
         }
         case "continue": {
-          const messages = await agent.continue();
+          const result = await agent.continue();
           await agent.waitForIdle();
-          return { type: "control.result", ok: true, action, messages };
+          return { type: "control.result", ok: result.ok, action, messages: result, ...(result.error === undefined ? {} : { error: result.error.message, errorCode: result.error.code }) };
         }
         case "steer": {
           if (frame.message === undefined) {

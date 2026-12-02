@@ -1,4 +1,4 @@
-import type { RuntimeProtocol, SessionStore, WorkspaceStore } from "@zeta-agent/agent";
+import type { ApprovalBroker, RuntimeProtocol, SessionStore, WorkspaceStore } from "@zeta-agent/agent";
 import {
   createStoreSessionControl,
   createStdoutWriter,
@@ -23,6 +23,8 @@ export interface CliDaemonBundle {
   /** 真实持久会话；daemon 控制面必须注入，不允许内存 stub 冒充 RPC 能力。 */
   readonly sessionStore?: SessionStore;
   readonly workspaceStore?: WorkspaceStore;
+  /** control-plane 的单一审批 broker；RPC approve 与 facade 共用它。 */
+  readonly approval?: ApprovalBroker;
 }
 
 export function createCliRpcRuntime(bundle: CliDaemonBundle): RpcRuntime {
@@ -30,6 +32,7 @@ export function createCliRpcRuntime(bundle: CliDaemonBundle): RpcRuntime {
   if (store === undefined) throw new Error("SESSION_STORE_REQUIRED");
   return {
     protocol: bundle.runtime.protocol,
+    approval: bundle.approval ?? (bundle.runtime as { approval?: ApprovalBroker }).approval,
     probes: bundle.probes,
     session: createStoreSessionControl({
       store,

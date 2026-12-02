@@ -1,6 +1,7 @@
 import type { Disposer } from "@zeta-agent/cordis/types";
 
 export * from "./principal";
+export * from "./probe";
 export * from "./quota";
 
 export interface Seam<T> {
