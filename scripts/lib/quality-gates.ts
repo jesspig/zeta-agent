@@ -166,6 +166,9 @@ const FAKE_TIMER = /\b(?:setSystemTime|useFakeTimers)\s*\(/;
 /** 空断言：对字面量断言字面量（expect(1).toBe(1) / expect("x").toBe("x") 等），不具备验证力。 */
 const EMPTY_ASSERTION =
   /\bexpect\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)\s*\.\s*toBe\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)/;
+/** 变量自证：expect(x).toBe(x) / expect(a.b).toEqual(a.b) 同样无验证力。 */
+const SELF_ASSERTION =
+  /\bexpect\s*\(\s*([A-Za-z_$][\w$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/;
 
 /**
  * 去除注释与字符串/模板字面量内容，避免把夹具字符串中的示例代码当作真实标记（T-08）。
@@ -252,7 +255,8 @@ export function scanAuthenticity(sources: readonly TestSource[]): AuthenticitySc
     if (FAULT_INJECTION.test(content)) result.faultInjectionFiles += 1;
     if (MOCK.test(content) && !EXPECT.test(content)) result.mockOnlyFiles += 1;
     if (FAKE_TIMER.test(content)) result.fakeTimerFiles += 1;
-    if (EMPTY_ASSERTION.test(stripCommentsAndLiterals(content))) result.emptyAssertionFiles += 1;
+    const stripped = stripCommentsAndLiterals(content);
+    if (EMPTY_ASSERTION.test(stripped) || SELF_ASSERTION.test(stripped)) result.emptyAssertionFiles += 1;
   }
   return result;
 }
@@ -283,7 +287,7 @@ export function assertAuthenticityBaseline(
   // 空断言为零容忍门：基线显式声明该字段时启用（旧基线对象不声明则不启用，保持向后兼容）
   if (baseline.emptyAssertionFiles !== undefined && (baseline.emptyAssertionFiles !== 0 || current.emptyAssertionFiles !== 0)) {
     throw new Error(
-      `EMPTY_ASSERTION: 基线 ${baseline.emptyAssertionFiles} / 当前 ${current.emptyAssertionFiles} 个含 expect(字面量).toBe(字面量) 空断言的测试文件`
+      `EMPTY_ASSERTION: 基线 ${baseline.emptyAssertionFiles} / 当前 ${current.emptyAssertionFiles} 个含字面量对字面量或变量自证空断言的测试文件`
     );
   }
   if (

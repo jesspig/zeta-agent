@@ -80,6 +80,6 @@ describe("T-15 quota coeffect：工具/token/qps", () => {
   test("非法 qps 显式拒绝，coeffect key 身份稳定", () => {
     expect(() => createQuotaService({ tokens: 1, qps: 0 })).toThrow("QUOTA_INVALID_QPS");
     expect(quotaKey.namespace).toBe("@zeta-agent/capabilities");
-    expect(quotaKey.symbol).toBe(quotaKey.symbol);
+    expect(quotaKey.symbol.description).toBe("@zeta-agent/capabilities:quota");
   });
 });
