@@ -118,7 +118,7 @@ describe("T-02 facade 审计传输接线", () => {
     const harness = await startDaemon();
     const agent = tracedAgent(harness.endpoint, harness.token);
     try {
-      const messages = await agent.prompt("go");
+      const messages = (await agent.prompt("go")).messages;
       expect(messages.length).toBeGreaterThan(0);
 
       const storage = createFileAuditStorage(harness.dir);

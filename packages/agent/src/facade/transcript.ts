@@ -10,6 +10,7 @@ import {
   type UsageSnapshot,
 } from "@zeta-agent/agent-framework";
 import type { SessionStore } from "../session/store";
+import { isAgentErrorMessage } from "./types.stream";
 
 export interface RestoredTranscript {
   readonly messages: readonly AgentMessage[];
@@ -57,9 +58,7 @@ export function usageSummaryFrom(messages: readonly AgentMessage[]): {
     durationMs: numeric("durationMs"),
     ...(typeof usage.responseId === "string" ? { responseId: usage.responseId } : {}),
     requests: billable.length,
-    errors: messages.filter((message) =>
-      message.role === "assistant" && typeof message.content === "string" && message.content.startsWith("Error:")
-    ).length,
+    errors: messages.filter(isAgentErrorMessage).length,
   };
 }
 

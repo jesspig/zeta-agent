@@ -135,4 +135,29 @@ describe("T-21 RPC 全控制面", () => {
     const response = await dispatcher.handle(request(1, "prompt", {}));
     expect(response.error?.code).toBe(-32602);
   });
+
+  test("控制面失败按结构化 errorCode 投影 RPC 错误，不嗅探消息文本", async () => {
+    const { runtime } = makeRuntime();
+    const failedControl = async (frame: ControlFrame): Promise<ControlResult> => ({
+      type: "control.result",
+      ok: false,
+      action: frame.action,
+      error: "failure text",
+      errorCode: "AGENT_PROVIDER_FAILED",
+    });
+    const failing: typeof runtime = {
+      ...runtime,
+      protocol: {
+        ...runtime.protocol,
+        control: { dispatch: failedControl },
+        dispatch: failedControl,
+      },
+    };
+    const response = await createRpcDispatcher(failing).handle(request(1, "prompt", { text: "hi" }));
+    expect(response.error).toMatchObject({
+      code: -32010,
+      message: "failure text",
+      data: { code: "AGENT_PROVIDER_FAILED" },
+    });
+  });
 });

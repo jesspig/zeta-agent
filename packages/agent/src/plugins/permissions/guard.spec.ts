@@ -1,22 +1,31 @@
 import { describe, expect, test } from "bun:test";
-import { createPermissionGate } from "./guard";
+import { createPermissionGate, type PermissionGate } from "./guard";
+import { authorizeToolCall } from "../../facade/permission";
 
-describe("T-18 stage-scoped permission gate", () => {
-  test("undeclared stage tool is rejected by the build-time layer", async () => {
+function decide(
+  gate: PermissionGate,
+  stage = "plan",
+  tool = "search",
+  input: Readonly<Record<string, unknown>> = {}
+) {
+  return authorizeToolCall({ subject: { stage, tool, input }, gate });
+}
+
+describe("T-18 纯数据门禁由唯一裁决入口消费", () => {
+  test("门禁不再产出裁决，且未声明工具由 authorizeToolCall 拒绝", async () => {
     const gate = createPermissionGate();
     gate.declareTools([{ tool: "search", stages: ["plan"] }]);
+    expect("authorize" in gate).toBe(false);
     expect(gate.toolsForStage("plan")).toEqual(["search"]);
     expect(gate.toolsForStage("build")).toEqual([]);
 
-    const allowed = await gate.authorize("plan", "search", {});
-    expect(allowed.behavior).toBe("ALLOW");
-
-    const denied = await gate.authorize("plan", "execute", {});
-    expect(denied.behavior).toBe("DENY");
-    expect(denied.reason).toContain("STAGE_TOOL_UNDECLARED");
+    expect((await decide(gate)).verdict).toBe("ALLOW");
+    const denied = await decide(gate, "plan", "execute");
+    expect(denied.verdict).toBe("DENY");
+    expect(denied.reasons.join(" ")).toContain("STAGE_TOOL_UNDECLARED");
   });
 
-  test("beforeToolCall hooks run in registration order", async () => {
+  test("beforeToolCall 钩子按注册顺序参与裁决", async () => {
     const gate = createPermissionGate();
     gate.declareTools([{ tool: "search", stages: ["plan"] }]);
     const order: string[] = [];
@@ -30,77 +39,74 @@ describe("T-18 stage-scoped permission gate", () => {
       next({ behavior: "ALLOW" });
     });
 
-    const decision = await gate.authorize("plan", "search", {});
+    const decision = await decide(gate);
     expect(order).toEqual(["a", "b"]);
-    expect(decision.behavior).toBe("ALLOW");
+    expect(decision.verdict).toBe("ALLOW");
     expect(gate.hookCount).toBe(2);
   });
 
-  test("a rejection cannot be flipped by a later allow", async () => {
+  test("拒绝不可被后续允许翻转", async () => {
     const gate = createPermissionGate();
     gate.declareTools([{ tool: "search", stages: ["plan"] }]);
     gate.addBeforeToolCall((_context, next) => next({ behavior: "DENY", reason: "blocked" }));
     gate.addBeforeToolCall((_context, next) => next({ behavior: "ALLOW" }));
-    const hookDenial = await gate.authorize("plan", "search", {});
-    expect(hookDenial.behavior).toBe("DENY");
-    expect(hookDenial.reason).toContain("blocked");
+    const hookDenial = await decide(gate);
+    expect(hookDenial.verdict).toBe("DENY");
+    expect(hookDenial.reasons.join(" ")).toContain("blocked");
 
     const other = createPermissionGate();
     other.addBeforeToolCall((_context, next) => next({ behavior: "ALLOW" }));
-    const buildDenial = await other.authorize("plan", "execute", {});
-    expect(buildDenial.behavior).toBe("DENY");
-    expect(buildDenial.reason).toContain("STAGE_TOOL_UNDECLARED");
+    const buildDenial = await decide(other, "plan", "execute");
+    expect(buildDenial.verdict).toBe("DENY");
+    expect(buildDenial.reasons.join(" ")).toContain("STAGE_TOOL_UNDECLARED");
   });
 
-  test("ask fails closed", async () => {
+  test("ASK 无审批通道时 fail-closed", async () => {
     const gate = createPermissionGate();
     gate.declareTools([{ tool: "search", stages: ["plan"] }]);
     gate.addBeforeToolCall((_context, next) => next({ behavior: "ASK", reason: "confirm" }));
-    const decision = await gate.authorize("plan", "search", {});
-    expect(decision.behavior).toBe("ASK");
-    expect(decision.reason).toContain("confirm");
+    const denied = await decide(gate);
+    expect(denied.verdict).toBe("DENY");
+    expect(denied.reasons).toContain("confirm");
+    expect(denied.approval).toMatchObject({ state: "unavailable", allowed: false });
   });
 
-  test("calling next twice throws and a disposer removes the hook", async () => {
+  test("next 调用两次抛出，disposer 精确移除自己的钩子", async () => {
     const gate = createPermissionGate();
-    const dispose = gate.addBeforeToolCall((_context, next) => {
-      next({ behavior: "ALLOW" });
-    });
+    const dispose = gate.addBeforeToolCall((_context, next) => next({ behavior: "ALLOW" }));
     expect(gate.hookCount).toBe(1);
     dispose();
     expect(gate.hookCount).toBe(0);
 
+    gate.declareTools([{ tool: "search", stages: ["plan"] }]);
     gate.addBeforeToolCall((_context, next) => {
       next({ behavior: "ALLOW" });
       next({ behavior: "ALLOW" });
     });
     let message = "";
     try {
-      await gate.authorize("plan", "search", {});
+      await decide(gate);
     } catch (error) {
-      message = (error as Error).message;
+      message = error instanceof Error ? error.message : String(error);
     }
     expect(message).toContain("BEFORE_TOOL_CALL_NEXT_TWICE");
   });
 
-  test("gates are isolated with no implicit global state", async () => {
+  test("门禁之间无隐式全局状态，声明 disposer 只移除自身授权", async () => {
     const first = createPermissionGate();
     const second = createPermissionGate();
     first.declareTools([{ tool: "a", stages: ["s"] }]);
     expect(first.toolsForStage("s")).toEqual(["a"]);
     expect(second.toolsForStage("s")).toEqual([]);
-    expect((await second.authorize("s", "a", {})).behavior).toBe("DENY");
-  });
+    expect((await decide(second, "s", "a")).verdict).toBe("DENY");
 
-  test("declaration disposer removes only its own stage grants", async () => {
-    const gate = createPermissionGate();
-    const keep = gate.declareTools([{ tool: "search", stages: ["plan"] }]);
-    const drop = gate.declareTools([{ tool: "execute", stages: ["plan"] }]);
-    expect(gate.toolsForStage("plan")).toEqual(["execute", "search"]);
+    const keep = first.declareTools([{ tool: "keep", stages: ["s"] }]);
+    const drop = first.declareTools([{ tool: "drop", stages: ["s"] }]);
+    expect(first.toolsForStage("s")).toEqual(["a", "drop", "keep"]);
     drop();
-    expect(gate.toolsForStage("plan")).toEqual(["search"]);
+    expect(first.toolsForStage("s")).toEqual(["a", "keep"]);
     keep();
-    expect(gate.toolsForStage("plan")).toEqual([]);
-    expect((await gate.authorize("plan", "search", {})).behavior).toBe("DENY");
+    expect(first.toolsForStage("s")).toEqual(["a"]);
+    expect((await decide(first, "s", "keep")).verdict).toBe("DENY");
   });
 });

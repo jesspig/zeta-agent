@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { Capabilities, ExecutionBackend, RunResult } from "@zeta-agent/security";
 import { fromPluginTool } from "@zeta-agent/agent-framework";
 import { createAgent, type AgentEvent, type PluginTool } from "./facade";
+import type { ApprovalChannel } from "./plugins/permissions/approval";
 
 function activeCapabilities(): Capabilities {
   return {
@@ -47,6 +48,13 @@ describe("T-11 内置工具真实化", () => {
   const toolText = (name: string, args: Record<string, unknown>): string =>
     `@@TOOL:${name}:${JSON.stringify(args)}@@`;
 
+  /** 默认发射工具需确认；显式注入批准通道，保持被测工具边界本身可观察。 */
+  const approval: ApprovalChannel = {
+    async request(request) {
+      return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
+    },
+  };
+
   async function runTool(
     name: string,
     args: Record<string, unknown>,
@@ -59,9 +67,10 @@ describe("T-11 内置工具真实化", () => {
       },
       // 测试通过文本标记驱动内置工具；显式 opt-in。
       allowTextToolMarkers: true,
+      approvalChannel: approval,
       ...options,
     });
-    const result = await agent.prompt("go");
+    const result = (await agent.prompt("go")).messages;
     const toolResult = [...result].reverse().find((message) => message.role === "toolResult");
     return toolResult?.content;
   }
@@ -266,7 +275,7 @@ describe("T-11 内置工具真实化", () => {
       allowTextToolMarkers: true,
     });
     agent.api.registerTool(fromPluginTool(override));
-    const result = await agent.prompt("go");
+    const result = (await agent.prompt("go")).messages;
     const toolResult = [...result].reverse().find((message) => message.role === "toolResult");
     expect(isRecord(toolResult?.content)).toBe(true);
     if (isRecord(toolResult?.content)) expect(toolResult.content.overridden).toBe(true);

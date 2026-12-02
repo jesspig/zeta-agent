@@ -1,7 +1,6 @@
 import {
   createEgressPolicy,
   createPinnedTransport,
-  createPolicyEnforcer,
   createSystemDnsResolver,
 } from "@zeta-agent/security";
 import type { ApprovalDecision, ApprovalRequest } from "../plugins/permissions/approval";
@@ -10,10 +9,8 @@ import type { AgentContext } from "./context";
 /** egress 默认拒绝；审批统一走 control-plane 提供的 broker，confirmChannel 已在装配层转成 channel。 */
 export function setupPermission(ctx: AgentContext): void {
   ctx.egressPolicy = ctx.options.egressPolicy ?? createEgressPolicy();
-  // 显式装配：resolver/transport 由宿主注入（生产不得使用恒等默认），
-  // enforcer 始终注入同一策略裁决对象，保证参数级与数据面同源。
+  // 显式装配：resolver/transport 由宿主注入（生产不得使用恒等默认）。
   ctx.egressResolver = ctx.options.egressResolver;
-  ctx.egressEnforcers = ctx.options.egressEnforcers ?? [createPolicyEnforcer(ctx.egressPolicy)];
   ctx.egressTransport = ctx.options.egressTransport;
   ctx.egressRequirePinnedAddress = ctx.options.egressRequirePinnedAddress === true;
   if (ctx.options.egressProduction === true) {

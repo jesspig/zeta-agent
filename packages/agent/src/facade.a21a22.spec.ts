@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Capabilities } from "@zeta-agent/agent-framework";
 import { createAgent } from "./facade";
+import type { ApprovalChannel } from "./plugins/permissions/approval";
 
 function activeCapabilities(): Capabilities {
   return {
@@ -11,6 +12,13 @@ function activeCapabilities(): Capabilities {
     egressDefaultDeny: "active",
   };
 }
+
+/** 默认发射工具需确认；显式注入批准通道，保持被测边界本身可观察。 */
+const approval: ApprovalChannel = {
+  async request(request) {
+    return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
+  },
+};
 
 describe("T-10 A21/A22 在 facade 层可执行", () => {
   test("A21 OTLP 配置失败降级 file：经 createAgent 暴露的 resolveLogSink 可达", () => {
@@ -61,7 +69,7 @@ describe("T-10 A21/A22 在 facade 层可执行", () => {
       dispose: () => {},
     };
 
-    const agent = createAgent({ securityBackend: backend });
+    const agent = createAgent({ securityBackend: backend, approvalChannel: approval });
     let executed = false;
     const result = await agent.runTool({
       name: "bash",

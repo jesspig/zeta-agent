@@ -94,7 +94,7 @@ describe("A8/ASK：注入式确认通道", () => {
       gate: askGate(),
     });
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("PERMISSION_DENIED");
   });
@@ -128,7 +128,7 @@ describe("A8/ASK：注入式确认通道", () => {
       confirmChannel,
     });
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("PERMISSION_DENIED");
   });
@@ -144,7 +144,7 @@ describe("A8/ASK：注入式确认通道", () => {
       confirmChannel,
     });
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("hard-deny");
   });
@@ -156,7 +156,7 @@ describe("egress 默认拒绝覆盖所有路径", () => {
       calls: [{ name: "fetch", args: { url: "https://evil.test/x" } }],
     });
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("EGRESS_DENIED");
   });
@@ -176,7 +176,7 @@ describe("egress 默认拒绝覆盖所有路径", () => {
         denyAlways: [{ host: "pinned.test", port: 443 }],
       }),
     });
-    const messages = await hardDenied.agent.prompt("go");
+    const messages = (await hardDenied.agent.prompt("go")).messages;
     expect(hardDenied.executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("EGRESS_DENIED");
   });
@@ -187,7 +187,7 @@ describe("egress 默认拒绝覆盖所有路径", () => {
       emissionTools: ["emit"],
     });
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions()).toEqual([]);
     expect(JSON.stringify(firstToolResult(messages))).toContain("EGRESS_DENIED");
     const failures = agent.emissionReceipts().filter((receipt) => !receipt.ok);
@@ -221,7 +221,7 @@ describe("A22-b：write/edit 经 ExecutionBackend，realpath 防逃逸保留", (
         yield `@@TOOL:${name}:${JSON.stringify(args)}@@`;
       },
     });
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     return firstToolResult(messages);
   }
 

@@ -73,7 +73,7 @@ describe("T-25 agent facade and plugin assembly", () => {
       seen.push(event.type);
     });
 
-    const messages = await agent.prompt("hi");
+    const messages = (await agent.prompt("hi")).messages;
     await agent.waitForIdle();
 
     expect(seen).toContain("agent_start");
@@ -84,7 +84,7 @@ describe("T-25 agent facade and plugin assembly", () => {
     expect(messages.map((item) => item.content)).toContain("hi");
     expect(messages.map((item) => item.content)).toContain("hello");
 
-    const continued = await agent.continue();
+    const continued = (await agent.continue()).messages;
     expect(continued.length).toBeGreaterThan(messages.length);
 
     dispose();

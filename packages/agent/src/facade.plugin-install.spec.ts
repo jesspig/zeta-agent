@@ -136,7 +136,7 @@ describe("T-16 同名工具替换、provider schema 与生成失效", () => {
     });
     agent.api.registerTool({ name: "dup", execute: () => "old" });
     agent.api.registerTool({ name: "dup", execute: () => "new" });
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     const result = messages.find((message) => message.role === "toolResult");
     expect(String(result?.content)).toContain("new");
   });

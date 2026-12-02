@@ -67,7 +67,7 @@ describe("T-08 facade unified pipeline wiring", () => {
         return "approved";
       },
     } as never);
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executed).toBe(1);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.requestId).toBeTruthy();
@@ -214,7 +214,7 @@ describe("T-08 real schemas and rejection audit", () => {
           return "should-not-run";
         },
       } as never);
-      const messages = await agent.prompt("go");
+      const messages = (await agent.prompt("go")).messages;
       expect(executed).toBe(0);
       const toolResult = messages.find((message) => message.role === "toolResult");
       expect(JSON.stringify(toolResult?.content)).toContain(item.reason);
@@ -338,7 +338,7 @@ describe("T-08 runTool/model-tool parity and lease ownership", () => {
           });
         }),
     } as never);
-    const messages = await cooperating.prompt("go");
+    const messages = (await cooperating.prompt("go")).messages;
     expect(cooperative).toEqual(["cancelled"]);
     expect(JSON.stringify(messages.find((message) => message.role === "toolResult")?.content)).toContain("TOOL_TIMEOUT");
 

@@ -15,7 +15,14 @@ import {
 } from "@zeta-agent/agent-framework";
 import { isLoopDecision, projectCompactionMessages, streamErrorMessage } from "./transcript";
 import type { AgentContext } from "./context";
-import { createRunResult, type AgentRunError, type AgentToolSchema, type RunResult } from "./types.stream";
+import {
+  AGENT_ERROR_CODES,
+  createRunResult,
+  type AgentRunErrorCode,
+  type AgentRunError,
+  type AgentToolSchema,
+  type RunResult,
+} from "./types.stream";
 
 /** 模型在纯文本流中用该标记请求工具调用（stub 期间尚无结构化 tool-call 通道）。 */
 const TOOL_MARKER_RE = /@@TOOL:([A-Za-z0-9_.:-]+):(.*?)@@/g;
@@ -39,11 +46,30 @@ export function toToolSchema(tool: PluginTool): AgentToolSchema {
   };
 }
 
-function toRunError(error: unknown): AgentRunError {
-  const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
-    ? error.code
-    : "AGENT_RUN_FAILED";
-  return { code, message: streamErrorMessage(error) };
+function isAgentRunErrorCode(value: unknown): value is AgentRunErrorCode {
+  return value === AGENT_ERROR_CODES.PROVIDER_FAILED
+    || value === AGENT_ERROR_CODES.TOOL_FAILED
+    || value === AGENT_ERROR_CODES.RUN_FAILED;
+}
+
+/** 错误分类只读结构化字段；message 文本永不参与判定。 */
+function toRunError(error: unknown, fallback: AgentRunErrorCode): AgentRunError {
+  if (typeof error === "object" && error !== null) {
+    const record = error as { readonly code?: unknown; readonly retryable?: unknown; readonly status?: unknown };
+    const code = isAgentRunErrorCode(record.code) ? record.code : fallback;
+    const sourceCode = typeof record.code === "string" && !isAgentRunErrorCode(record.code) ? record.code : undefined;
+    const status = typeof record.status === "number" ? record.status : undefined;
+    const retryable = typeof record.retryable === "boolean"
+      ? record.retryable
+      : status === 429 || (status !== undefined && status >= 500);
+    return {
+      code,
+      message: streamErrorMessage(error),
+      ...(sourceCode === undefined ? {} : { sourceCode }),
+      ...(retryable ? { retryable: true } : {}),
+    };
+  }
+  return { code: fallback, message: streamErrorMessage(error) };
 }
 
 /** provider schema 从最终 active registry 生成，未支持工具不进入模型可见面。 */
@@ -237,7 +263,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
             } else if (chunk.type === "error") {
               stopReason = "error";
               failure = chunk.error;
-              runFailure = toRunError(chunk.error);
+              runFailure = toRunError(chunk.error, AGENT_ERROR_CODES.PROVIDER_FAILED);
               terminal = {
                 ...(chunk.durationMs !== undefined ? { durationMs: chunk.durationMs } : {}),
                 ...(chunk.responseId !== undefined ? { responseId: chunk.responseId } : {}),
@@ -254,10 +280,9 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       } catch (error) {
         stopReason = signal.aborted ? "aborted" : "error";
         failure = error;
-        runFailure = toRunError(error);
+        runFailure = toRunError(error, AGENT_ERROR_CODES.PROVIDER_FAILED);
       }
       if (signal.aborted) stopReason = "aborted";
-      if (stopReason === "error") content = `Error: ${streamErrorMessage(failure)}`;
 
       const toolCalls: ToolCall[] = [];
       const records: import("@zeta-agent/agent-framework").AgentToolCallRecord[] = [];
@@ -296,8 +321,13 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       return {
         message: {
           role: "assistant",
-          content: ctx.allowTextToolMarkers ? content.replace(TOOL_MARKER_RE, "") : content,
+          content: stopReason === "error"
+            ? streamErrorMessage(failure)
+            : ctx.allowTextToolMarkers ? content.replace(TOOL_MARKER_RE, "") : content,
           ...(thinking.length > 0 ? { thinking } : {}),
+          ...(stopReason === "error" && runFailure !== undefined
+            ? { errorCode: runFailure.code, ...(runFailure.retryable === true ? { retryable: true } : {}) }
+            : {}),
           ...(records.length > 0 ? { toolCalls: records } : {}),
           ...(terminal.usage !== undefined ? { usage: terminal.usage } : {}),
           ...(terminal.durationMs !== undefined ? { durationMs: terminal.durationMs } : {}),
@@ -340,7 +370,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
   try {
     await runLoop(runtime);
   } catch (error) {
-    caughtError = toRunError(error);
+    caughtError = toRunError(error, AGENT_ERROR_CODES.RUN_FAILED);
   }
   const error = runFailure ?? caughtError;
   if (error !== undefined) {

@@ -1,5 +1,6 @@
 import type { Agent, AgentMessage } from "../facade";
 import { encodeControlFrame, type RuntimeProtocol } from "../assembly/protocol";
+import { AGENT_ERROR_CODES, type AgentRunErrorCode } from "../facade/types.stream";
 
 export type ModeName = "interactive" | "print" | "json" | "rpc";
 
@@ -54,11 +55,17 @@ export function decodeRpcFrame(line: string): Record<string, unknown> {
   return parsed;
 }
 
-/** 兼容旧 transcript 的文本识别；生产判定已改用 RunResult.ok。 */
-export function detectRunError(messages: readonly AgentMessage[]): boolean {
-  return messages.some(
-    (m) => m.role === "assistant" && typeof m.content === "string" && m.content.startsWith("Error:")
-  );
+/** 结构化运行错误码到 JSON-RPC 数值码的投影；不读取任何消息文本。 */
+const RUN_ERROR_RPC_CODES: Readonly<Record<AgentRunErrorCode, number>> = {
+  [AGENT_ERROR_CODES.PROVIDER_FAILED]: -32010,
+  [AGENT_ERROR_CODES.TOOL_FAILED]: -32011,
+  [AGENT_ERROR_CODES.RUN_FAILED]: -32012,
+};
+
+function runErrorCode(value: unknown): number {
+  return typeof value === "string" && value in RUN_ERROR_RPC_CODES
+    ? RUN_ERROR_RPC_CODES[value as AgentRunErrorCode]
+    : -32000;
 }
 
 async function runTranscript(
@@ -79,20 +86,21 @@ async function runTranscript(
       output(`tool ${event.toolName}: ${event.isError ? "error" : "ok"}`);
     }
   });
-  let messages: readonly AgentMessage[];
+  let failed = false;
   try {
     const text = opts.prompt ?? opts.lines?.[0] ?? "";
     if (opts.protocol !== undefined) {
       const result = await opts.protocol.control.dispatch(encodeControlFrame({ action: "prompt", text }));
-      messages = result.messages ?? agent.state.messages;
+      failed = !result.ok;
     } else {
-      messages = await agent.prompt(text);
+      const result = await agent.prompt(text);
+      failed = !result.ok;
       await agent.waitForIdle();
     }
   } finally {
     dispose();
   }
-  return detectRunError(messages) ? 1 : 0;
+  return failed ? 1 : 0;
 }
 
 async function runInteractive(agent: Agent, opts: ModeOptions): Promise<number> {
@@ -110,7 +118,7 @@ async function runInteractive(agent: Agent, opts: ModeOptions): Promise<number> 
       const result = await opts.protocol.control.dispatch(encodeControlFrame({ action: "prompt", text }));
       messages = result.messages ?? agent.state.messages;
     } else {
-      messages = await agent.prompt(text);
+      messages = (await agent.prompt(text)).messages;
       await agent.waitForIdle();
     }
     for (const message of messages) {
@@ -136,6 +144,8 @@ async function runRpc(agent: Agent, opts: ModeOptions): Promise<number> {
     if (method === "prompt" || method === "continue") {
       const params = isRecord(frame.params) ? frame.params : undefined;
       let messages: readonly AgentMessage[];
+      let errorCode: string | undefined;
+      let errorMessage: string | undefined;
       if (opts.protocol !== undefined) {
         const text = method === "prompt" ? params?.text : undefined;
         if (method === "prompt" && typeof text !== "string") throw new Error("RPC_INVALID_PARAMS");
@@ -145,22 +155,29 @@ async function runRpc(agent: Agent, opts: ModeOptions): Promise<number> {
             : encodeControlFrame({ action: "continue" })
         );
         if (!result.ok) {
-          output(encodeRpcFrame({ id, error: { code: -32000, message: result.error ?? "RUN_FAILED" } }));
-          continue;
+          errorCode = result.errorCode ?? AGENT_ERROR_CODES.RUN_FAILED;
+          errorMessage = result.error;
         }
         messages = result.messages ?? agent.state.messages;
       } else {
-        if (method === "prompt") {
-          const text = params?.text;
-          if (typeof text !== "string") throw new Error("RPC_INVALID_PARAMS");
-          messages = await agent.prompt(text);
-        } else {
-          messages = await agent.continue();
+        const text = params?.text;
+        if (typeof text !== "string") throw new Error("RPC_INVALID_PARAMS");
+        const result = method === "prompt"
+          ? await agent.prompt(text)
+          : await agent.continue();
+        if (!result.ok) {
+          errorCode = result.error.code;
+          errorMessage = result.error.message;
         }
+        messages = result.messages;
         await agent.waitForIdle();
       }
-      if (detectRunError(messages)) {
-        output(encodeRpcFrame({ id, error: { code: -32000, message: "RUN_FAILED" } }));
+      if (errorCode !== undefined) {
+        output(encodeRpcFrame({ id, error: {
+          code: runErrorCode(errorCode),
+          message: errorMessage ?? errorCode,
+          data: { code: errorCode },
+        } }));
         continue;
       }
       output(

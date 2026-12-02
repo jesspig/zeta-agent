@@ -25,7 +25,7 @@ describe("T-04 facade 装配收敛", () => {
     });
     agent.api.registerTool(tool("ping", () => "PONG"));
 
-    const messages = await agent.prompt("start");
+    const messages = (await agent.prompt("start")).messages;
 
     // 末轮无显式决策 → natural end → 外层消费 followUp，无需下一次 prompt/continue。
     expect(turn).toBe(3);
@@ -79,7 +79,7 @@ describe("T-04 facade 装配收敛", () => {
       events.push(event);
     });
 
-    const messages = await agent.prompt("start");
+    const messages = (await agent.prompt("start")).messages;
 
     expect(turn).toBe(3);
     const declarations = messages
@@ -115,7 +115,7 @@ describe("T-04 facade 装配收敛", () => {
     });
     agent.api.registerTool(tool("probe", () => "OK"));
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
 
     expect(turn).toBe(2);
     expect(declarationsAtUpdate).toBe(1);

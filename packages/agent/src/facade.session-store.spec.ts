@@ -98,7 +98,7 @@ describe("T-11 facade 持久化注入", () => {
   test("未注入 sessionStore 时保持零回归", async () => {
     const agent = createAgent({ includeBuiltins: false, streamFn: stubStream() });
     expect(agent.sessionStore).toBeUndefined();
-    const messages = await agent.prompt("no-store");
+    const messages = (await agent.prompt("no-store")).messages;
     expect(messages.map((item) => item.content)).toContain("no-store");
   });
 });

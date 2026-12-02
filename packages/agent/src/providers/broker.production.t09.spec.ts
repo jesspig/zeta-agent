@@ -26,7 +26,7 @@ describe("T-09 provider broker 生产路径", () => {
       yield DONE;
     });
     agent.setProvider("extra");
-    const messages = await agent.prompt("switch");
+    const messages = (await agent.prompt("switch")).messages;
     expect(contents(messages)).toContain("extra-result");
     expect(agent.providerBroker!.resolve({ messages: [], provider: "extra" })).toEqual(["extra"]);
   });
@@ -83,7 +83,7 @@ describe("T-09 provider broker 生产路径", () => {
       const agent = runtime.agent;
       expect(runtime.providerBroker).toBeDefined();
       agent.api.registerTool({ name: "kept", execute: () => "kept" });
-      const first = await agent.prompt("first");
+      const first = (await agent.prompt("first")).messages;
       expect(contents(first)).toContain("base-result");
       expect(seen).toContain("route:base");
       expect(seen).toContain("response:base:done");
@@ -96,7 +96,7 @@ describe("T-09 provider broker 生产路径", () => {
         yield DONE;
       });
       agent.setProvider("primary");
-      const second = await agent.prompt("second");
+      const second = (await agent.prompt("second")).messages;
       expect(contents(second)).toContain("fallback-result");
       expect(agent).toBe(runtime.agent);
       expect(agent.toolNames).toContain("kept");

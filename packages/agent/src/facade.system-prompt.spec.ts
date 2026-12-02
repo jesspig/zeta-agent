@@ -11,7 +11,7 @@ describe("系统提示词注入", () => {
         yield "ok";
       },
     });
-    const messages = await agent.prompt("hi");
+    const messages = (await agent.prompt("hi")).messages;
     expect(seen[0]?.role).toBe("system");
     const system = String(seen[0]?.content);
     expect(system).toContain(process.cwd());

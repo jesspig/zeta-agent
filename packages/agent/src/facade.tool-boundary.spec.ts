@@ -26,7 +26,7 @@ describe("T-01 结构化工具调用边界", () => {
       },
     } as never);
 
-    const messages = await agent.prompt("请复述");
+    const messages = (await agent.prompt("请复述")).messages;
     const toolResults = messages.filter((m) => m.role === "toolResult");
     expect(executed).toBe(0);
     expect(toolResults).toHaveLength(0);
@@ -52,7 +52,7 @@ describe("T-01 结构化工具调用边界", () => {
         return "pong";
       },
     } as never);
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executed).toBe(1);
     expect(messages.some((m) => m.role === "toolResult")).toBe(true);
   });
@@ -77,7 +77,7 @@ describe("T-01 结构化工具调用边界", () => {
         return "ok";
       },
     } as never);
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executed).toBe(1);
     expect(messages.some((m) => m.role === "toolResult")).toBe(true);
   });

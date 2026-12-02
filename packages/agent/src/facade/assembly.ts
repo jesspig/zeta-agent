@@ -3,6 +3,7 @@ import { createAssemblyManifest } from "../assembly/manifest";
 import { builtinIdsForProfile } from "../assembly/builtins";
 import type { AgentContext } from "./context";
 import type { AgentOptions } from "./types.agent";
+import type { PermissionPolicy } from "../plugins/permissions/policy";
 import { createEgressPolicy, type EgressPolicy, type EgressTarget, type ExecutionBackend, type StructuredExecutionBackend } from "@zeta-agent/security";
 
 /** 默认装配清单来自真实 BUILTIN_PLUGINS 注册表，不再手写 skills/session/mode。 */
@@ -22,6 +23,14 @@ export const DEFAULT_EMISSION_TOOLS: readonly string[] = Object.freeze([
   "bash",
   "powershell",
 ]);
+
+/** 默认装配的发射类工具必须先确认；显式注入 policy 的调用方自己承担裁决。 */
+export function defaultPermissionPolicy(emissionTools: readonly string[]): PermissionPolicy {
+  return {
+    kind: "rule",
+    rule: { effect: "ASK", tool: [...emissionTools], reason: "EMISSION_CONFIRM_REQUIRED" },
+  };
+}
 
 export function builtinTools(options: {
   readonly securityBackend: ExecutionBackend;

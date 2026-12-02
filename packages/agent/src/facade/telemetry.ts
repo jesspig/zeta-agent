@@ -31,7 +31,6 @@ export function setupTelemetry(ctx: AgentContext): void {
     endpoint,
     egress: ctx.egressPolicy,
     ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
-    ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
     ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
     ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
   });

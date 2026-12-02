@@ -74,6 +74,8 @@ export interface RpcRequest {
 export interface RpcError {
   readonly code: number;
   readonly message: string;
+  /** 结构化运行错误码；消费方按 code 判定，不解析 message 文本。 */
+  readonly data?: { readonly code: string; readonly retryable?: boolean };
 }
 
 export interface RpcResponse {
@@ -123,6 +125,9 @@ export const RPC_ERROR_CODES = Object.freeze({
   METHOD_NOT_FOUND: -32601,
   INVALID_PARAMS: -32602,
   RUN_FAILED: -32000,
+  AGENT_PROVIDER_FAILED: -32010,
+  AGENT_TOOL_FAILED: -32011,
+  AGENT_RUN_FAILED: -32012,
   NOT_LEADER: -32003,
   STALE_GENERATION: -32005,
   SESSION_UNAVAILABLE: -32004,
@@ -137,9 +142,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function failure(id: number, code: number, message: string): RpcResponse {
-  return { jsonrpc: "2.0", id, error: { code, message } };
+function failure(
+  id: number,
+  code: number,
+  message: string,
+  data?: RpcError["data"]
+): RpcResponse {
+  return { jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data }) } };
 }
+
+const RUN_ERROR_CODES: Readonly<Record<string, number>> = Object.freeze({
+  AGENT_PROVIDER_FAILED: RPC_ERROR_CODES.AGENT_PROVIDER_FAILED,
+  AGENT_TOOL_FAILED: RPC_ERROR_CODES.AGENT_TOOL_FAILED,
+  AGENT_RUN_FAILED: RPC_ERROR_CODES.AGENT_RUN_FAILED,
+});
 
 function success(id: number, result: unknown): RpcResponse {
   return { jsonrpc: "2.0", id, result };
@@ -167,7 +183,11 @@ export function createRpcDispatcher(runtime: RpcRuntime): RpcDispatcher {
       const result = await runtime.protocol.dispatch(
         encodeControlFrame({ action, ...(text === undefined ? {} : { text }), ...(message === undefined ? {} : { message }) })
       );
-      if (!result.ok) return failure(id, RPC_ERROR_CODES.RUN_FAILED, result.error ?? "RUN_FAILED");
+      if (!result.ok) {
+        const code = result.errorCode;
+        const numeric = code === undefined ? RPC_ERROR_CODES.RUN_FAILED : RUN_ERROR_CODES[code] ?? RPC_ERROR_CODES.RUN_FAILED;
+        return failure(id, numeric, result.error ?? "RUN_FAILED", code === undefined ? undefined : { code });
+      }
       return success(id, { ok: true, action, messages: result.messages ?? [] });
     } catch (error) {
       return failure(id, RPC_ERROR_CODES.RUN_FAILED, error instanceof Error ? error.message : String(error));
