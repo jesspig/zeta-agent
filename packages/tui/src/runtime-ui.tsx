@@ -3,6 +3,7 @@ import { For, createMemo } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, SubmitMode } from "./components/editor";
 import { clampWidth } from "./components/layout";
+import { truncateToWidth } from "./display-width";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
 import type { EventSource } from "./signal";
@@ -22,12 +23,14 @@ export interface ZetaFrameProps {
 
 export function ZetaFrame(props: ZetaFrameProps) {
   const theme = useTheme();
+  const dimensions = useTerminalDimensions();
+  const width = () => Math.max(1, dimensions().width);
   return (
     <box flexDirection="column" width="100%" height="100%">
-      <text fg={theme.color("accent")}>{props.title}</text>
+      <text fg={theme.color("accent")}>{truncateToWidth(props.title, width(), "")}</text>
       <box height={1} />
       <scrollbox flexGrow={1} stickyScroll={true} stickyStart="bottom">
-        <For each={props.lines}>{(line) => <text>{line}</text>}</For>
+        <For each={props.lines}>{(line) => <text>{truncateToWidth(line, width(), "")}</text>}</For>
       </scrollbox>
     </box>
   );

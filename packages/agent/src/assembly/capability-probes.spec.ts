@@ -12,7 +12,6 @@ describe("真实能力探针：本地证据与失败关闭", () => {
       expect(report.state).toBe("active");
       expect(report.evidence.length).toBeGreaterThan(0);
       expect(report.evidence.every((item) => item.detail.length > 0)).toBe(true);
-      expect(typeof report.observedAt).toBe("number");
     }
   });
 

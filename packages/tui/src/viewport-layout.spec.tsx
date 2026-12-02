@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
+import { displayWidth } from "./display-width";
 import { ZetaApp, ZetaFrame } from "./runtime";
 import { ViewportLayout } from "./components/layout-view";
 
@@ -159,6 +160,36 @@ describe("T-02 视口布局重构", () => {
     }
   });
 });
+test("T-22 width 30：每行按显示宽度等宽，长 transcript 不把 dock 挤出", async () => {
+  const many = Array.from({ length: 30 }, (_, index) => `行-${String(index).padStart(2, "0")}-👍🏽-内容溢出测试`);
+  const setup = await testRender(
+    () => (
+      <ViewportLayout
+        transcript={<ZetaFrame title="transcript" lines={many} />}
+        dock={
+          <box flexDirection="column">
+            <text>DOCK-EDITOR</text>
+            <text>DOCK-FOOTER</text>
+          </box>
+        }
+      />
+    ),
+    { width: 30, height: 10 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("DOCK-FOOTER"));
+    const frame = setup.captureCharFrame();
+    const rows = frame.split("\n").slice(0, -1);
+    expect(rows.length).toBe(10);
+    for (const row of rows) expect(displayWidth(row)).toBe(30);
+    expect(lineAt(frame, "DOCK-FOOTER")).toBe(9);
+    expect(frame).toContain("行-29");
+    expect(frame).not.toContain("行-00");
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
   test("窄屏（20 列）下每行宽度不超终端宽度且 dock 仍可见", async () => {
     const setup = await testRender(
       () => (

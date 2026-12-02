@@ -1,4 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid";
+import { displayWidth, truncateToWidth } from "../display-width";
 import type { ContextBudget } from "../hud";
 import { useTheme } from "../theme-context";
 
@@ -58,10 +59,10 @@ export function foldHome(path: string, home: string): string {
 /** 左串按宽度截断，与右串之间保底保留 2 个空格间距。 */
 export function truncateWithGap(left: string, right: string, width: number): string {
   const gap = 2;
-  const room = width - gap - right.length;
+  const room = width - gap - displayWidth(right);
   if (room <= 0) return `${" ".repeat(gap)}${right}`;
-  const head = left.length > room ? left.slice(0, room) : left;
-  return `${head}${" ".repeat(Math.max(gap, width - head.length - right.length))}${right}`;
+  const head = truncateToWidth(left, room, "");
+  return `${head}${" ".repeat(Math.max(gap, width - displayWidth(head) - displayWidth(right)))}${right}`;
 }
 
 /** 组装右对齐行，返回定宽字符串。 */
@@ -154,8 +155,8 @@ export function FooterView(props: FooterViewProps) {
     const b = branch();
     let base = b ? `${path} (${b})` : path;
     if (props.session) base += ` • ${props.session}`;
-    // 无限宽时按终端宽度截断，避免路径换行挤占停靠区高度。
-    return base.length > width() ? `${base.slice(0, Math.max(1, width() - 1))}…` : base;
+    // 按终端显示列截断（CJK/emoji 记 2 列），避免路径换行挤占停靠区高度。
+    return truncateToWidth(base, width());
   };
 
   const secondLine = () => {

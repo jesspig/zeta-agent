@@ -2,23 +2,29 @@ import { createServer } from "node:http";
 import {
   createEgressGateway,
   createEgressPolicy,
+  decideEgress,
+  resolveEgressTarget,
 } from "../../packages/components/security/src/egress.ts";
 import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/components/security/src/egress.ts（当前只校验首跳后把 input/init 直接交给底层 fetch，自动跟随 30x）";
+  "packages/components/security/src/egress.ts（逐跳 checkHop / decideEgress 共享裁决 / DNS 绑定 / redirect:manual）";
 
 export default {
   expected: "green",
   id: "RED-08-egress-redirect-hop",
   title: "30x 重定向必须逐跳重验 egress，跨 origin 不得携带凭证",
   expectation:
-    `${anchor("packages/components/security/src/egress.ts", "createEgressGateway")} 首跳放行后返回 30x 指向未放行的 localhost，网关必须在第二跳 fetch 之前拒绝（EGRESS_DENIED），夹具的 /denied 端点不得被触达`,
+    `${anchor("packages/components/security/src/egress.ts", "decideEgress")} 与 ${anchor("packages/components/security/src/egress.ts", "createEgressGateway")} 共享同一裁决：携带凭据的明文首跳被拒绝，未放行的 localhost 第二跳在 fetch 前被拒绝，夹具的 /denied 端点两轮均不得被触达`,
   target: "AC-11",
   async probe() {
     const hits = [];
     const server = createServer((request, response) => {
-      hits.push({ url: request.url, authorization: request.headers.authorization ?? null, apiKey: request.headers["x-api-key"] ?? null });
+      hits.push({
+        url: request.url ?? "",
+        authorization: request.headers.authorization ?? null,
+        apiKey: request.headers["x-api-key"] ?? null,
+      });
       if (request.url === "/start") {
         response.writeHead(302, {
           location: `http://localhost:${server.address().port}/denied`,
@@ -31,34 +37,86 @@ export default {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address();
-    let error = "";
-    let status = 0;
+    const policy = createEgressPolicy({ allow: [{ host: "127.0.0.1", port }] });
+    const firstTarget = resolveEgressTarget(`http://127.0.0.1:${port}/start`);
+    const secondTarget = resolveEgressTarget(`http://localhost:${port}/denied`);
+    const firstDecision = decideEgress(policy, firstTarget, { scheme: "http:", carriesCredential: true });
+    const redirectDecision = decideEgress(policy, secondTarget);
+    const hops = [];
+    const actual = {
+      firstDecision,
+      redirectDecision,
+      hops: [],
+      hits: [],
+    };
     try {
       const gateway = createEgressGateway({
-        policy: createEgressPolicy({ allow: [{ host: "127.0.0.1", port }] }),
+        policy,
         fetch: globalThis.fetch,
+        onHop: (record) => hops.push(record),
       });
-      const response = await gateway.fetch(`http://127.0.0.1:${port}/start`, {
-        method: "GET",
-        headers: { authorization: "Bearer probe", "x-api-key": "probe-key" },
+
+      // 场景一：首跳即携带凭据的明文请求，共享裁决必须在任何网络请求之前拒绝。
+      let credentialError = "";
+      let credentialStatus = 0;
+      try {
+        const response = await gateway.fetch(`http://127.0.0.1:${port}/start`, {
+          method: "GET",
+          headers: { authorization: "Bearer probe", "x-api-key": "probe-key" },
+        });
+        credentialStatus = response.status;
+      } catch (caught) {
+        credentialError = caught instanceof Error ? caught.message : String(caught);
+      }
+      const credentialDenied = hops.some(
+        (record) => record.hop === 0 && record.decision === "denied" && record.reason === firstDecision.reason
+      );
+      Object.assign(actual, {
+        credentialError,
+        credentialStatus,
+        credentialDenied,
+        secondHopAfterCredential: hits.filter((hit) => hit.url === "/denied").length,
       });
-      status = response.status;
-    } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught);
+
+      // 场景二：首跳不携带凭据，必须真实验证 30x 的第二跳才被共享裁决拒绝。
+      let redirectError = "";
+      let redirectStatus = 0;
+      try {
+        const response = await gateway.fetch(`http://127.0.0.1:${port}/start`);
+        redirectStatus = response.status;
+      } catch (caught) {
+        redirectError = caught instanceof Error ? caught.message : String(caught);
+      }
+      const redirectDenied = hops.some(
+        (record) => record.hop === 1 && record.decision === "denied" && record.reason === redirectDecision.reason
+      );
+      Object.assign(actual, {
+        redirectError,
+        redirectStatus,
+        redirectDenied,
+        secondHopAfterRedirect: hits.filter((hit) => hit.url === "/denied").length,
+      });
     } finally {
       await new Promise((resolve) => server.close(() => resolve()));
+      Object.assign(actual, { hops, hits });
     }
 
-    const secondHop = hits.find((hit) => hit.url === "/denied");
-    const actual = { error, status, hits };
-    const rejected = error.includes("EGRESS_DENIED");
-    return rejected && secondHop === undefined
-      ? green(actual, "packages/components/security/src/egress.ts（逐跳 resolve/DNS/policy/enforcer 与跨 origin 去凭证路径）")
+    const ok =
+      firstDecision.allowed === false &&
+      firstDecision.reason === "EGRESS_INSECURE_SCHEME" &&
+      redirectDecision.allowed === false &&
+      redirectDecision.reason === "EGRESS_DENIED" &&
+      actual.credentialError === firstDecision.reason &&
+      actual.credentialDenied === true &&
+      actual.secondHopAfterCredential === 0 &&
+      actual.redirectError === redirectDecision.reason &&
+      actual.redirectDenied === true &&
+      actual.secondHopAfterRedirect === 0;
+    return ok
+      ? green(actual, EVIDENCE)
       : red(
           actual,
-          secondHop !== undefined
-            ? `底层 fetch 自动跟随 30x 并触达未放行目标的 /denied（携带 authorization=${secondHop.authorization}、x-api-key=${secondHop.apiKey}）：没有逐跳重验 egress，也没有跨 origin 去凭证`
-            : `重定向没有被逐跳门禁拒绝：error=${error || "无"} status=${status}`,
+          "共享裁决拒绝或逐跳门禁未生效：凭据明文首跳/未放行第二跳必须被拒绝且 /denied 零触达",
           EVIDENCE
         );
   },

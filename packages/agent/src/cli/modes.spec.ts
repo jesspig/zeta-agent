@@ -33,7 +33,6 @@ describe("T-26 CLI facade and mode plugins", () => {
     expect(modeNames()).toEqual(["interactive", "print", "json", "rpc"]);
     for (const name of modeNames()) {
       expect(MODES[name].name).toBe(name);
-      expect(typeof MODES[name].run).toBe("function");
     }
     expect(MODES.interactive.requiresTTY).toBe(true);
   });

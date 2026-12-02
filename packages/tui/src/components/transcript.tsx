@@ -14,6 +14,7 @@ import {
   type TimelineUserEntry,
 } from "../timeline";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
+import { truncateRuns } from "../display-width";
 import { parseMarkdown } from "../markdown-blocks";
 import { extractMarkdownLinks } from "../osc";
 import { useOsc } from "../osc-context";
@@ -79,6 +80,8 @@ export function StyledLineText(props: { readonly line: StyledLine }) {
 export function MarkdownView(props: { readonly text: string; readonly italic?: boolean; readonly token?: StyledRun["token"] }) {
   const theme = useTheme();
   const osc = useOsc();
+  const dimensions = useTerminalDimensions();
+  const width = () => Math.max(1, dimensions().width);
   const lines = createMemo(() => parseMarkdown(props.text));
   // 产线触发 OSC 8：每显示一条 Markdown 链接，就向终端登记对应 URL 的超链接。
   createEffect(() => {
@@ -87,19 +90,23 @@ export function MarkdownView(props: { readonly text: string; readonly italic?: b
   return (
     <box flexDirection="column">
       <For each={lines()}>
-        {(line) => (
-          <text>
-            <Show when={line.length > 0} fallback={<span style={{}}>{" "}</span>}>
-              <For each={line}>
-                {(run) => (
-                  <span style={{ fg: theme.color(run.token ?? props.token ?? "text"), bold: run.bold, italic: props.italic }}>
-                    {run.text}
-                  </span>
-                )}
-              </For>
-            </Show>
-          </text>
-        )}
+        {(line) => {
+          const fitted = () => truncateRuns(line, width());
+          return (
+            <text>
+              <Show when={fitted().runs.length > 0} fallback={<span style={{}}>{" "}</span>}>
+                <For each={fitted().runs}>
+                  {(run) => (
+                    <span style={{ fg: theme.color(run.token ?? props.token ?? "text"), bold: run.bold, italic: props.italic }}>
+                      {run.text}
+                    </span>
+                  )}
+                </For>
+                <Show when={fitted().truncated}><span>…</span></Show>
+              </Show>
+            </text>
+          );
+        }}
       </For>
     </box>
   );

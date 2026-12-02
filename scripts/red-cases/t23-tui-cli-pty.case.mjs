@@ -13,6 +13,7 @@ import { anchor } from "./common.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const entry = join(root, "apps/zeta-cli/src/index.ts");
+const dispatch = join(root, "apps/zeta-cli/src/mode-dispatch.ts");
 const preload = join(root, "apps/zeta-cli/src/__fixtures__/reject-opentui-preload.ts");
 const failures = [];
 const evidence = [];
@@ -35,14 +36,17 @@ function runCli(args, input = "", withPreload = false) {
 }
 
 function probeTtyGuard() {
-  const source = readFileSync(entry, "utf8");
-  const runTuiAt = source.indexOf("async function runTui");
-  const bodyEnd = source.indexOf("const registry = createCommandRegistry()", runTuiAt);
-  const section = source.slice(runTuiAt, bodyEnd);
+  const source = readFileSync(dispatch, "utf8");
+  const dispatchAt = source.indexOf("export async function dispatchMode");
+  if (dispatchAt < 0) {
+    failures.push("tty-guard-order: dispatchMode 未定义");
+    return;
+  }
+  const section = source.slice(dispatchAt);
   const guardAt = section.indexOf("非 TTY：请用 zeta");
-  const importAt = section.indexOf("loadInteractiveTui()");
-  if (guardAt < 0 || importAt < 0 || guardAt > importAt) {
-    failures.push(`tty-guard-order: guard@${guardAt} import@${importAt}`);
+  const tuiAt = section.indexOf("runTui(");
+  if (guardAt < 0 || tuiAt < 0 || guardAt > tuiAt) {
+    failures.push(`tty-guard-order: guard@${guardAt} runTui@${tuiAt}`);
   }
   for (const args of [["--help"], ["--headless", "hello"], ["--json", "hello"]]) {
     const result = runCli(args, "", true);
@@ -50,7 +54,7 @@ function probeTtyGuard() {
       failures.push(`headless-opentui-import: ${args.join(" ")} status=${result.status}`);
     }
   }
-  evidence.push(`tty-guard-before-import=${guardAt >= 0 && guardAt < importAt}`);
+  evidence.push(`tty-guard-before-runTui=${guardAt >= 0 && guardAt < tuiAt}`);
 }
 
 function probeFullRpc() {
@@ -95,6 +99,6 @@ export default {
   expected: "green",
   id: "RED-17",
   expectation:
-    `${anchor("apps/zeta-cli/src/index.ts", "runTui")} ${anchor("packages/tui/src/pty-real.ts", "runPtyScenario")} TTY 守卫在任何 TUI import 之前；headless 三模式不加载 OpenTUI；CLI RPC 使用完整 dispatcher；真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式`,
+    `${anchor("apps/zeta-cli/src/mode-dispatch.ts", "dispatchMode")} ${anchor("packages/tui/src/pty-real.ts", "runPtyScenario")} dispatchMode 中非 TTY 提示早于 runTui 调用；headless 三模式不加载 OpenTUI；CLI RPC 使用完整 dispatcher；真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式`,
   probe,
 };

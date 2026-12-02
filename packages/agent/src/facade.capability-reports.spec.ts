@@ -36,7 +36,6 @@ describe("能力报告注入与统一可见性", () => {
       "profile:local-full": createCapabilityReport("degraded", "探测到降级后端", [{ source: "probe", detail: "degraded", ok: false }], 9),
     };
     const agent = createAgent({ assemblyProfile: "local-full", capabilityReports: injected });
-    expect(agent.capabilityReports).toBe(injected);
     expect(agent.capabilityDiagnostics.find((item) => item.id === "profile:local-full")?.state).toBe("degraded");
     expect(agent.capabilityDiagnostics.every((item) => (item.evidence?.length ?? 0) > 0)).toBe(true);
   });

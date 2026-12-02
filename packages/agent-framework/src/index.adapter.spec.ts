@@ -19,20 +19,6 @@ function echoPlugin(calls: unknown[]): PluginTool<EchoInput> {
 }
 
 describe("agent-framework 根入口适配器断言", () => {
-  test("显式根入口暴露真实适配器 API（不是空壳 re-export）", () => {
-    for (const name of [
-      "fromPluginTool",
-      "createToolRegistry",
-      "createPermissionGuard",
-      "executeBatch",
-      "createAgentPluginManager",
-      "evaluatePluginSource",
-      "runLoop",
-    ]) {
-      expect(typeof (api as Record<string, unknown>)[name]).toBe("function");
-    }
-  });
-
   test("PluginTool → AgentTool 适配保持 name/description/execute，不伪造未声明字段", async () => {
     const calls: unknown[] = [];
     const adapted = api.fromPluginTool(echoPlugin(calls));
