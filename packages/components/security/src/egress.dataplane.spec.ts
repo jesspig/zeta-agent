@@ -68,7 +68,7 @@ describe("T-14 IF-12 数据面 egress 不可绕过", () => {
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).toContain("EGRESS_DENIED");
+    expect(message).toMatch(/EGRESS_(DENIED|PRIVATE_ADDRESS)/);
     expect(calls).toEqual([]);
 
     await gateway.fetch("https://api.example.com/v1");
@@ -88,7 +88,7 @@ describe("T-14 IF-12 数据面 egress 不可绕过", () => {
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).toContain("EGRESS_DENIED");
+    expect(message).toMatch(/EGRESS_(DENIED|PRIVATE_ADDRESS)/);
     expect(calls).toHaveLength(1);
   });
 

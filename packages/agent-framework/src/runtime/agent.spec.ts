@@ -12,9 +12,9 @@ const userMessage: AgentMessage = { role: "user", content: "hi" };
 const assistantMessage: AgentMessage = { role: "assistant", content: "ok" };
 
 describe("T-13 AgentEvent 与订阅屏障", () => {
-  test("AgentEvent 恰好 10 个变体且含 3 个独立 tool_execution 事件", () => {
-    expect(AGENT_EVENT_TYPES).toHaveLength(10);
-    expect(new Set(AGENT_EVENT_TYPES).size).toBe(10);
+  test("AgentEvent 恰好 11 个变体且含 3 个独立 tool_execution 事件", () => {
+    expect(AGENT_EVENT_TYPES).toHaveLength(11);
+    expect(new Set(AGENT_EVENT_TYPES).size).toBe(11);
     expect(AGENT_EVENT_TYPES.filter((type) => type.startsWith("tool_execution_"))).toEqual([
       "tool_execution_start",
       "tool_execution_update",

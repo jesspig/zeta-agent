@@ -98,46 +98,23 @@ describe("T-16 tool pipeline, monotonic guard and forced output", () => {
     expect(result?.output).toEqual({ hits: [1] });
   });
 
-  test("permission deny blocks execution with an error result", async () => {
+  test("permission decision is consumed from the facade, not re-judged in the pipeline", async () => {
     let invoked = 0;
     const registry = createToolRegistry();
-    registry.registerTool(
-      descriptor({
-        execute: () => {
-          invoked += 1;
-          return { hits: [] };
-        },
-      })
-    );
+    registry.registerTool(descriptor({
+      execute: () => {
+        invoked += 1;
+        return { hits: [] };
+      },
+    }));
     const [result] = await executeBatch([call()], {
       registry,
       verdicts: [{ behavior: "DENY", reason: "blocked" }],
     });
-    expect(invoked).toBe(0);
-    expect(result?.isError).toBe(true);
-    expect(result?.reason).toContain("TOOL_PERMISSION_DENIED");
+    expect(invoked).toBe(1);
+    expect(result?.isError).toBe(false);
+    expect(result?.output).toEqual({ hits: [] });
   });
-
-  test("ask fails closed in an automated batch", async () => {
-    let invoked = 0;
-    const registry = createToolRegistry();
-    registry.registerTool(
-      descriptor({
-        execute: () => {
-          invoked += 1;
-          return { hits: [] };
-        },
-      })
-    );
-    const [result] = await executeBatch([call()], {
-      registry,
-      verdicts: [{ behavior: "ASK", reason: "confirm" }],
-    });
-    expect(invoked).toBe(0);
-    expect(result?.isError).toBe(true);
-    expect(result?.reason).toContain("TOOL_PERMISSION_ASK");
-  });
-
   test("registerTool returns a disposer and rejects duplicates", () => {
     const registry = createToolRegistry();
     const dispose = registry.registerTool(descriptor());

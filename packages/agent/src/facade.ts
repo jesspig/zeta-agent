@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { checkEgress, stableHash } from "./facade/egress";
+import { authorizeToolCall } from "./facade/permission";
 import {
   asNextTurnUpdate,
   createEventStream,
@@ -419,67 +421,6 @@ function defaultLoggerOptions(): LoggerOptions {
 }
 
 /** 与 @zeta-agent/security 默认审计哈希一致（FNV-1a 32），用于本地链校验与摘要。 */
-function stableHash(input: string): string {
-  let value = 2166136261;
-  for (let index = 0; index < input.length; index += 1) {
-    value ^= input.charCodeAt(index);
-    value = Math.imul(value, 16777619);
-  }
-  return (value >>> 0).toString(16);
-}
-
-/**
- * 从发射工具参数推导 egress 目标（T-16 步骤 3）：覆盖不携带 url 参数的出站调用——
- * target{host,port} / url / endpoint / baseUrl / hostname / host+port / domain / server
- * 逐一尝试；URL 走数据面归一化（协议白名单 + 默认端口补齐）。无法推导时返回
- * undefined（fail-closed：不携带可推导目标的调用按无出站处理，由白名单裁决兜底）。
- */
-function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
-  const target = args.target;
-  if (typeof target === "object" && target !== null) {
-    const record = target as { readonly host?: unknown; readonly port?: unknown };
-    if (typeof record.host === "string" && record.host.length > 0 && typeof record.port === "number") {
-      return { host: record.host, port: record.port };
-    }
-  }
-  const hostPort = args.host;
-  if (typeof hostPort === "string" && hostPort.length > 0 && typeof args.port === "number") {
-    return { host: hostPort, port: args.port };
-  }
-  for (const key of ["url", "endpoint", "baseUrl", "hostname", "domain", "server"] as const) {
-    const value = args[key];
-    if (typeof value !== "string" || value.length === 0) continue;
-    try {
-      // 数据面统一归一化：http/https 白名单 + 默认端口；非法输入 fail-closed。
-      return resolveEgressTarget(
-        value.includes("://") ? value : `https://${value}`
-      );
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-type EgressVerdict =
-  | { readonly status: "none" }
-  | { readonly status: "allowed"; readonly target: EgressTarget }
-  | { readonly status: "denied" };
-
-/**
- * 对所有工具调用统一做 egress 判定，而不只限发射工具。
- * 没有携带网络目标参数的调用无外联可校验（none）；
- * 一旦携带 url/target 却无法解析或未获策略允许，则 fail-closed 拒绝。
- */
-function checkEgress(args: Readonly<Record<string, unknown>>, policy: EgressPolicy): EgressVerdict {
-  const hasNetworkArg =
-    typeof args.url === "string" ||
-    (typeof args.target === "object" && args.target !== null);
-  if (!hasNetworkArg) return { status: "none" };
-  const target = deriveEgressTarget(args);
-  if (target === undefined || !isEgressAllowed(policy, target)) return { status: "denied" };
-  return { status: "allowed", target };
-}
 
 /** 运行时识别隔离插件：品牌字段与隔离求值器一一对应，不能靠字符串猜测。 */
 function isIsolatedPlugin(value: AgentPlugin): value is AgentPlugin & IsolatedPlugin {
@@ -1336,6 +1277,7 @@ export function createAgent(options: AgentOptions = {}): Agent {
   /** 当前回合是否使用了 provider 原生 tool_calls（决定是否自动续跑消费工具结果）。 */
   let lastTurnHadNativeTools = false;
   let lastRunMessages: readonly AgentMessage[] = [];
+  let lastRunError: { readonly code: string; readonly message: string } | undefined;
 
   // 插件 API 的工具/身份集合仍用 map 做快照；hook 的真实生产路径统一由 pluginManager 负载。
   interface PluginToolEntry {
@@ -1954,43 +1896,24 @@ export function createAgent(options: AgentOptions = {}): Agent {
     if (toolSignal?.aborted === true || activeSignal?.aborted === true) {
       return { block: true, reason: "ABORTED" };
     }
-    if (permissionGate !== undefined) {
-      const decision = await permissionGate.authorize(permissionStage, name, args);
-      if (decision.behavior !== "ALLOW") {
-        const reason = decision.reason ?? "PERMISSION_DENIED";
-        let approved = false;
-        let state: ApprovalState = "unavailable";
-        if (decision.behavior === "ASK") {
-          const resolved = await resolveApproval(permissionStage, name, args, reason, toolSignal);
-          approved = resolved.approved;
-          state = resolved.state;
-        }
-        if (!approved) {
-          const decisionName = state === "cancelled" ? "PERMISSION_CANCELLED" : "PERMISSION_DENIED";
-          recordAudit(name, argsDigest, decisionName, reason, input.call.id);
-          fiberLogger.warn(`${decisionName} stage=${permissionStage} tool=${name} reason=${reason}`);
-          return { block: true, reason: `PERMISSION_DENIED: ${reason}` };
-        }
-        recordAudit(name, argsDigest, "ASK_APPROVED", reason, input.call.id);
+    const subject = { stage: permissionStage, tool: name, input: args };
+    const decision = await authorizeToolCall(
+      subject,
+      permissionPolicy,
+      permissionGate === undefined ? undefined : (s) => permissionGate.authorize(s.stage, s.tool, s.input)
+    );
+    if (decision.behavior !== "ALLOW") {
+      const reason = decision.reason ?? "PERMISSION_DENIED";
+      const approved = decision.behavior === "ASK"
+        ? (await resolveApproval(permissionStage, name, args, reason, toolSignal)).approved
+        : false;
+      if (!approved) {
+        const decisionName = decision.behavior === "ASK" ? "PERMISSION_CANCELLED" : "PERMISSION_DENIED";
+        recordAudit(name, argsDigest, decisionName, reason, input.call.id);
+        fiberLogger.warn(`${decisionName} stage=${permissionStage} tool=${name} reason=${reason}`);
+        return { block: true, reason: `PERMISSION_DENIED: ${reason}` };
       }
-    }
-    if (permissionPolicy !== undefined) {
-      const verdict = evaluatePermissionPolicy(permissionPolicy, {
-        stage: permissionStage,
-        tool: name,
-        input: args,
-      });
-      if (verdict.behavior === "DENY" || verdict.behavior === "ASK") {
-        let approved = false;
-        if (verdict.behavior === "ASK") {
-          approved = (await resolveApproval(permissionStage, name, args, verdict.reason, toolSignal)).approved;
-        }
-        if (!approved) {
-          const reason = verdict.reason ?? "POLICY_DENIED";
-          recordAudit(name, argsDigest, `TOOL_POLICY_${verdict.behavior}`, reason, input.call.id);
-          return { block: true, reason: `TOOL_POLICY_${verdict.behavior}: ${reason}` };
-        }
-      }
+      recordAudit(name, argsDigest, "ASK_APPROVED", reason, input.call.id);
     }
     const egress = checkEgress(args, egressPolicy);
     if (egress.status === "denied") {
@@ -2520,15 +2443,9 @@ export function createAgent(options: AgentOptions = {}): Agent {
     try {
       await runLoop(runtime);
     } catch (error) {
-      const message: AgentMessage = {
-        role: "assistant",
-        content: `Error: ${error instanceof Error ? error.message : String(error)}`,
-      };
-      await stream.emit({ type: "message_start", message }, signal);
-      await stream.emit({ type: "message_end", message }, signal);
-      await stream.emit({ type: "turn_end", message, toolResults: [] }, signal);
-      await stream.emit({ type: "agent_end", messages: stream.getState().messages.slice(initialMessageCount) }, signal);
-    } finally {
+      const message = error instanceof Error ? error.message : String(error);
+      lastRunError = { code: "AGENT_RUN_FAILED", message };
+      await stream.emit({ type: "run_error", error: lastRunError }, signal);
       unsubscribeCompaction?.();
     }
     const allMessages = stream.getState().messages;
