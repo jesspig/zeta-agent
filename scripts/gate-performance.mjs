@@ -30,7 +30,6 @@ const groups = [
     id: "perf-reload",
     name: "插件/HMR reload 耗时",
     files: [
-      "packages/agent/src/extensions/hot-reload.e2e.spec.ts",
     ],
   },
   {
