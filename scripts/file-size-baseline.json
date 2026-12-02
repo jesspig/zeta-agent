@@ -3,24 +3,6 @@
   "sourceLimit": 500,
   "testLimit": 900,
   "files": {
-    "packages/agent/src/facade.ts": 2915,
-    "packages/tui/src/runtime.tsx": 1018,
-    "packages/components/security/src/backend.local-safe.ts": 1012,
-    "packages/agent-framework/src/runtime/invariants.spec.ts": 999,
-    "packages/agent-framework/src/tools/pipeline.ts": 793,
-    "packages/agent-framework/src/plugins/isolated-evaluator.ts": 784,
-    "packages/framework/src/loader/hmr.ts": 770,
-    "packages/framework/src/objects/host.ts": 717,
-    "scripts/acceptance-report.mjs": 649,
-    "packages/framework/src/context.ts": 633,
-    "packages/deploy/src/daemon.ts": 623,
-    "apps/zeta-cli/src/index.ts": 619,
-    "packages/agent/src/session/sqlite-store.ts": 595,
-    "packages/components/cordis/src/fiber.ts": 595,
-    "packages/tui/src/components/editor.tsx": 575,
-    "packages/agent/src/tenant/experience.ts": 562,
-    "packages/components/observability/src/index.ts": 556,
-    "packages/components/security/src/backend.ts": 547,
-    "packages/agent/src/session/jsonl-store.ts": 546
+    "packages/components/security/src/backend.ts": 547
   }
 }

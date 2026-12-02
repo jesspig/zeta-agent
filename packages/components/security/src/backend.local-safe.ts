@@ -44,6 +44,7 @@ import {
   type StructuredResult,
   type StructuredShellBackend,
 } from "./backend";
+export { confinedPath } from "./path-boundary";
 import type { LocalSafeBackendOptions } from "./backend.local-safe.types";
 import { createLocalSafeContext } from "./backend.local-safe.context";
 import { createLocalSafeFileBackend } from "./backend.local-safe.file";
