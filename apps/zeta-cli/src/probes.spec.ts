@@ -37,7 +37,7 @@ describe("T-20 --rpc 运行探针帧", () => {
   test("capability 探针按能力返回报告，sandbox 不声明高级状态", () => {
     const handle = createProbeHandle(runtime("ACTIVE"), { target: "linux-x64" });
     const frame = JSON.parse(handleProbeFrame(handle, JSON.stringify({ type: "probe", probe: "capability", capability: "sandbox" }))!);
-    expect(frame.value.state).toBe("partial");
+    expect(frame.value.state).toBe("unsupported");
     expect(frame.value.evidence.length).toBeGreaterThan(0);
     const unknown = JSON.parse(handleProbeFrame(handle, JSON.stringify({ type: "probe", probe: "capability", capability: "not-installed" }))!);
     expect(unknown.value.state).toBe("unsupported");

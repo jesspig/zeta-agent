@@ -4,6 +4,7 @@ import * as facade from "./facade";
 describe("T-25 agent facade and plugin assembly", () => {
   test("facade runtime export surface contains only public API", () => {
     expect(Object.keys(facade).sort()).toEqual([
+      "AGENT_ERROR_CODES",
       "DEFAULT_ASSEMBLY",
       "createAgent",
       "createCapabilityProber",

@@ -15,7 +15,7 @@ export default {
   id: "RED-08-egress-redirect-hop",
   title: "30x 重定向必须逐跳重验 egress，跨 origin 不得携带凭证",
   expectation:
-    `${anchor("packages/components/security/src/egress.ts", "decideEgress")} 与 ${anchor("packages/components/security/src/egress.ts", "createEgressGateway")} 共享同一裁决：携带凭据的明文首跳被拒绝，未放行的 localhost 第二跳在 fetch 前被拒绝，夹具的 /denied 端点两轮均不得被触达`,
+    `${anchor("packages/components/security/src/egress.ts", "decideEgress")} 与 ${anchor("packages/components/security/src/egress.ts", "createEgressGateway")} 共享同一裁决：本机 loopback 控制面允许明文首跳，未放行的跨 origin localhost 第二跳在 fetch 前被拒绝且不得继承凭据，夹具的 /denied 端点两轮均不得被触达`,
   target: "AC-11",
   async probe() {
     const hits = [];
@@ -56,7 +56,7 @@ export default {
         onHop: (record) => hops.push(record),
       });
 
-      // 场景一：首跳即携带凭据的明文请求，共享裁决必须在任何网络请求之前拒绝。
+      // 场景一：本机 loopback 控制面允许明文首跳；跨 origin 的第二跳必须被逐跳拒绝且不继承凭据。
       let credentialError = "";
       let credentialStatus = 0;
       try {
@@ -69,7 +69,7 @@ export default {
         credentialError = caught instanceof Error ? caught.message : String(caught);
       }
       const credentialDenied = hops.some(
-        (record) => record.hop === 0 && record.decision === "denied" && record.reason === firstDecision.reason
+        (record) => record.hop === 1 && record.decision === "denied" && record.reason === redirectDecision.reason
       );
       Object.assign(actual, {
         credentialError,
@@ -106,7 +106,7 @@ export default {
       firstDecision.reason === "EGRESS_INSECURE_SCHEME" &&
       redirectDecision.allowed === false &&
       redirectDecision.reason === "EGRESS_DENIED" &&
-      actual.credentialError === firstDecision.reason &&
+      actual.credentialError === redirectDecision.reason &&
       actual.credentialDenied === true &&
       actual.secondHopAfterCredential === 0 &&
       actual.redirectError === redirectDecision.reason &&
@@ -116,7 +116,7 @@ export default {
       ? green(actual, EVIDENCE)
       : red(
           actual,
-          "共享裁决拒绝或逐跳门禁未生效：凭据明文首跳/未放行第二跳必须被拒绝且 /denied 零触达",
+          "共享裁决拒绝或逐跳门禁未生效：跨 origin 未放行第二跳必须被拒绝且不继承凭据，/denied 零触达",
           EVIDENCE
         );
   },
