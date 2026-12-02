@@ -2,12 +2,13 @@
  * 显式装配上下文：createAgent 的各职责阶段只通过这个 per-agent 对象共享状态。
  * 字段由阶段按原初始化顺序填齐；不引入任何模块级可变单例。
  */
-import { aggregateUsage, createEventStream, createInitialState, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
+import { aggregateUsage, createEventStream, createInitialState, DEFAULT_PLUGIN_REALM, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
 import { createApprovalBroker, type ApprovalBroker } from "../plugins/permissions/approval";
 import type { SessionStore } from "../session/store";
 import type { TenantScope } from "../tenant/governance";
 import { resolveAssemblyProfile } from "../assembly/builtins";
 import { defaultSecurityBackend } from "./plugin-review";
+import { createContributionContext } from "./contribution-context";
 import { resolveStructuredBackend } from "@zeta-agent/security";
 import { replayCommittedTranscript, projectionMessages, type RestoredTranscript } from "./transcript";
 import { DEFAULT_EMISSION_TOOLS } from "./assembly";
@@ -49,6 +50,9 @@ export function createAgentContext(options: AgentOptions) {
   const approvalBroker: ApprovalBroker = createApprovalBroker(options.approvalChannel);
   const emissionPolicy = options.emissionPolicy ?? "withhold";
   const baseEmissionTools = options.emissionTools ?? (emissionPolicy === "direct" ? [] : DEFAULT_EMISSION_TOOLS);
+
+  const contributionRealm = tenantScope?.realm ?? DEFAULT_PLUGIN_REALM;
+  const contributionContext = createContributionContext(contributionRealm);
 
   const ctx = {
     options,
@@ -100,7 +104,10 @@ export function createAgentContext(options: AgentOptions) {
     spanPipeline: undefined as any,
     spanCollector: undefined as unknown as SpanCollectorHandle | undefined,
     activeRun: undefined as any,
+    contributionContext,
     pluginTools: undefined as any,
+    pluginToolsRegistry: undefined as any,
+    declaredLoadoutRegistry: undefined as any,
     declaredLoadout: undefined as any,
     pluginManager: undefined as unknown as import('@zeta-agent/agent-framework').AgentPluginManager,
     events: undefined as any,

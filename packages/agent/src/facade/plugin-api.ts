@@ -67,8 +67,18 @@ export function createPluginApi(ctx: AgentContext): PluginApiSurface {
       return ctx.registerHook<unknown>("streamFn", (input) => fn(input));
     },
     declareToolLoadout(tools) {
-      ctx.declaredLoadout.clear();
-      for (const tool of tools) ctx.declaredLoadout.set(tool.name, tool);
+      const registry = ctx.declaredLoadoutRegistry;
+      const names = new Set(tools.map((tool) => tool.name));
+      for (const slot of registry.snapshot(ctx.defaultRealm)) {
+        if (!names.has(slot.name)) slot.value.dispose();
+      }
+      for (const tool of tools) {
+        const existing = registry.resolve(tool.name, ctx.defaultRealm);
+        if (existing !== undefined) existing.value.dispose();
+        const entry = { tool, dispose: () => {} };
+        const dispose = registry.register({ name: tool.name, realm: ctx.defaultRealm, replaceable: true, value: entry });
+        Object.assign(entry, { dispose });
+      }
     },
     // T-25：Context（framework）缺 core 新增的 use/set/onDispose——经 createCoreContext 适配补齐（base 代理）。
     useContext: () => {

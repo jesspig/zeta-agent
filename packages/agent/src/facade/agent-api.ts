@@ -90,6 +90,8 @@ export function createAgentApi(ctx: AgentContext): Agent {
         await ctx.toolLeases.close();
         await drainLeases(ctx);
         ctx.pluginManager.disposeAll();
+        await ctx.contributionContext.fiber.remove();
+        await ctx.contributionContext.context.dispose();
         for (const state of [...ctx.hotGenerations.values()]) {
           state.status = "RETIRING";
           ctx.retireIfIdle(state);

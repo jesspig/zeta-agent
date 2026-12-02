@@ -25,7 +25,8 @@
     "./tools/pipeline": "./src/tools/pipeline.ts",
     "./tools/parallel": "./src/tools/parallel.ts",
     "./tools/types": "./src/tools/types.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./plugins/keys": "./src/plugins/keys.ts"
   },
   "dependencies": {
     "@zeta-agent/framework": "workspace:*",

@@ -9,6 +9,7 @@ export * from "./plugins/types";
 export * from "./plugins/hook-chain";
 export * from "./plugins/manager";
 export * from "./plugins/registry";
+export * from "./plugins/keys";
 export * from "./plugins/contribution-host";
 export * from "./plugins/plugin-source";
 export * from "./plugins/isolated-evaluator";
