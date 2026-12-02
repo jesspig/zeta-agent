@@ -56,7 +56,7 @@ import {
   type InstalledResource,
 } from "./manifest";
 import { createCapabilityProber } from "./capability-probes";
-import { diagnoseCapabilities } from "./profile";
+import { diagnoseCapabilities, reportsFromBackend } from "./profile";
 import { diagnoseProfilePolicy, policyForProfile } from "./profile-policy";
 import {
   createRuntimeProtocol,
