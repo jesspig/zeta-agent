@@ -17,7 +17,6 @@ const facades = {
   tui: ["./slots", "./signal", "./virtual", "./hud", "./frame-state", "./backend", "./runtime"],
   components: [],
   deploy: [],
-  testing: [],
 };
 
 const failures = [];
