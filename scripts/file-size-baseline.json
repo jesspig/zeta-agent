@@ -2,7 +2,5 @@
   "note": "行数棘轮基线：只允许下降。shrink 表示当前低于基线、可 --update 收紧。",
   "sourceLimit": 500,
   "testLimit": 900,
-  "files": {
-    "packages/components/security/src/backend.ts": 547
-  }
+  "files": {}
 }
