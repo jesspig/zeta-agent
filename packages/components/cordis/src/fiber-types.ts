@@ -20,7 +20,7 @@ export interface GuardTimeoutDiagnostic {
 }
 
 export function key<T = unknown>(name: string): CoeffectKey<T> {
-  return { namespace: "@zeta-agent/testing", name, symbol: Symbol(name) } as CoeffectKey<T>;
+  return { namespace: "@zeta-agent/cordis", name, symbol: Symbol(name) } as CoeffectKey<T>;
 }
 
 export interface FiberSpec {

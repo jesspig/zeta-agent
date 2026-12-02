@@ -30,16 +30,13 @@ describe("U-03 真实状态栏", () => {
       expect(setup.captureCharFrame()).not.toContain("ready");
 
       source.emit({ type: "agent_start" });
-      await Bun.sleep(0);
       await setup.waitForFrame((frame) => frame.includes("streaming"));
 
       source.emit({ type: "turn_start" });
-      await Bun.sleep(0);
       await setup.waitForFrame((frame) => frame.includes("working"));
 
       source.emit({ type: "turn_end", message: { role: "assistant", content: "ok" } as never, toolResults: [] });
       source.emit({ type: "agent_end", messages: [] });
-      await Bun.sleep(0);
       await setup.waitForFrame((frame) => frame.includes("idle") && !frame.includes("working"));
     } finally {
       setup.renderer.destroy();
@@ -97,7 +94,7 @@ describe("U-03 真实状态栏", () => {
       expect(setup.captureCharFrame()).toContain("ctx 0%");
       const messages = Array.from({ length: 10 }, () => ({ role: "user", content: "x" }));
       source.emit({ type: "agent_end", messages: messages as never });
-      await Bun.sleep(0);
+      await setup.waitForFrame((frame) => frame.includes("ctx 0%"));
       expect(setup.captureCharFrame()).toContain("ctx 0%");
     } finally {
       setup.renderer.destroy();

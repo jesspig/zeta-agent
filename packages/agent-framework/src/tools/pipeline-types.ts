@@ -7,7 +7,6 @@ import type {
   ToolExecutionConfig,
   ToolExecutionMode,
 } from "./types";
-import type { PermissionBehavior as _PB, PermissionGuard, PermissionVerdict } from "./permission-guard";
 import type { ToolDescriptor, ToolRegistry, ToolUpdate } from "./tool-registry";
 import type { ToolLease, ToolLeaseManager, ToolLeaseOutcome } from "./tool-leases";
 import type { TerminationController } from "./termination";
@@ -87,9 +86,6 @@ export interface BatchContext {
   readonly toolLeases?: ToolLeaseManager;
   /** 超时后等待工具确认终止的宽限期；超时未确认即返回 unknown。 */
   readonly timeoutConfirmationMs?: number;
-  readonly guard?: PermissionGuard;
-  readonly verdicts?: readonly PermissionVerdict[];
-  readonly bypass?: boolean;
   readonly clock?: () => number;
   readonly onUpdate?: (update: ToolUpdate) => void;
   readonly controller?: TerminationController;

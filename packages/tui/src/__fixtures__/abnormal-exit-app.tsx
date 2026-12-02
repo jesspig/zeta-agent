@@ -10,7 +10,7 @@ const handle = await renderTui({
   onExit() {},
 });
 try {
-  await Bun.sleep(400);
+  await new Promise((resolve) => setTimeout(resolve, 400));
   throw new Error("ABNORMAL_FIXTURE");
 } catch {
   await handle.destroy();

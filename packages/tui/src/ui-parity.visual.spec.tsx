@@ -4,7 +4,7 @@ import { ZetaApp } from "./runtime";
 import { createSignal, type EventSource } from "./signal";
 import type { AgentEvent } from "@zeta-agent/agent";
 
-function sourceWithEvents(events: readonly AgentEvent[]): EventSource {
+function sourceWithEvents(events: readonly AgentEvent[]): { source: EventSource; emitAll: () => void } {
   const s = createSignal<AgentEvent | null>(null);
   const source: EventSource = {
     subscribe(listener) {
@@ -14,10 +14,7 @@ function sourceWithEvents(events: readonly AgentEvent[]): EventSource {
       return off;
     },
   };
-  setTimeout(() => {
-    for (const e of events) s.set(e);
-  }, 50);
-  return source;
+  return { source, emitAll: () => { for (const e of events) s.set(e); } };
 }
 
 const noop = () => {};
@@ -25,7 +22,7 @@ const noop = () => {};
 test("UI 视觉验收：用户消息高亮块 + 双行 footer", async () => {
   const user = { role: "user" as const, content: "你好" };
   const assistant = { role: "assistant" as const, content: "你好！有什么可以帮你的吗？" };
-  const source = sourceWithEvents([
+  const { source, emitAll } = sourceWithEvents([
     { type: "agent_start" },
     { type: "turn_start" },
     { type: "message_start", message: user },
@@ -49,12 +46,10 @@ test("UI 视觉验收：用户消息高亮块 + 双行 footer", async () => {
     { width: 100, height: 30 },
   );
   try {
-    await Bun.sleep(120);
     await setup.renderOnce();
+    emitAll();
+    await setup.waitForFrame((frame) => frame.includes("你好") && frame.includes("ctx"));
     const frame = setup.captureCharFrame();
-    console.log("===== FRAME =====");
-    console.log(frame);
-    console.log("===== END =====");
     expect(frame).toContain("你好");
     // footer 双行：第一行含分支，第二行含 ctx
     expect(frame).toContain("ctx");

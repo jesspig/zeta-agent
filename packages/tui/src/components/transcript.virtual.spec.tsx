@@ -4,23 +4,12 @@ import { createSignal, type EventSource } from "../signal";
 import { ThemeProvider } from "../theme-context";
 import { Transcript } from "./transcript";
 
-async function probeNative(): Promise<boolean> {
-  try {
-    const solid = await import("@opentui/solid");
-    return typeof solid.testRender === "function";
-  } catch {
-    return false;
-  }
-}
-
-const nativeAvailable = await probeNative();
-
 function emptySource(): EventSource {
   const signal = createSignal<unknown>(null);
   return { subscribe: (listener) => signal.subscribe(() => {}) };
 }
 
-test.skipIf(!nativeAvailable)("10k-entry transcript keeps rendered nodes and frame time bounded", async () => {
+test("10k-entry transcript keeps rendered nodes and frame time bounded", async () => {
   const { testRender } = await import("@opentui/solid");
   const messages = Array.from(
     { length: 10_000 },

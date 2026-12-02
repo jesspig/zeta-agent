@@ -92,6 +92,14 @@ interface CommitHooks {
 const TABLES = new WeakSet<object>();
 let storeSeed = 0;
 
+/** 对外只暴露固定 PRAGMA 语句；名字必须命中白名单，禁止拼接任意 SQL。 */
+const PRAGMA_STATEMENTS: Readonly<Record<string, { readonly sql: string; readonly key: string }>> = Object.freeze({
+  journal_mode: { sql: "PRAGMA journal_mode", key: "journal_mode" },
+  synchronous: { sql: "PRAGMA synchronous", key: "synchronous" },
+  busy_timeout: { sql: "PRAGMA busy_timeout", key: "busy_timeout" },
+  user_version: { sql: "PRAGMA user_version", key: "user_version" },
+});
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -402,8 +410,10 @@ export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
     pragma: {
       enumerable: true,
       value(name: string): string | number {
-        const row = db.query(`PRAGMA ${name}`).get() as Record<string, unknown> | undefined;
-        const value = row?.[name];
+        const statement = PRAGMA_STATEMENTS[name];
+        if (statement === undefined) throw new Error(`PRAGMA_NOT_ALLOWED: ${name}`);
+        const row = db.query(statement.sql).get() as Record<string, unknown> | undefined;
+        const value = row?.[statement.key];
         return typeof value === "number" ? value : String(value ?? "");
       },
     },

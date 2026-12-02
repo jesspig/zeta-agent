@@ -38,7 +38,7 @@ test("切到 Key 字段后可整段粘贴长随机密钥", async () => {
     await setup.mockInput.pasteBracketedText(longKey);
     await setup.waitForFrame((frame) => frame.includes("*".repeat(longKey.length)));
     setup.mockInput.pressEnter();
-    await Bun.sleep(30);
+    await setup.waitForFrame(() => submitted !== undefined);
     expect(submitted).toEqual({ url: "https://api.example.com/v1", key: longKey });
   } finally {
     setup.renderer.destroy();
@@ -56,7 +56,7 @@ test("粘贴内容中的换行与转义序列被清理", async () => {
     await setup.mockInput.pasteBracketedText("abc\nxyz");
     await setup.waitForFrame((frame) => frame.includes("******"));
     setup.mockInput.pressEnter();
-    await Bun.sleep(30);
+    await setup.waitForFrame(() => submitted?.key === "abcxyz");
     expect(submitted?.key).toBe("abcxyz");
   } finally {
     setup.renderer.destroy();

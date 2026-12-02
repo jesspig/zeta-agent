@@ -22,7 +22,7 @@ test("长列表时光标停在可见范围内，确认项为屏幕上可见项",
     await setup.waitForFrame((f) => f.includes("Option 20"));
     const frame = setup.captureCharFrame();
     setup.mockInput.pressEnter();
-    await new Promise((r) => setTimeout(r, 30));
+    await setup.waitForFrame(() => chosen !== undefined);
     // 确认项必须在屏幕上可见
     expect(chosen).toBeDefined();
     expect(frame).toContain(`Option ${chosen!.slice(1)}`);

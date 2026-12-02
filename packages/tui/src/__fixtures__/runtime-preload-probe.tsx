@@ -8,7 +8,7 @@ try {
   await setup.renderOnce();
   const frame = setup.captureCharFrame();
   if (!frame.includes("New session started")) throw new Error(`UNEXPECTED_FRAME: ${frame}`);
-  console.log("RENDER_OK");
+  process.stdout.write("RENDER_OK\n");
 } finally {
   setup.renderer.destroy();
 }

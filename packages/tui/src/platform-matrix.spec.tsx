@@ -18,22 +18,25 @@ import {
   oscSequence,
 } from "./osc";
 
-async function probeNative(): Promise<boolean> {
-  try {
-    const solid = await import("@opentui/solid");
-    const core = await import("@opentui/core");
-    return typeof solid.testRender === "function" && typeof core.CliRenderer === "function";
-  } catch {
-    return false;
-  }
-}
-
-const nativeAvailable = await probeNative();
 const platforms: readonly SupportedPlatform[] = ["win32", "darwin", "linux"];
+type PlatformCase = "capability" | "osc" | "protocol" | "ime";
 
-describe("T-23 OSC / clipboard platform matrix", () => {
-  for (const platform of platforms) {
-    test(`${platform} emits safe OSC 52/9;4/7501/133 sequences`, () => {
+/**
+ * 唯一平台矩阵断言：三平台共用同一份判据，按场景参数化。
+ * 原分散在 pty.spec.ts 与各 describe 内的重复断言全部收敛到这里，测试条目一条未删。
+ */
+function assertPlatformMatrix(platform: SupportedPlatform, kind: PlatformCase): void {
+  switch (kind) {
+    case "capability": {
+      const cap = detectCapability({ platform, env: {}, nativeAvailable: true, ptyAvailable: true });
+      expect(cap.platform).toBe(platform);
+      expect(cap.nativeAvailable).toBe(true);
+      expect(cap.ptyAvailable).toBe(true);
+      expect(cap.skipNativeTests).toBe(false);
+      expect(cap.headlessSafe).toBe(true);
+      return;
+    }
+    case "osc": {
       const cap = detectCapability({ platform, env: {}, nativeAvailable: false, ptyAvailable: false });
       expect(cap.headlessSafe).toBe(true);
       const written: string[] = [];
@@ -51,13 +54,9 @@ describe("T-23 OSC / clipboard platform matrix", () => {
       expect(written[4]).toBe(oscHyperlink("https://example.com/a?b=1"));
       expect(() => reporter.link("javascript:alert(1)")).not.toThrow();
       expect(extractMarkdownLinks("[doc](https://example.com)")).toEqual(["https://example.com"]);
-    });
-  }
-});
-
-describe("T-23 mouse / paste / clipboard contract matrix", () => {
-  for (const platform of platforms) {
-    test(`${platform} exposes identical protocol toggles and backend clipboard`, () => {
+      return;
+    }
+    case "protocol": {
       expect(mouseTrackingSequence(true)).toContain("\x1b[?1006h");
       expect(mouseTrackingSequence(false)).toContain("\x1b[?1006l");
       expect(bracketedPasteSequence(true)).toBe("\x1b[?2004h");
@@ -79,23 +78,29 @@ describe("T-23 mouse / paste / clipboard contract matrix", () => {
       expect(copies).toEqual(["selected"]);
       expect(createBackendKeyEvent({ name: "a" }).name).toBe("a");
       handle.destroy();
-    });
-  }
-});
-
-describe("T-23 IME composition guard", () => {
-  for (const platform of platforms) {
-    test(`${platform} suppresses key bindings while composing`, () => {
+      return;
+    }
+    case "ime": {
       const key = { name: "d", ctrl: true, isComposing: true };
       expect(isImeCompositionKey(key)).toBe(true);
       expect(isImeCompositionKey({ name: "d", ctrl: true })).toBe(false);
       expect(isImeCompositionKey({ name: "process", isComposing: true })).toBe(false);
-    });
+      return;
+    }
+  }
+}
+
+describe("T-23 平台矩阵（单一参数化断言）", () => {
+  for (const platform of platforms) {
+    test(`${platform} reports stable capability flags`, () => assertPlatformMatrix(platform, "capability"));
+    test(`${platform} emits safe OSC 52/9;4/7501/133 sequences`, () => assertPlatformMatrix(platform, "osc"));
+    test(`${platform} exposes identical protocol toggles and backend clipboard`, () => assertPlatformMatrix(platform, "protocol"));
+    test(`${platform} suppresses key bindings while composing`, () => assertPlatformMatrix(platform, "ime"));
   }
 });
 
 describe("T-23 native overlay frame (conditional)", () => {
-  test.skipIf(!nativeAvailable)("overlay renders and resizes without crashing native", async () => {
+  test("overlay renders and resizes without crashing native", async () => {
     const { testRender } = await import("@opentui/solid");
     const { ConfirmOverlay } = await import("./components/overlay");
     const setup = await testRender(() => <ConfirmOverlay message="确认退出" onConfirm={() => {}} onCancel={() => {}} />, {

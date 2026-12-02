@@ -63,7 +63,10 @@ describe("T-05 主题增强", () => {
     reloader.notify();
     reloader.notify();
     expect(triggers).toBe(0);
-    await Bun.sleep(50);
+    const deadline = Date.now() + 1_000;
+    while (triggers === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     expect(triggers).toBe(1);
     reloader.dispose();
 

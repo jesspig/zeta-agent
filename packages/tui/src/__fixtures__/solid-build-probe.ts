@@ -1,2 +1,2 @@
 const solid = await import("solid-js");
-console.log(solid.createMemo.toString().includes("Owner = createOwner()") ? "SERVER" : "CLIENT");
+process.stdout.write((solid.createMemo.toString().includes("Owner = createOwner()") ? "SERVER" : "CLIENT") + "\n");

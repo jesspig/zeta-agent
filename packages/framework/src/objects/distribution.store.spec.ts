@@ -27,6 +27,13 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+test("PRAGMA 只接受白名单固定语句，拼接名失败关闭", () => {
+  const store = tracked(openSqliteStore({ path: tempPath() }));
+  expect(store.pragma("journal_mode")).toBe("wal");
+  expect(Number(store.pragma("synchronous"))).toBe(2);
+  expect(() => store.pragma("journal_mode; DROP TABLE meta")).toThrow("PRAGMA_NOT_ALLOWED");
+});
+
 describe("T-19/store: 多文档原子事务与 group commit", () => {
   test("同事务多文档全部提交；before/during 故障零部分提交", async () => {
     const store = openStore();
