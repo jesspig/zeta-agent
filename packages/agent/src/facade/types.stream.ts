@@ -33,6 +33,24 @@ export interface AgentToolSchema {
 }
 
 /** provider 流式块：纯文本字符串为兼容形态；对象形态携带推理与工具调用。 */
+
+export interface AgentRunError {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** 运行结果：保留数组调用兼容性，同时提供判别字段，失败不再靠文本嗅探。 */
+export interface RunResult extends ReadonlyArray<AgentMessage> {
+  readonly ok: boolean;
+  readonly error?: AgentRunError;
+}
+
+export function createRunResult(messages: readonly AgentMessage[], error?: AgentRunError): RunResult {
+  const result = [...messages] as AgentMessage[] & { ok?: boolean; error?: AgentRunError };
+  result.ok = error === undefined;
+  if (error !== undefined) result.error = error;
+  return result as RunResult;
+}
 export type AgentStopReason = "stop" | "length" | "error" | "aborted";
 
 export interface AgentUsage {

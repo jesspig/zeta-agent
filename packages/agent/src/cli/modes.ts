@@ -54,7 +54,7 @@ export function decodeRpcFrame(line: string): Record<string, unknown> {
   return parsed;
 }
 
-/** 检测 facade 在回合失败时编码进 assistant 消息的 Error 文本。 */
+/** 兼容旧 transcript 的文本识别；生产判定已改用 RunResult.ok。 */
 export function detectRunError(messages: readonly AgentMessage[]): boolean {
   return messages.some(
     (m) => m.role === "assistant" && typeof m.content === "string" && m.content.startsWith("Error:")

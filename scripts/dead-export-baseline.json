@@ -108,6 +108,7 @@
     "packages/agent/src/commands/registry.ts#CommandResult": "packages/agent/src/commands/registry.ts",
     "packages/agent/src/commands/registry.ts#ParsedCommand": "packages/agent/src/commands/registry.ts",
     "packages/agent/src/facade/assembly.ts#builtinTools": "packages/agent/src/facade/assembly.ts",
+    "packages/agent/src/facade/contribution-context.ts#RegistryView": "packages/agent/src/facade/contribution-context.ts",
     "packages/agent/src/facade/egress.ts#deriveEgressTarget": "packages/agent/src/facade/egress.ts",
     "packages/agent/src/facade/egress.ts#EgressVerdict": "packages/agent/src/facade/egress.ts",
     "packages/agent/src/facade/run.ts#toToolSchema": "packages/agent/src/facade/run.ts",

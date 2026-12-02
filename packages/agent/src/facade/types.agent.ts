@@ -228,8 +228,8 @@ export interface AgentCompactionHandle {
 }
 
 export interface Agent extends PluginApiSurface {
-  prompt(text: string, signal?: AbortSignal): Promise<readonly AgentMessage[]>;
-  continue(signal?: AbortSignal): Promise<readonly AgentMessage[]>;
+  prompt(text: string, signal?: AbortSignal): Promise<import("./types.stream").RunResult>;
+  continue(signal?: AbortSignal): Promise<import("./types.stream").RunResult>;
   /** 运行中注入 steer 消息：下一轮轮首进入 transcript，无需等待新 prompt。 */
   steer(message: AgentMessage): void;
   /** 运行中注入 followUp 消息：按队列语义留到下一次轮首消费。 */

@@ -56,6 +56,8 @@ export interface AgentSignals {
   readonly toolStates: Signal<ReadonlyMap<string, ToolState>>;
   readonly completedTools: Signal<readonly ToolResultMessage[]>;
   readonly statusMessage: Signal<StatusMessage>;
+  /** run_error 事件的结构化载荷；UI 可据此显示失败码与消息。 */
+  readonly runError: Signal<{ readonly code: string; readonly message: string } | null>;
   /** 统一时间线：用户/助手/工具按发生顺序内联排列。 */
   readonly timeline: Signal<TimelineState>;
   dispose(): void;
@@ -75,6 +77,7 @@ export function createAgentSignals(source: EventSource): AgentSignals {
   const toolStates = createSignal<ReadonlyMap<string, ToolState>>(new Map<string, ToolState>());
   const completedTools = createSignal<readonly ToolResultMessage[]>([]);
   const statusMessage = createSignal<StatusMessage>(null);
+  const runError = createSignal<{ readonly code: string; readonly message: string } | null>(null);
   const timeline = createSignal<TimelineState>(createTimelineState());
 
   const dispose = source.subscribe((event) => {
@@ -138,6 +141,8 @@ export function createAgentSignals(source: EventSource): AgentSignals {
         break;
       }
     case "run_error":
+      runError.set(event.error);
+      status.set("idle");
       break;
       case "tool_execution_end": {
         const nextPending = new Set(pendingTools());
@@ -173,6 +178,7 @@ export function createAgentSignals(source: EventSource): AgentSignals {
     toolStates,
     completedTools,
     statusMessage,
+    runError,
     timeline,
     dispose,
   };
