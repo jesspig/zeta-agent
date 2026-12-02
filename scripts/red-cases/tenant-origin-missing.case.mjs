@@ -2,9 +2,10 @@ import { createTenantGovernance } from "../../packages/agent/src/tenant/governan
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/components/capabilities/src/principal.ts:33-41（缺 spaceId 时回退 default）、packages/agent/src/tenant/governance.ts:134-142（resolve({}) 静默解析默认租户）";
+  "packages/components/capabilities/src/principal.ts（缺 spaceId 时回退 default）、packages/agent/src/tenant/governance.ts（resolve({}) 静默解析默认租户）";
 
 export default {
+  expected: "green",
   id: "RED-07-tenant-origin-missing",
   title: "缺少 origin/spaceId 的租户解析必须拒绝，不能回退默认租户",
   expectation: "governance.resolve({}) 抛出显式的失败关闭错误（如 TENANT_ORIGIN_REQUIRED），不返回默认 scope",

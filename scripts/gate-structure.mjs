@@ -1,0 +1,51 @@
+import { join } from "node:path";
+import { makeGate, readConfig, run, writeGates } from "./gate-lib.mjs";
+
+// 结构门：把「500 行上限」与「零调用导出棘轮」变成可执行检查。
+// 两个子检查各自读基线，只允许下降；违规时退出码非零，本门判 fail。
+const config = readConfig();
+const structure = config.structure ?? {};
+const sizeBaseline = structure.fileSizeBaseline ?? "scripts/file-size-baseline.json";
+const deadBaseline = structure.deadExportBaseline ?? "scripts/dead-export-baseline.json";
+
+const gates = [];
+
+const size = run("bun", ["scripts/check-file-size.mjs", "--baseline", sizeBaseline]);
+gates.push(
+  makeGate({
+    id: "structure:file-size",
+    category: "structure",
+    name: `非测试文件不超过 ${structure.fileSizeLimit ?? 500} 行（棘轮）`,
+    status: size.code === 0 ? "pass" : "fail",
+    scope: "local",
+    detail: size.code === 0 ? "存量超限文件与基线一致，无新增、无反弹" : "存在新增超限或行数反弹",
+    exitCode: size.code,
+    durationMs: size.durationMs,
+    evidence: [
+      { kind: "command", ref: "bun scripts/check-file-size.mjs" },
+      { kind: "file", ref: sizeBaseline },
+    ],
+  })
+);
+
+const dead = run("bun", ["scripts/check-dead-exports.mjs", "--baseline", deadBaseline]);
+gates.push(
+  makeGate({
+    id: "structure:dead-export",
+    category: "structure",
+    name: "导出必须存在调用方（棘轮）",
+    status: dead.code === 0 ? "pass" : "fail",
+    scope: "local",
+    detail: dead.code === 0 ? "存量零调用导出与基线一致，无新增" : "新增零调用导出",
+    exitCode: dead.code,
+    durationMs: dead.durationMs,
+    evidence: [
+      { kind: "command", ref: "bun scripts/check-dead-exports.mjs" },
+      { kind: "file", ref: deadBaseline },
+    ],
+  })
+);
+
+writeGates("structure", gates);
+for (const item of gates) console.log(`${item.status.toUpperCase()} ${item.id}: ${item.detail}`);
+if (gates.some((item) => item.status === "fail")) process.exit(1);

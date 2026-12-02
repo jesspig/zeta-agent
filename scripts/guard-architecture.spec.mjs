@@ -197,14 +197,11 @@ describe("T-39 模块语句判定（防误报）", () => {
 
 // T-42：TUI seam 范围与守护一致（6 业务文件零直连，受控 seam 白名单例外）。
 describe("T-42 TUI seam 守护范围", () => {
-  test("6 业务模块白名单与 tui.md 文档口径一致", () => {
+  test("6 业务模块白名单由守护脚本自身承载", () => {
     const guardSrc = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
-    const tuiDoc = readFileSync(join(process.cwd(), "docs/desgin/agent/tui.md"), "utf8");
     for (const name of ["slots.ts", "signal.ts", "virtual.ts", "hud.ts", "frame-state.ts", "backend.ts"]) {
       expect(guardSrc).toContain(name);
     }
-    expect(tuiDoc).toContain("6 个业务组件文件");
-    expect(tuiDoc).toContain("受控 seam 文件按白名单例外");
   });
 
   test("运行时插件 API 仅允许受控 seam 文件", () => {

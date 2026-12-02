@@ -22,11 +22,13 @@ function closeServer(server: Server): Promise<void> {
 }
 
 describe("FileTelemetrySpool", () => {
-  test("Windows 同一文件的大小写别名共享锁端口", () => {
-    if (process.platform !== "win32") return;
-    expect(telemetrySpoolLockPort("C:\\Foo\\telemetry.jsonl")).toBe(
-      telemetrySpoolLockPort("c:\\foo\\telemetry.jsonl"),
-    );
+  test("锁端口对同一路径确定，大小写别名在 Windows 折叠、在 POSIX 区分", () => {
+    const path = "C:\\Foo\\telemetry.jsonl";
+    expect(telemetrySpoolLockPort(path)).toBe(telemetrySpoolLockPort(path));
+    const upper = telemetrySpoolLockPort("C:\\Foo\\telemetry.jsonl");
+    const lower = telemetrySpoolLockPort("c:\\foo\\telemetry.jsonl");
+    if (process.platform === "win32") expect(upper).toBe(lower);
+    else expect(upper).not.toBe(lower);
   });
 
   test("JSONL append/ack 可跨实例恢复，compact 仅原子保留未 ack 记录", async () => {

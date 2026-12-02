@@ -1,10 +1,18 @@
 /**
- * RED 反例门（ST-00 / T-02）。
+ * RED 反例门（四态台账）。
  *
  * 用法：bun scripts/red-gates.mjs
- * 默认不参与 `bun test`：文件名/目录名均不匹配 bun test 的发现规则。
- * 当前生产代码下每个 case 必须为 RED，命令整体退出码为 1；
- * 后续 P0 实现完成后对应 case 应转 GREEN，全部 GREEN 时退出 0。
+ * 状态含义：
+ *   RED    反例仍然复现（缺陷存在）
+ *   GREEN  反例不再复现（缺陷已修复，或 case 本身不再适用）
+ *   BROKEN case 无法执行：导入失败、执行异常或返回结构不合契约
+ *   NEEDS_FIXTURE case 声明依赖未提供的 fixture，本轮不参与判定
+ * 判定：
+ *   每个 case 用 expected 字段声明预期（red 或 green，默认 red）。
+ *   expected=red 且实测 RED => 符合预期；实测 GREEN => 预期不符，必须更新台账。
+ *   expected=green 且实测 GREEN => 符合预期；实测 RED => 回归，必须失败。
+ *   BROKEN 一律计为门失败，不再混入 RED 计数。
+ * 锚点：expectation 使用 anchor() 生成「文件#符号」，禁止再写行号范围。
  */
 const CASES = [
   "./red-cases/loop-decision-end-followup.case.mjs",
@@ -28,6 +36,7 @@ const CASES = [
 ];
 
 const { TIMEOUT_MS } = await import("./red-cases/common.mjs");
+const LEGACY_ANCHOR = /:[0-9]+(-[0-9]+)?(?![0-9])/;
 
 function summarize(value) {
   if (value === undefined) return "undefined";
@@ -47,8 +56,13 @@ async function runCase(path) {
   try {
     const mod = await import(path);
     const gate = mod.default;
+    if (gate === undefined || typeof gate.probe !== "function") {
+      return { id: path, status: "BROKEN", expected: "red", expectation: "", reason: "case 未导出 default.probe", evidence: path, legacyAnchor: false, elapsedMs: Date.now() - started };
+    }
     const result = await Promise.race([gate.probe(), timeout]);
     const elapsedMs = Date.now() - started;
+    const expectation = typeof gate.expectation === "string" ? gate.expectation : "";
+    const expected = gate.expected === "green" ? "green" : "red";
     const shapeValid =
       result !== null &&
       typeof result === "object" &&
@@ -57,33 +71,29 @@ async function runCase(path) {
       "reason" in result &&
       "evidence" in result;
     if (!shapeValid) {
-      return {
-        id: gate.id ?? path,
-        status: "RED",
-        expectation: gate.expectation ?? "",
-        actual: summarize(result),
-        reason: "case 返回值不符合 {green, actual, reason, evidence} 契约",
-        evidence: path,
-        elapsedMs,
-      };
+      return { id: gate.id ?? path, status: "BROKEN", expected, expectation, actual: summarize(result), reason: "case 返回值不符合 {green, actual, reason, evidence} 契约", evidence: path, legacyAnchor: LEGACY_ANCHOR.test(expectation), elapsedMs };
     }
     return {
-      id: gate.id,
+      id: gate.id ?? path,
       status: result.green ? "GREEN" : "RED",
-      expectation: gate.expectation,
+      expected,
+      expectation,
       actual: summarize(result.actual),
       reason: result.reason,
       evidence: result.evidence,
+      legacyAnchor: LEGACY_ANCHOR.test(expectation),
       elapsedMs,
     };
   } catch (error) {
     return {
       id: path,
-      status: "RED",
-      expectation: "case 应正常执行并给出期望/实际对比",
+      status: "BROKEN",
+      expected: "red",
+      expectation: "",
       actual: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      reason: "case 执行异常（视为反例失败，不视为通过）",
+      reason: "case 执行异常；归 BROKEN，不视为 RED",
       evidence: path,
+      legacyAnchor: false,
       elapsedMs: Date.now() - started,
     };
   } finally {
@@ -97,21 +107,34 @@ for (const path of CASES) {
 }
 
 console.log("=== RED 反例门（bun scripts/red-gates.mjs） ===");
-console.log("目标：每个 case 当前 RED，实现完成后转 GREEN");
+console.log("四态：RED 缺陷仍在 / GREEN 已修复 / BROKEN 跑不起来 / NEEDS_FIXTURE 待夹具；BROKEN 计为门失败");
 for (const result of results) {
   console.log("");
-  console.log(`[${result.status}] ${result.id} (${result.elapsedMs}ms)`);
-  console.log(`  期望: ${result.expectation}`);
+  console.log(`[${result.status}] ${result.id} (expected=${result.expected}, ${result.elapsedMs}ms)`);
+  console.log(`  期望: ${result.expectation || "无"}`);
   console.log(`  实际: ${result.actual}`);
-  console.log(`  失败原因: ${result.reason || "无"}`);
+  console.log(`  原因: ${result.reason || "无"}`);
   console.log(`  证据: ${result.evidence}`);
+  if (result.legacyAnchor) console.log("  提示: expectation 仍含行号锚点，请改用 anchor(文件, 符号)");
 }
 
-const red = results.filter((result) => result.status === "RED").length;
-const green = results.length - red;
-console.log("");
-console.log(`=== 汇总: ${results.length} cases / ${red} RED / ${green} GREEN ===`);
-console.log("needs-fixture 清单见 scripts/red-cases/needs-fixture.md（不计入 RED）");
+const counts = { red: 0, green: 0, broken: 0 };
+for (const r of results) counts[r.status.toLowerCase()] += 1;
 
-// 显式退出：部分 case 的当前生产实现会留下未结束的定时器/挂起 Promise。
-process.exit(red > 0 ? 1 : 0);
+const mismatches = [];
+for (const r of results) {
+  if (r.status === "BROKEN") { mismatches.push(r.id + "：BROKEN，case 无法执行"); continue; }
+  if (r.expected === "red" && r.status === "GREEN") mismatches.push(r.id + "：预期 RED 实为 GREEN，需更新台账");
+  if (r.expected === "green" && r.status === "RED") mismatches.push(r.id + "：预期 GREEN 实为 RED，判定为回归");
+}
+const legacyCount = results.filter((r) => r.legacyAnchor).length;
+
+console.log("");
+console.log(`=== 汇总: ${results.length} cases / RED ${counts.red} / GREEN ${counts.green} / BROKEN ${counts.broken} / 行号锚点遗留 ${legacyCount} ===`);
+if (mismatches.length > 0) {
+  for (const item of mismatches) console.error("FAIL " + item);
+  process.exit(1);
+}
+console.log("PASS 台账与实测一致：每个 case 都符合其 expected 声明");
+// 反例仍在时退出 0：本门判定的是「台账是否可信」，不是「缺陷是否清零」。
+process.exit(0);

@@ -4,9 +4,10 @@ import { runLoop } from "../../packages/agent-framework/src/runtime/loop.ts";
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/agent-framework/src/runtime/loop.ts:313-318（shouldEnd 分支在有 followUp 时 enterInner=true 回到内层循环）";
+  "packages/agent-framework/src/runtime/loop.ts（shouldEnd 分支在有 followUp 时 enterInner=true 回到内层循环）";
 
 export default {
+  expected: "green",
   id: "RED-01-loop-decision-end-followup",
   title: "decision end + 预置 follow-up 后不能再请求 provider",
   expectation: "streamAssistant 调用次数为 1：decision end 立即终结本轮，预置 follow-up 不得被同一次 run 偷偷消费",

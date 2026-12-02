@@ -7,6 +7,7 @@ const EVIDENCE =
   "packages/agent/src/tenant/governance.ts:build/resolve（共享回退与缺 origin 静默默认）、packages/agent/src/tenant/dual-tenant.spec.ts（双租户渗透）";
 
 export default {
+  expected: "green",
   id: "RED-11-tenant-realm-breach",
   title: "双租户 realm 渗透：工厂/origin/research/quota/coeffect 不得串扰或静默回退",
   expectation:

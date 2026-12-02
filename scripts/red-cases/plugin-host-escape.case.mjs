@@ -28,9 +28,10 @@ const KEYS = [
 
 const EVIDENCE =
   "packages/agent-framework/src/plugins/types.ts（defineCompatExtension 宿主直调 builder）/ " +
-  "packages/agent/src/facade.ts:1445-1467（install 宿主调用；untrusted hook 仍进宿主链）";
+  "packages/agent/src/facade.ts（install 宿主调用；untrusted hook 仍进宿主链）";
 
 export default {
+  expected: "green",
   id: "RED-09-plugin-host-escape",
   title: "不可信插件必须在子进程求值：顶层代码/install/hook 不得在宿主执行",
   expectation:

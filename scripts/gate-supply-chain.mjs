@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkReleaseAges, parseSbomFromLockfile } from "../packages/testing/src/quality-gates.ts";
 import { makeGate, readConfig, root, run, writeGates, writeJson } from "./gate-lib.mjs";
@@ -41,11 +41,20 @@ gates.push(
   })
 );
 
+// 依赖策略扫描全部 workspace：不维护手写清单，新增包自动纳入。
 const packageFiles = ["package.json"];
-const workspaceRoots = ["apps/zeta-cli", "packages/agent", "packages/agent-components", "packages/agent-framework", "packages/components", "packages/components/capabilities", "packages/components/cordis", "packages/components/events", "packages/components/loader", "packages/components/observability", "packages/components/security", "packages/deploy", "packages/framework", "packages/testing", "packages/tui"];
-for (const dir of workspaceRoots) {
-  const path = join(dir, "package.json");
-  if (existsSyncLocal(path)) packageFiles.push(path);
+for (const parent of ["packages", "packages/components", "apps"]) {
+  let entries = [];
+  try {
+    entries = readdirSync(join(root, parent), { withFileTypes: true });
+  } catch {
+    continue;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === "node_modules") continue;
+    const relative = parent + "/" + entry.name + "/package.json";
+    if (existsSyncLocal(relative)) packageFiles.push(relative);
+  }
 }
 function existsSyncLocal(relative) {
   try {
@@ -59,7 +68,7 @@ const forbidden = config.supplyChain.forbiddenPackages;
 const violations = [];
 for (const file of packageFiles) {
   const pkg = JSON.parse(readFileSync(join(root, file), "utf8"));
-  for (const section of ["dependencies", "devDependencies", "peerDependencies"]) {
+  for (const section of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
     for (const name of Object.keys(pkg[section] ?? {})) {
       if (forbidden.some((prefix) => name === prefix || name.startsWith(`${prefix}/`))) {
         violations.push(`${file}:${section}:${name}`);
@@ -125,13 +134,16 @@ writeJson("reports/release-ages.json", {
   result: age,
   queryFailures,
 });
-const ageOk = age.tooNew.length === 0 && age.checked > 0;
+// 该门唯一要拦的场景是「依赖刚发布就被升级」，因此过新必须 fail；
+// 只有网络不可达或版本缺失才降级为 unverified，且不掩盖已经核验出的过新。
+const tooNew = age.tooNew.length > 0;
+const ageStatus = tooNew ? "fail" : age.checked > 0 && queryFailures.length === 0 ? "pass" : "unverified";
 gates.push(
   makeGate({
     id: "supply:release-age",
     category: "supply-chain",
     name: `release-age ≥ ${age.minDays} 天`,
-    status: ageOk ? "pass" : "unverified",
+    status: ageStatus,
     scope: "network",
     detail: `已核验 ${age.checked} / 跳过 ${age.skipped}；过新 ${age.tooNew.join(", ") || "无"}${queryFailures.length > 0 ? `；查询失败: ${queryFailures.join("; ")}` : ""}`,
     evidence: [{ kind: "file", ref: "reports/release-ages.json" }],

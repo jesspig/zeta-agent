@@ -1,5 +1,12 @@
 {
   "schema": 1,
+  "structure": {
+    "note": "T-01：结构门。行数与零调用导出均为棘轮基线，只允许下降；违规即 fail。",
+    "fileSizeLimit": 500,
+    "testFileSizeLimit": 900,
+    "fileSizeBaseline": "scripts/file-size-baseline.json",
+    "deadExportBaseline": "scripts/dead-export-baseline.json"
+  },
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
@@ -36,26 +43,27 @@
         "file": "packages/agent/src/tools/backend.contract.spec.ts",
         "kind": "backend 契约 + 真实故障注入",
         "markers": [
-          "await",
-          "expect(",
-          "rmSync"
+          "createStructuredRecordingBackend",
+          "toolText",
+          "toolResult"
         ]
       },
       {
-        "file": "packages/agent/src/assembly/runtime.session-store.spec.ts",
+        "file": "packages/agent/src/session/store.conformance.spec.ts",
         "kind": "持久化崩溃恢复故障注入",
         "markers": [
-          "await",
-          "expect(",
-          "rmSync"
+          "beforeCommit",
+          "duringCommit",
+          "SESSION_UNKNOWN_OUTCOME"
         ]
       },
       {
         "file": "packages/agent/src/plugins/permissions/approval.spec.ts",
         "kind": "权限审批真实异步",
         "markers": [
-          "await",
-          "expect("
+          "createApprovalBroker",
+          "allowed-once",
+          "unavailable"
         ]
       },
       {
@@ -111,15 +119,16 @@
         "packages/framework/src/context.lifecycle.spec.ts",
         "packages/testing/src/assertions.test.ts",
         "packages/testing/src/observation.map.spec.ts",
-        "packages/testing/src/quality-gates.spec.ts"
+        "packages/testing/src/quality-gates.spec.ts",
+        "packages/components/capabilities/src/principal.spec.ts",
+        "packages/components/capabilities/src/quota.spec.ts",
+        "packages/framework/src/loader/plugin-transaction.spec.ts"
       ]
     },
     "property": {
       "name": "属性测试",
       "files": [
-        "packages/testing/src/properties.spec.ts",
-        "packages/components/capabilities/src/principal.spec.ts",
-        "packages/components/capabilities/src/quota.spec.ts"
+        "packages/testing/src/properties.spec.ts"
       ]
     },
     "contract": {
@@ -155,8 +164,7 @@
       "files": [
         "packages/agent/src/plugins/effects/durable.crash.spec.ts",
         "packages/agent/src/session/tree.atomic.spec.ts",
-        "packages/components/security/src/audit.daemon.recovery.spec.ts",
-        "packages/framework/src/loader/plugin-transaction.spec.ts"
+        "packages/components/security/src/audit.daemon.recovery.spec.ts"
       ]
     },
     "sandbox": {

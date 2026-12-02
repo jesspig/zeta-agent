@@ -82,6 +82,7 @@ async function probe() {
 }
 
 export default {
+  expected: "green",
   id: "RED-15",
   expectation:
     "六 profile 声明与装配一致；local-full 真实 shell 执行；本地嵌入 prompts/skills/schema；无系统沙箱时如实标注平台限制（禁止 synthetic marker 冒充 active）",

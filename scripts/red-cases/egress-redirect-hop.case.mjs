@@ -6,9 +6,10 @@ import {
 import { green, red } from "./common.mjs";
 
 const EVIDENCE =
-  "packages/components/security/src/egress.ts:121-127（当前只校验首跳后把 input/init 直接交给底层 fetch，自动跟随 30x）";
+  "packages/components/security/src/egress.ts（当前只校验首跳后把 input/init 直接交给底层 fetch，自动跟随 30x）";
 
 export default {
+  expected: "green",
   id: "RED-08-egress-redirect-hop",
   title: "30x 重定向必须逐跳重验 egress，跨 origin 不得携带凭证",
   expectation:

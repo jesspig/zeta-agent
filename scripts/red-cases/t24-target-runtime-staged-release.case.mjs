@@ -196,6 +196,7 @@ async function probe() {
 }
 
 export default {
+  expected: "green",
   id: "RED-18",
   expectation:
     "12 target 构建矩阵与运行矩阵分离，native/emulated/skipped 如实标注；verifyArtifactBytes 拒绝缺失或伪造的 embedded bytes；staged release 先校验后原子切换并在探针不匹配时自动恢复上一版，日志可复核",

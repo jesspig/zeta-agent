@@ -117,18 +117,23 @@ describe("T-09 structured apply_patch", () => {
     if (!result.ok) expect(result.code).toMatch(/UNSUPPORTED_FILE_TYPE|FILE_OPERATION_FAILED/);
   });
 
-  test("符号链接目标被 nofollow/reparse point 检查拒绝", async () => {
-    if (process.platform === "win32") return; // POSIX 符号链接场景；Windows 由 junction 用例覆盖
-    const { symlinkSync } = await import("node:fs");
+  test("符号链接或目录联接目标被 nofollow/reparse point 检查拒绝", async () => {
     const outside = mkdtempSync(join(tmpdir(), "zeta-outside-"));
     try {
       const secret = join(outside, "secret.txt");
       writeFileSync(secret, "TOP-SECRET", "utf8");
-      const link = join(root, "link.txt");
-      symlinkSync(secret, link);
+      const link = join(root, "link-dir");
+      // Windows 目录联接无需管理员权限；POSIX 用目录符号链接。创建失败即失败，不静默跳过。
+      if (process.platform === "win32") {
+        const { execFileSync } = await import("node:child_process");
+        execFileSync("cmd", ["/c", "mklink", "/J", link, outside], { stdio: "ignore" });
+      } else {
+        const { symlinkSync } = await import("node:fs");
+        symlinkSync(outside, link, "dir");
+      }
       const backend = make();
 
-      const result = await backend.file.read(link);
+      const result = await backend.file.read(join(link, "secret.txt"));
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toMatch(/CONFINEMENT|NOFOLLOW|LINK/);
     } finally {

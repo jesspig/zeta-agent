@@ -185,6 +185,7 @@ async function leaseCasProbe(name, create) {
 }
 
 export default {
+  expected: "green",
   id: "RED-13-session-cas-lease-and-bad-frame",
   title: "SessionStore 坏 frame 只读 + 租约 CAS 唯一 writer",
   expectation:

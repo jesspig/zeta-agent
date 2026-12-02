@@ -10,6 +10,7 @@ const EVIDENCE =
   "重复 settle 会再推一条 receipt，造成重复计费/重复可观察副作用）";
 
 export default {
+  expected: "green",
   id: "RED-10-durable-idempotent-settle",
   title: "durable journal 幂等交付：同一意图重复 settle 不得产生第二份回执",
   expectation:

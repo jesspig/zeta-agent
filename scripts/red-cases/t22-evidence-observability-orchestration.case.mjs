@@ -160,6 +160,7 @@ async function probe() {
 }
 
 export default {
+  expected: "green",
   id: "RED-16",
   expectation:
     "OTLP/HTTP 真实 wire 字节可达；FrozenStore 重启恢复完整证据；研究默认禁用，显式启用后至少两轮真实候选闭环（非组件测试替代）",

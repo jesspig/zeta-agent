@@ -91,6 +91,7 @@ async function probe() {
 }
 
 export default {
+  expected: "green",
   id: "RED-17",
   expectation:
     "TTY 守卫在任何 TUI import 之前；headless 三模式不加载 OpenTUI；CLI RPC 使用完整 dispatcher；真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式",

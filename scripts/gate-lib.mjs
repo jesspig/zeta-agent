@@ -88,7 +88,7 @@ export function parseBunTestSummary(out) {
   const pass = /(\d+)\s+pass/.exec(out);
   const fail = /(\d+)\s+fail/.exec(out);
   const skip = /(\d+)\s+skip/.exec(out);
-  const files = /Ran\s+\d+\s+tests across\s+(\d+)\s+files/.exec(out);
+  const files = /Ran\s+\d+\s+tests across\s+(\d+)\s+files?/.exec(out);
   if (!pass || !fail || !files) return null;
   return {
     pass: Number(pass[1]),
@@ -99,7 +99,7 @@ export function parseBunTestSummary(out) {
 }
 
 /** 真实执行一组测试文件；任何非零退出或失败数都会让门失败，不降低阈值。 */
-export function runTestGroup({ id, name, category, scope = "local", files, args = [] }) {
+export function runTestGroup({ id, name, category, scope = "local", files, args = [], expectedSkips = 0 }) {
   if (files.length === 0) throw new Error(`EMPTY_TEST_GROUP: ${id}`);
   for (const file of files) {
     if (!existsSync(join(root, file))) throw new Error(`TEST_FILE_MISSING: ${file}`);
@@ -107,14 +107,16 @@ export function runTestGroup({ id, name, category, scope = "local", files, args 
   const result = run("bun", ["test", ...files, ...args]);
   const evidence = writeEvidence(id, `$ bun test ${files.join(" ")}\n[exit=${result.code}]\n${result.out}`);
   const summary = parseBunTestSummary(result.out);
+  // skip 不得等价 pass：默认要求该组零跳过；确需跳过时必须显式声明 expectedSkips 且实际数一致。
+  const skipOk = summary !== null && summary.skip === expectedSkips;
   const status =
-    result.code === 0 && summary !== null && summary.fail === 0 && summary.pass > 0
+    result.code === 0 && summary !== null && summary.fail === 0 && summary.pass > 0 && skipOk
       ? "pass"
       : "fail";
   const detail =
     summary === null
       ? `无法解析测试汇总（exit=${result.code}）`
-      : `${summary.pass} pass / ${summary.fail} fail / ${summary.skip} skip / ${summary.files} files，${result.durationMs}ms`;
+      : `${summary.pass} pass / ${summary.fail} fail / ${summary.skip} skip（期望 ${expectedSkips}） / ${summary.files} files，${result.durationMs}ms`;
   return makeGate({
     id,
     category,
