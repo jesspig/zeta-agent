@@ -421,11 +421,6 @@ class ProbeManager extends AgentPluginManager {
     return super.addHook(chainName, fn, priority, name, options);
   }
 
-  override setLegacy(field: string, fn: (input: unknown) => unknown) {
-    this.events.push(`legacy:${field}`);
-    return super.setLegacy(field, fn);
-  }
-
   override chain<I = unknown>(
     name: string,
     override?: { readonly rethrow?: boolean }

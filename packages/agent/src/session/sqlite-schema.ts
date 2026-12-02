@@ -107,3 +107,61 @@ export function classify(error: unknown, phase: "lease" | "pending" | "before" |
   return new SessionStoreError("SESSION_UNKNOWN_OUTCOME", `提交结果未知：${String(error)}`);
 }
 
+export function hasTable(db: Database, name: string): boolean {
+  const row = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+  return row !== null && row !== undefined;
+}
+
+export function currentVersion(db: Database): number {
+  if (!hasTable(db, "meta")) return 0;
+  const raw = metaValue(db, "version");
+  return raw === undefined ? 0 : Number(raw);
+}
+
+/** leases 表是 CAS 租约权威状态；旧库缺表时补建，不改业务 frame。 */
+export function ensureLeaseTable(db: Database): void {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS leases (" +
+      "generation INTEGER PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL, token TEXT NOT NULL)"
+  );
+}
+
+/** 首次建库：表结构与 meta 头信息与 clone 路径共用同一布局。 */
+export function initializeSchema(db: Database, sessionId: string, createdAt: string): SessionHeader {
+  db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS frames (" +
+      "id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, parent_id TEXT, kind TEXT NOT NULL, " +
+      "payload TEXT NOT NULL, created_at TEXT NOT NULL)"
+  );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS pending (" +
+      "id TEXT PRIMARY KEY, frame_id TEXT NOT NULL, payload TEXT NOT NULL, " +
+      "status TEXT NOT NULL DEFAULT 'inflight')"
+  );
+  const header = createHeader(sessionId, createdAt);
+  setMeta(db, "version", String(header.version));
+  setMeta(db, "session_id", header.sessionId);
+  setMeta(db, "created_at", header.createdAt);
+  return header;
+}
+
+/** clone 目标库：与首次建库同布局，版本固定为当前实现版本。 */
+export function initializeOn(db: Database, sessionId: string, createdAt: string): void {
+  ensureLeaseTable(db);
+  db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS frames (" +
+      "id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, parent_id TEXT, kind TEXT NOT NULL, " +
+      "payload TEXT NOT NULL, created_at TEXT NOT NULL)"
+  );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS pending (" +
+      "id TEXT PRIMARY KEY, frame_id TEXT NOT NULL, payload TEXT NOT NULL, " +
+      "status TEXT NOT NULL DEFAULT 'inflight')"
+  );
+  setMeta(db, "version", String(SESSION_STORE_VERSION));
+  setMeta(db, "session_id", sessionId);
+  setMeta(db, "created_at", createdAt);
+}
+

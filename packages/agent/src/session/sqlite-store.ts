@@ -27,6 +27,7 @@ import {
   type SessionStoreOptions,
   type SessionStoreState,
 } from "./store";
+import { createSqliteLease, type SqliteLeaseState } from "./sqlite-lease";
 
 export interface SqliteSessionStoreOptions extends SessionStoreOptions {
   readonly rootFrameId?: string;
@@ -44,7 +45,18 @@ interface QueuedAppend {
   reject(error: unknown): void;
 }
 
-import { createDirectory, metaValue, setMeta, readFrames, readPending, classify } from "./sqlite-schema";
+import {
+  classify,
+  createDirectory,
+  currentVersion,
+  hasTable,
+  initializeOn,
+  initializeSchema,
+  ensureLeaseTable,
+  metaValue,
+  readFrames,
+  readPending,
+} from "./sqlite-schema";
 export function createSqliteSessionStore(options: SqliteSessionStoreOptions): SqliteSessionStore {
   const path = resolve(options.path);
   createDirectory(path);
@@ -53,7 +65,7 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
   db.exec("PRAGMA synchronous = FULL");
   db.exec("PRAGMA busy_timeout = 2000");
   // 未来版本保持只读：不为未知 schema 补表、不改写数据库。
-  if (currentVersion() <= SESSION_STORE_VERSION) ensureLeaseTable();
+  if (currentVersion(db) <= SESSION_STORE_VERSION) ensureLeaseTable(db);
 
   const leaseOwner = options.leaseOwner ?? `${process.pid}:${createFrameId()}`;
   const leaseTtlMs = options.leaseTtlMs ?? 2_000;
@@ -62,65 +74,32 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
   const idFactory = options.idFactory ?? createFrameId;
   const createdAt = (): string => new Date(now()).toISOString();
   const defaultSessionId = options.sessionId ?? "zeta-session";
-  let currentLease: CasSessionLease | undefined;
+  const leaseState: SqliteLeaseState = { currentLease: undefined };
+  const { acquireLeaseWithFault, releaseLease } = createSqliteLease(
+    { db, faults: options.faults, leaseOwner, leaseTtlMs, retryMs, now },
+    leaseState
+  );
   let closed = false;
   let batch: QueuedAppend[] | undefined;
   let leafId: string | null = options.rootFrameId ?? null;
 
-  function hasTable(name: string): boolean {
-    const row = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
-    return row !== null && row !== undefined;
-  }
-
-  /** leases 表是 CAS 租约权威状态；旧库缺表时补建，不改业务 frame。 */
-  function ensureLeaseTable(): void {
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS leases (" +
-        "generation INTEGER PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL, token TEXT NOT NULL)"
-    );
-  }
-
-  function initialize(): void {
-    db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS frames (" +
-        "id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, parent_id TEXT, kind TEXT NOT NULL, " +
-        "payload TEXT NOT NULL, created_at TEXT NOT NULL)"
-    );
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS pending (" +
-        "id TEXT PRIMARY KEY, frame_id TEXT NOT NULL, payload TEXT NOT NULL, " +
-        "status TEXT NOT NULL DEFAULT 'inflight')"
-    );
-    const header = createHeader(defaultSessionId, createdAt());
-    setMeta(db, "version", String(header.version));
-    setMeta(db, "session_id", header.sessionId);
-    setMeta(db, "created_at", header.createdAt);
-  }
-
-  function currentVersion(): number {
-    if (!hasTable("meta")) return 0;
-    const raw = metaValue(db, "version");
-    return raw === undefined ? 0 : Number(raw);
-  }
-
   function header(): SessionHeader {
     if (closed) throw new SessionStoreError("SESSION_CLOSED", "SessionStore 已关闭");
-    if (!hasTable("meta")) return createHeader(defaultSessionId, createdAt());
+    if (!hasTable(db, "meta")) return createHeader(defaultSessionId, createdAt());
     return {
       format: "zeta-session-store",
-      version: currentVersion(),
+      version: currentVersion(db),
       sessionId: metaValue(db, "session_id") ?? defaultSessionId,
       createdAt: metaValue(db, "created_at") ?? createdAt(),
     };
   }
 
   function state(): SessionStoreState {
-    const version = currentVersion();
+    const version = currentVersion(db);
     if (version > SESSION_STORE_VERSION) return "readonly";
     // 坏 payload / 未知 schemaVersion 不再被静默跳过：失败关闭为只读。
     if (readFrames(db).badLines > 0) return "readonly";
-    if (!hasTable("pending")) return "ready";
+    if (!hasTable(db, "pending")) return "ready";
     const row = db.query("SELECT count(*) AS n FROM pending WHERE status = 'inflight'").get() as { n: number };
     return row.n > 0 ? DURABLE_UNKNOWN_VOCABULARY.sessionUnknown : "ready";
   }
@@ -138,16 +117,16 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
   }
 
   function initializeIfNeeded(): void {
-    const version = currentVersion();
+    const version = currentVersion(db);
     if (version > SESSION_STORE_VERSION) return;
-    if (version === 0 && hasTable("legacy_frames")) {
+    if (version === 0 && hasTable(db, "legacy_frames")) {
       db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
       const legacy = db.query("SELECT id, parent_id, payload FROM legacy_frames").all() as Array<{
         id: string;
         parent_id: string | null;
         payload: string;
       }>;
-      initialize();
+      initializeSchema(db, defaultSessionId, createdAt());
       legacy.forEach((row, index) => {
         const frame: SessionFrame = {
           id: row.id,
@@ -163,88 +142,11 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
       });
       return;
     }
-    if (version === 0 && !hasTable("meta")) initialize();
+    if (version === 0 && !hasTable(db, "meta")) initializeSchema(db, defaultSessionId, createdAt());
   }
 
-  const versionAtOpen = currentVersion();
+  const versionAtOpen = currentVersion(db);
   initializeIfNeeded();
-
-  function latestLease(): CasSessionLease | undefined {
-    const row = db
-      .query("SELECT generation, owner, expires_at, token FROM leases ORDER BY generation DESC LIMIT 1")
-      .get() as { generation: number; owner: string; expires_at: number; token: string } | undefined;
-    return row === null || row === undefined
-      ? undefined
-      : { generation: row.generation, owner: row.owner, expiresAt: row.expires_at, token: row.token };
-  }
-
-  async function acquireLease(): Promise<CasSessionLease> {
-    // 重试截止时间用真实时钟：now() 只决定租约过期语义，冻结时钟时也必须能结束 BUSY 等待。
-    const deadline = Date.now() + retryMs;
-    for (;;) {
-      const latest = latestLease();
-      if (latest !== undefined && now() <= latest.expiresAt) {
-        if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-        await new Promise<void>((resolve) => setTimeout(resolve, 2));
-        continue;
-      }
-      const generation = (latest?.generation ?? 0) + 1;
-      const lease: CasSessionLease = {
-        owner: leaseOwner,
-        expiresAt: now() + leaseTtlMs,
-        generation,
-        token: createFrameId(),
-      };
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        // 条件插入即 CAS：只有 observed generation 仍为空闲时才能写入新代次。
-        const result = db
-          .query(
-            "INSERT INTO leases (generation, owner, expires_at, token) " +
-              "SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM leases WHERE generation = ?)"
-          )
-          .run(generation, lease.owner, lease.expiresAt, lease.token, generation);
-        db.exec("COMMIT");
-        if (result.changes === 0) {
-          if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-          await new Promise<void>((resolve) => setTimeout(resolve, 2));
-          continue;
-        }
-      } catch (error) {
-        try {
-          db.exec("ROLLBACK");
-        } catch {
-          // 事务已结束；保留原始错误。
-        }
-        throw classify(error, "lease");
-      }
-      if ((latestLease()?.generation ?? -1) > generation) {
-        if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-        continue;
-      }
-      currentLease = lease;
-      return lease;
-    }
-  }
-
-  async function acquireLeaseWithFault(): Promise<CasSessionLease> {
-    const lease = await acquireLease();
-    try {
-      await options.faults?.afterLeaseAcquire?.(lease);
-    } catch (error) {
-      releaseLease();
-      throw new SessionStoreError("SESSION_RETRYABLE", `租约切点失败：${String(error)}`);
-    }
-    return lease;
-  }
-
-  function releaseLease(): void {
-    const held = currentLease;
-    if (held === undefined) return;
-    // 迟到的 release 只删自己的代次，不得删除已接管 writer 的租约。
-    db.query("DELETE FROM leases WHERE generation = ? AND token = ?").run(held.generation, held.token);
-    currentLease = undefined;
-  }
 
   function insertPending(entries: readonly QueuedAppend[]): void {
     db.exec("BEGIN IMMEDIATE");
@@ -555,16 +457,16 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
       });
     },
     lease() {
-      return currentLease;
+      return leaseState.currentLease;
     },
     pendingIntents() {
-      return hasTable("pending") ? readPending(db) : [];
+      return hasTable(db, "pending") ? readPending(db) : [];
     },
     migrate(): MigrationResult {
       const from = versionAtOpen;
       if (from > SESSION_STORE_VERSION) return { from, to: from, migrated: false };
       initializeIfNeeded();
-      return { from, to: currentVersion(), migrated: from < currentVersion() };
+      return { from, to: currentVersion(db), migrated: from < currentVersion(db) };
     },
     close() {
       if (closed) return;
@@ -572,24 +474,6 @@ export function createSqliteSessionStore(options: SqliteSessionStoreOptions): Sq
       db.close();
     },
   };
-
-  function initializeOn(target: Database, sessionId: string, nowCreatedAt: string): void {
-    target.exec("CREATE TABLE IF NOT EXISTS leases (generation INTEGER PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL, token TEXT NOT NULL)");
-    target.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    target.exec(
-      "CREATE TABLE IF NOT EXISTS frames (" +
-        "id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, parent_id TEXT, kind TEXT NOT NULL, " +
-        "payload TEXT NOT NULL, created_at TEXT NOT NULL)"
-    );
-    target.exec(
-      "CREATE TABLE IF NOT EXISTS pending (" +
-        "id TEXT PRIMARY KEY, frame_id TEXT NOT NULL, payload TEXT NOT NULL, " +
-        "status TEXT NOT NULL DEFAULT 'inflight')"
-    );
-    setMeta(target, "version", String(SESSION_STORE_VERSION));
-    setMeta(target, "session_id", sessionId);
-    setMeta(target, "created_at", nowCreatedAt);
-  }
 
   return store;
 }
