@@ -1,13 +1,6 @@
 import { testRender } from "@opentui/solid";
-import { MessageList } from "../components/message";
 
-const source = {
-  subscribe(_listener: (event: unknown) => void) {
-    return () => {};
-  },
-};
-
-const setup = await testRender(() => <MessageList source={source as never} />, {
+const setup = await testRender(() => <text>New session started</text>, {
   width: 30,
   height: 4,
 });

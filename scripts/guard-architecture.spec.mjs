@@ -206,7 +206,6 @@ describe("T-42 TUI seam 守护范围", () => {
 
   test("运行时插件 API 仅允许受控 seam 文件", () => {
     const guardSrc = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
-    expect(guardSrc).toContain("runtime-plugin-loader.tsx");
     expect(guardSrc).toContain("slots-native.tsx");
     expect(guardSrc).toContain("运行时插件 API 仅允许在受控 seam");
   });

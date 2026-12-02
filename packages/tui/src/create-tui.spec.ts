@@ -80,9 +80,10 @@ test("业务组件零直接 import OpenTUI（守护测试）", () => {
   }
 });
 
-const SEAM_ALLOWLIST = ["runtime-plugin-loader.tsx", "slots-native.tsx"];
 
-test("守护白名单：仅 2 个 seam 文件允许直接 import OpenTUI", () => {
+const SEAM_ALLOWLIST = ["slots-native.tsx"];
+
+test("守护白名单：仅受控 seam 文件允许直接 import OpenTUI", () => {
   const guardSource = readFileSync(
     fileURLToPath(new URL("../../../scripts/guard-architecture.mjs", import.meta.url)),
     "utf8",
