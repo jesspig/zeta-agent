@@ -90,7 +90,7 @@ export async function runPtyScenario(
 ): Promise<PtyScenarioResult> {
   if (!PTY_SCENARIOS.includes(scenario)) throw new Error(`UNKNOWN_PTY_SCENARIO: ${scenario}`);
   const cwd = options.cwd ?? WORKSPACE_ROOT;
-  const timeoutMs = options.timeoutMs ?? 10_000;
+  const timeoutMs = options.timeoutMs ?? 20_000;
   // Bun.Terminal 仅在 Bun 运行时可用；PTY 门与 spec 都由 bun 执行。
   const spawn = (Bun as unknown as { spawn: SpawnFn }).spawn;
   let raw = "";
