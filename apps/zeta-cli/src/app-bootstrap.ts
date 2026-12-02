@@ -75,6 +75,7 @@ export interface AgentBundle {
   readonly runtime: DefaultRuntime;
   readonly sessionStore: DefaultRuntime["sessionStore"];
   readonly workspaceStore: DefaultRuntime["workspaceStore"];
+  readonly approval: DefaultRuntime["approval"];
   readonly agent: Agent;
   readonly probes: DeployHandle;
   readonly model: string;
@@ -126,6 +127,7 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
   const probes = createProbeHandle(runtime, { target: hostTarget() ?? "linux-x64", profile: args.profile });
   return {
     runtime,
+    approval: runtime.approval,
     sessionStore: runtime.sessionStore,
     workspaceStore: runtime.workspaceStore,
     agent: runtime.agent,

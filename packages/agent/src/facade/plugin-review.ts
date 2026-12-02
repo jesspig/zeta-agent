@@ -2,7 +2,8 @@ import { confinedPath, createLocalSafeBackend, createProfileBackend } from "@zet
 import type { BackendProfile, EgressPolicy, ExecutionBackend } from "@zeta-agent/security";
 import type { ExtensionSource } from "@zeta-agent/framework";
 import { DEFAULT_REDACT_RULES, type LoggerOptions } from "@zeta-agent/observability";
-import { checkEgress, stableHash } from "./egress";
+import { stableHash } from "./egress";
+import { authorizeToolCall } from "./permission";
 import type {
   AgentEvent,
   AgentPlugin,
@@ -110,11 +111,19 @@ export function createPluginInvocationGate(
   allowedDirectories: readonly string[]
 ): InvocationGate {
   return {
-    check(request) {
+    async check(request) {
       const event: unknown = request.event;
       if (event === null || typeof event !== "object") return;
       const args = event as Readonly<Record<string, unknown>>;
-      if (checkEgress(args, egressPolicy).status === "denied") throw new Error("EGRESS_DENIED");
+      // 插件 invocation 也只消费统一裁决包的 verdict/decisionId，不自判 egress。
+      const decision = await authorizeToolCall({
+        subject: { stage: "plugin", tool: `${request.plugin}:${request.handlerId}`, input: args },
+        decisionId: `invocation-${request.plugin}-${request.handlerId}`,
+        egressPolicy,
+      });
+      if (decision.verdict === "DENY") {
+        throw new Error(`${decision.egress.status === "denied" ? "EGRESS_DENIED" : "PERMISSION_DENIED"}:${decision.decisionId}`);
+      }
       for (const key of ["path", "file", "filename", "cwd"] as const) {
         const value = args[key];
         if (typeof value !== "string" || value.length === 0) continue;

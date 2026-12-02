@@ -114,6 +114,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
     get activeLeaseCount() {
       return (ctx.activeRun === undefined ? 0 : 1) + ctx.toolLeases.activeCount;
     },
+    decisionEnvelopes: () => Object.freeze([...ctx.decisions.values()]),
     hotSwapPlugin: (id, plugin) => hotSwapPlugin(ctx, id, plugin),
     revertHotPlugin: (generation) => revertHotPlugin(ctx, generation),
     get hotPluginGenerations() { return [...ctx.hotGenerations.values()].map((state) => state.handle); },

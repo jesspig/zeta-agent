@@ -1,5 +1,4 @@
 import {
-  createApprovalBroker,
   type ApprovalChannel,
   type ApprovalReply,
   type ApprovalRequest,
@@ -54,10 +53,8 @@ export function createApprovalUiChannel(): ApprovalUiChannel {
   };
 }
 
-/** 与 headless/RPC 共用 createApprovalBroker 的装配入口，避免另建审批路径。 */
-export function createSharedApproval(channel: ApprovalChannel) {
-  return createApprovalBroker(channel);
-}
+/** 与 headless/RPC 共用 control-plane 的唯一 broker 工厂，避免另建审批路径。 */
+export { createSharedApproval } from "@zeta-agent/agent";
 
 /** 审批覆盖层：Y 允许一次、N 拒绝；键盘事件经 OpenTUI 安全解析。 */
 export function ApprovalOverlay(props: { readonly channel: ApprovalUiChannel }) {
