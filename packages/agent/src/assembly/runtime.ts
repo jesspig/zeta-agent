@@ -10,6 +10,7 @@ import {
   type PluginHotReloader,
 } from "../plugins/hot-reload";
 import type { PrincipalInput } from "@zeta-agent/capabilities";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import {
   createProfileBackend,
   resolveStructuredBackend,
@@ -54,6 +55,7 @@ import {
   type AssemblyManifest,
   type InstalledResource,
 } from "./manifest";
+import { createCapabilityProber } from "./capability-probes";
 import { diagnoseCapabilities } from "./profile";
 import { diagnoseProfilePolicy, policyForProfile } from "./profile-policy";
 import {
@@ -119,6 +121,8 @@ export interface DefaultRuntimeOptions {
   readonly model?: string;
   /** 单文件嵌入资源（prompts/skills/schema）；与磁盘资源合并进同一注册表。 */
   readonly embeddedResources?: readonly ResourceEntry[];
+  /** 显式注入已探测的能力报告；缺省时由真实探针现场探测。 */
+  readonly capabilityReports?: CapabilityReportMap;
 }
 
 export interface DefaultRuntime {
@@ -137,6 +141,8 @@ export interface DefaultRuntime {
   readonly providerBroker: ProviderBroker;
   /** 真实安全后端；暴露供 profile conformance 与 shell 真实验收使用。 */
   readonly backend: StructuredExecutionBackend;
+  /** 本次装配真实探测的能力报告；manifest、agent 可见性与探针共用同一份。 */
+  readonly capabilityReports: CapabilityReportMap;
   /** 按 profile 安装的真实资源 coeffect + watcher；local-safe 不安装。 */
   readonly resourceWatcher: ResourcePluginHandle | undefined;
   /** 项目信任门（T-15）：授权/撤销命令入口；变更进入 trustAudit 与可选 auditSink。 */
@@ -166,9 +172,14 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
   const backendProfile: BackendProfile = policy.backend;
   const securityBackend = createProfileBackend(backendProfile, { allowedDirectories });
   const structuredBackend = resolveStructuredBackend(securityBackend, allowedDirectories);
+  const capabilityReports = options.capabilityReports ?? createCapabilityProber({
+    profile,
+    capabilities: securityBackend.capabilities(),
+    operations: structuredBackend.operations,
+  }).probeAll();
   const diagnostics = [
-    ...diagnoseCapabilities(profile, securityBackend.capabilities(), structuredBackend.operations),
-    ...diagnoseProfilePolicy(profile),
+    ...diagnoseCapabilities(profile, capabilityReports).filter((item) => item.id !== `profile:${profile}`),
+    ...diagnoseProfilePolicy(profile, capabilityReports),
   ];
 
   // T-15：项目信任门缺省装配，授权清单初始为空（未授权项目资源一律拒绝）。
@@ -295,6 +306,7 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     structuredBackend,
     backendProfile,
     assemblyProfile: profile,
+    capabilityReports,
     services: [...manifest.services, ...manifest.session],
     permissionGate: options.permissionGate,
     approvalChannel: options.approvalChannel,
@@ -404,6 +416,7 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     hotReload,
     providerBroker,
     backend: securityBackend,
+    capabilityReports,
     resourceWatcher,
     trustGate,
     trustAudit,

@@ -6,6 +6,7 @@ describe("T-25 agent facade and plugin assembly", () => {
     expect(Object.keys(facade).sort()).toEqual([
       "DEFAULT_ASSEMBLY",
       "createAgent",
+      "createCapabilityProber",
       "defineCompatExtension",
       "defineDurableExtension",
       "listAssembly",

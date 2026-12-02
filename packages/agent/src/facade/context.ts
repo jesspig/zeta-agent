@@ -3,6 +3,7 @@
  * 字段由阶段按原初始化顺序填齐；不引入任何模块级可变单例。
  */
 import { aggregateUsage, createEventStream, createInitialState, DEFAULT_PLUGIN_REALM, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import { createApprovalBroker, type ApprovalBroker } from "../plugins/permissions/approval";
 import type { SessionStore } from "../session/store";
 import type { TenantScope } from "../tenant/governance";
@@ -70,6 +71,7 @@ export function createAgentContext(options: AgentOptions) {
     securityBackend,
     structuredBackend,
     assemblyProfile: resolveAssemblyProfile(options.assemblyProfile),
+    capabilityReports: (options.capabilityReports ?? {}) as CapabilityReportMap,
     capabilityDiagnostics: undefined as unknown as readonly import('../assembly/manifest').CapabilityDiagnostic[],
     nextApprovalId: undefined as any,
     recomputeEmissionTools: undefined as any,

@@ -1,5 +1,6 @@
 import { createOtlpHttpExporter, redact, resolveLogSink } from "@zeta-agent/observability";
 import { createOutboundClient, isCriticalLayerDegraded } from "@zeta-agent/security";
+import { projectCapabilities } from "../assembly/capability-probes";
 import { createProviderStreamFn } from "../providers/dispatch";
 import { drainLeases, toSnapshots } from "./lifecycle";
 import { hotSwapPlugin, revertHotPlugin } from "./hot-swap";
@@ -167,7 +168,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
             verify: async (toolSignal: AbortSignal | undefined) => {
               // commit 派发阶段已经完成安全边界检查，不再重复 backend.run。
               if (ctx.dispatchingEmission) return;
-              if (isCriticalLayerDegraded(ctx.securityBackend.capabilities())) {
+              if (isCriticalLayerDegraded(projectCapabilities(ctx.capabilityReports, ctx.securityBackend.capabilities()))) {
                 throw new Error("CRITICAL_LAYER_DEGRADED");
               }
               if (toolSignal?.aborted === true) throw new Error("ABORTED");
@@ -207,6 +208,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
     toolDefinitions: ctx.toolDefinitions,
     assembly: ctx.assembly,
     assemblyProfile: ctx.assemblyProfile,
+    capabilityReports: ctx.capabilityReports,
     capabilityDiagnostics: ctx.capabilityDiagnostics,
     get activeToolNames() { return ctx.activeToolNamesSnapshot(); },
     pluginInstallations: ctx.pluginInstallations,

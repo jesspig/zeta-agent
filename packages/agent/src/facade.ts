@@ -1,5 +1,5 @@
 import { defineServicePlugin } from "@zeta-agent/framework";
-import { diagnoseCapabilities } from "./assembly/profile";
+import { foldCapabilityReports, reportsFromBackend } from "./assembly/profile";
 import { setupAudit } from "./facade/audit";
 import { setupToolAssembly, DEFAULT_ASSEMBLY, listAssembly } from "./facade/assembly";
 import { setupCompaction } from "./facade/compaction";
@@ -64,6 +64,7 @@ export type {
 } from "./facade/types.agent";
 
 export { DEFAULT_ASSEMBLY, listAssembly };
+export { createCapabilityProber } from "./assembly/capability-probes";
 
 /**
  * 装配顺序与原实现一致：会话/安全 → 权限/审计/发射/压缩 → 工具与插件注册 →
@@ -71,11 +72,13 @@ export { DEFAULT_ASSEMBLY, listAssembly };
  */
 export function createAgent(options: AgentOptions = {}): Agent {
   const ctx = createAgentContext(options);
-  ctx.capabilityDiagnostics = diagnoseCapabilities(
-    ctx.assemblyProfile,
+  // 同步入口不自行探测：只消费注入的报告；缺省报告来自后端已经完成的真实探测。
+  ctx.capabilityReports = options.capabilityReports ?? reportsFromBackend(
     ctx.securityBackend.capabilities(),
-    ctx.structuredBackend.operations
+    ctx.structuredBackend.operations,
+    { profile: ctx.assemblyProfile }
   );
+  ctx.capabilityDiagnostics = foldCapabilityReports(ctx.assemblyProfile, ctx.capabilityReports);
   setupPermission(ctx);
   setupAudit(ctx);
   setupEmission(ctx);
