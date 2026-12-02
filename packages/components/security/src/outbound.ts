@@ -5,7 +5,6 @@ import {
   createEgressPolicy,
   resolveEgressTarget,
   type DnsGate,
-  type EgressEnforcer,
   type EgressGateway,
   type EgressPolicy,
   type EgressPolicyOptions,
@@ -24,11 +23,12 @@ export interface OutboundClientOptions {
   readonly egress: EgressPolicy | EgressPolicyOptions;
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
-  readonly enforcers?: readonly EgressEnforcer[];
   readonly transport?: EgressTransport;
   readonly requirePinnedAddress?: boolean;
   readonly onHop?: (record: EgressHopRecord) => void;
   readonly credential?: CredentialBoundaryRef;
+  /** 外层凭证边界注入时使用：无 broker/handle 也强制凭据安全传输裁决。 */
+  readonly credentialBound?: boolean;
 }
 
 export interface OutboundClient {
@@ -44,7 +44,7 @@ function toPolicy(egress: EgressPolicy | EgressPolicyOptions): EgressPolicy {
 }
 
 /**
- * 统一出站客户端：把 egress 门禁、DNS gate、平台 enforcer 与凭证边界收敛到一个 fetch 入口。
+ * 统一出站客户端：把 egress 共享裁决、DNS 绑定与凭证边界收敛到一个 fetch 入口。
  * 无 allow 规则不是「提示后继续」，而是在任何底层 fetch 之前抛配置错误（同时保留 EGRESS_DENIED 语义）。
  */
 export function createOutboundClient(options: OutboundClientOptions): OutboundClient {
@@ -55,7 +55,7 @@ export function createOutboundClient(options: OutboundClientOptions): OutboundCl
     policy,
     fetch: options.fetch,
     dns,
-    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
+    credentialBound: options.credential !== undefined || options.credentialBound === true,
     ...(options.transport === undefined ? {} : { transport: options.transport }),
     ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
     ...(options.onHop === undefined ? {} : { onHop: options.onHop }),
@@ -78,7 +78,8 @@ export interface ResolveOutboundOptions {
   /** 仅作为底层 transport；未显式提供 outbound 时由默认拒绝策略包装后才能使用。 */
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
-  readonly enforcers?: readonly EgressEnforcer[];
+  /** 凭据由外层边界注入时，出站裁决仍按携带凭据处理。 */
+  readonly credentialBound?: boolean;
   readonly transport?: EgressTransport;
   readonly requirePinnedAddress?: boolean;
   readonly onHop?: (record: EgressHopRecord) => void;
@@ -96,7 +97,7 @@ export function resolveOutboundFetch(options: ResolveOutboundOptions): typeof fe
     egress: options.egress ?? createEgressPolicy(),
     fetch: options.fetch,
     ...(options.dns === undefined ? {} : { dns: options.dns }),
-    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
+    ...(options.credentialBound === undefined ? {} : { credentialBound: options.credentialBound }),
     ...(options.transport === undefined ? {} : { transport: options.transport }),
     ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
     ...(options.onHop === undefined ? {} : { onHop: options.onHop }),

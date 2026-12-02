@@ -46,4 +46,21 @@ describe("CLI 参数解析", () => {
   test("未知选项抛错", () => {
     expect(() => parseArgs(["--bogus"])).toThrow("UNKNOWN_OPTION");
   });
+
+  test("互斥模式标志 fail-closed 并给出可读错误", () => {
+    expect(() => parseArgs(["--headless", "--json", "x"]))
+      .toThrow(/MUTUALLY_EXCLUSIVE_FLAGS: --headless 与 --json 不能同时使用/);
+    expect(() => parseArgs(["--print", "--headless", "x"]))
+      .toThrow(/MUTUALLY_EXCLUSIVE_FLAGS: --print 与 --headless 不能同时使用/);
+    expect(() => parseArgs(["--rpc", "--daemon"]))
+      .toThrow(/每次调用只能选择一个运行模式/);
+  });
+
+  test("互斥退出动作标志 fail-closed，不与模式标志互斥", () => {
+    expect(() => parseArgs(["--help", "--version"]))
+      .toThrow(/MUTUALLY_EXCLUSIVE_FLAGS: --help 与 --version 不能同时使用/);
+    expect(() => parseArgs(["--capabilities", "--dump-config"]))
+      .toThrow(/只能选择一个退出动作标志/);
+    expect(parseArgs(["--capabilities", "--profile", "local-full"]).capabilities).toBe(true);
+  });
 });

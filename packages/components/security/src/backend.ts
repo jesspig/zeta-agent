@@ -1,5 +1,6 @@
 import type { Disposer } from "@zeta-agent/cordis/types";
-import { isAbsolute as isAbsoluteLike, relative as relativeLike, resolve as resolveLike } from "node:path";
+import { resolve as resolveLike } from "node:path";
+import { assertNofollow, confinedPath } from "./path-boundary";
 import type { EgressPolicy, EgressTarget } from "./egress";
 import { isEgressAllowed } from "./egress";
 import type { LayerState, Capabilities, Command, RunOptions, RunResult, ExecutionBackend, OperationName, OperationCapabilityReport, FileStatSnapshot, ExpectedStat, OpenOptions, OpenedFile, ListEntry, BackendEvidence, StructuredResult, FilePatch, ApplyPatchOptions, PatchChange, ApplyPatchResult, StructuredFileBackend, ShellRequest, TerminationState, ShellResult, ProcessHandle, StructuredShellBackend, StructuredExecutionBackend } from "./backend.types";
@@ -78,16 +79,11 @@ export function assertEnforcement(capabilities: Capabilities): void {
   if (failures.length > 0) throw new Error(`CRITICAL_LAYER_DEGRADED: ${failures.join(",")}`);
 }
 
-/** 工作目录必须落在允许目录内；符号/reparse 解析交由底层句柄检查完成。 */
-export function assertWorkspaceConfined(cwd: string, allowed: readonly string[]): void {
-  // 延迟引入避免 backend 与平台实现互相依赖；此处仅做纯词法判断。
-  const resolved = resolveLike(cwd);
-  const inside = allowed.some((directory) => {
-    const base = resolveLike(directory);
-    const rel = relativeLike(base, resolved);
-    return rel === "" || (!rel.startsWith("..") && !isAbsoluteLike(rel));
-  });
-  if (!inside) throw new Error(`TOOL_CONFINEMENT_VIOLATION: cwd ${cwd} is outside allowed directories`);
+/** shell cwd 与文件工具共用 realpath 边界 + nofollow 断言，返回已确认的真实目录。 */
+export function assertWorkspaceConfined(cwd: string, allowed: readonly string[]): string {
+  const target = confinedPath(cwd, allowed);
+  assertNofollow(resolveLike(cwd), target);
+  return target;
 }
 
 export interface BackendConfig {

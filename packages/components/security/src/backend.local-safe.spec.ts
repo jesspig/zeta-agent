@@ -221,7 +221,6 @@ describe("T-12 local-safe 进程树取消与超时对账", () => {
       argv: ["bash", "-c", "echo hi"],
       cwd: root,
       env: { PATH: "usr/bin", GITHUB_TOKEN: "secret" },
-      denyEnv: ["GITHUB_TOKEN"],
       maxOutputBytes: 1234,
       maxCpuMs: 500,
       maxRuntimeMs: 2000,

@@ -4,7 +4,6 @@ import {
   egressRuleFromUrl,
   resolveOutboundFetch,
   type DnsGate,
-  type EgressEnforcer,
   type EgressHopRecord,
   type EgressPolicy,
   type EgressPolicyOptions,
@@ -26,7 +25,6 @@ export interface OtlpWireOptions {
   /** 未注入 outbound 时的策略；缺省只放行 endpoint 自身。 */
   readonly egress?: EgressPolicy | EgressPolicyOptions;
   readonly dns?: DnsGate;
-  readonly enforcers?: readonly EgressEnforcer[];
   readonly transport?: EgressTransport;
   readonly requirePinnedAddress?: boolean;
   readonly onHop?: (record: EgressHopRecord) => void;
@@ -119,7 +117,6 @@ function resolveOtlpFetch(endpoint: string, options: OtlpWireOptions): typeof fe
     egress: options.egress ?? createEgressPolicy({ allow: [egressRuleFromUrl(endpoint)] }),
     fetch: options.fetchImpl ?? fetch,
     ...(options.dns === undefined ? {} : { dns: options.dns }),
-    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
     ...(options.transport === undefined ? {} : { transport: options.transport }),
     ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
     ...(options.onHop === undefined ? {} : { onHop: options.onHop }),

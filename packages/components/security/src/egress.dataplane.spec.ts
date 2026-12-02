@@ -4,9 +4,9 @@ import {
   createDnsGate,
   createEgressGateway,
   createEgressPolicy,
+  decideEgress,
   MAX_EGRESS_REDIRECTS,
   resolveEgressTarget,
-  type EgressEnforcer,
 } from "./egress";
 
 describe("T-14 IF-12 数据面 egress 不可绕过", () => {
@@ -92,44 +92,35 @@ describe("T-14 IF-12 数据面 egress 不可绕过", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("sidecar/nftables 强制层按目标生效，任一层拒绝即整条链路失败", async () => {
-    const seen: string[] = [];
-    const enforcer = (name: string): EgressEnforcer => ({
-      name,
-      enforce: (target) => {
-        seen.push(`${name}:${target.host}:${target.port}`);
-      },
+  test("共享 decideEgress 拒绝携带凭据的非安全 scheme，网关不再有第二裁决轨", async () => {
+    const policy = createEgressPolicy({
+      allow: [{ host: "api.example.com", port: 443 }, { host: "api.example.com", port: 80 }],
     });
-    const rejecting: EgressEnforcer = {
-      name: "nftables",
-      enforce: () => {
-        throw new Error("NFTABLES_DENIED");
-      },
-    };
-    const policy = createEgressPolicy({ allow: [{ host: "api.example.com", port: 443 }] });
-    const baseFetch = (async () => new Response("ok")) as unknown as typeof fetch;
+    expect(decideEgress(policy, { host: "api.example.com", port: 80 }, { scheme: "http:", carriesCredential: true }))
+      .toEqual({ allowed: false, reason: "EGRESS_INSECURE_SCHEME" });
+    expect(decideEgress(policy, { host: "api.example.com", port: 80 }, { scheme: "http:", carriesCredential: false }).allowed)
+      .toBe(true);
+    expect(decideEgress(policy, { host: "api.example.com", port: 443 }, { scheme: "https:", carriesCredential: true }).allowed)
+      .toBe(true);
 
-    await createEgressGateway({
-      policy,
-      fetch: baseFetch,
-      enforcers: [enforcer("sidecar"), enforcer("dns")],
-    }).fetch("https://api.example.com/v1");
-    expect(seen).toEqual(["sidecar:api.example.com:443", "dns:api.example.com:443"]);
-
-    let message = "";
-    try {
-      await createEgressGateway({ policy, fetch: baseFetch, enforcers: [rejecting] }).fetch("https://api.example.com/v1");
-    } catch (error) {
-      message = (error as Error).message;
-    }
-    expect(message).toContain("NFTABLES_DENIED");
+    const calls: string[] = [];
+    const baseFetch = (async (input: Parameters<typeof fetch>[0]) => {
+      calls.push(String(input));
+      return new Response("ok");
+    }) as unknown as typeof fetch;
+    const gateway = createEgressGateway({ policy, fetch: baseFetch });
+    await expect(gateway.fetch("http://api.example.com/v1", { headers: { Authorization: "Bearer secret" } }))
+      .rejects.toThrow("EGRESS_INSECURE_SCHEME");
+    expect(() => gateway.assert("http://api.example.com/v1", { "x-api-key": "secret" }))
+      .toThrow("EGRESS_INSECURE_SCHEME");
+    expect(calls).toEqual([]);
   });
 });
 
 describe("T-11 手动重定向逐跳重验", () => {
-  test("allowed → denied 跳转在第二跳 fetch 前被拒，enforcer/DNS 只覆盖已放行跳", async () => {
+  test("allowed → denied 跳转在第二跳 fetch 前被拒，逐跳只走共享裁决与 DNS", async () => {
     const calls: string[] = [];
-    const seen: string[] = [];
+    const hops: Array<{ host: string; decision: string }> = [];
     const resolved: string[] = [];
     const baseFetch = (async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
@@ -144,21 +135,18 @@ describe("T-11 手动重定向逐跳重验", () => {
         resolved.push(host);
         return host;
       }),
-      enforcers: [{
-        name: "sidecar",
-        enforce: (target) => seen.push(`${target.host}:${target.port}`),
-      }],
+      onHop: (record) => hops.push({ host: record.host, decision: record.decision }),
     });
 
     await expect(gateway.fetch("https://first.test/start")).rejects.toThrow("EGRESS_DENIED");
     expect(calls).toEqual(["https://first.test/start"]);
-    expect(seen).toEqual(["first.test:443"]);
+    expect(hops).toEqual([{ host: "first.test", decision: "allowed" }, { host: "deny.test", decision: "denied" }]);
     expect(resolved).toEqual(["first.test"]);
   });
 
-  test("allowed → allowed 逐跳放行，每跳都重新过 DNS 与 enforcer", async () => {
+  test("allowed → allowed 逐跳放行，每跳都重新过共享裁决与 DNS", async () => {
     const calls: string[] = [];
-    const seen: string[] = [];
+    const hops: string[] = [];
     const resolved: string[] = [];
     const baseFetch = (async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
@@ -178,17 +166,14 @@ describe("T-11 手动重定向逐跳重验", () => {
         resolved.push(host);
         return host;
       }),
-      enforcers: [{
-        name: "sidecar",
-        enforce: (target) => seen.push(target.host),
-      }],
+      onHop: (record) => hops.push(record.host),
     });
 
     const response = await gateway.fetch("https://first.test/start");
     expect(await response.text()).toBe("ok");
     expect(calls).toEqual(["https://first.test/start", "https://second.test/next"]);
     expect(resolved).toEqual(["first.test", "second.test"]);
-    expect(seen).toEqual(["first.test", "second.test"]);
+    expect(hops).toEqual(["first.test", "second.test"]);
   });
 
   test("跨 origin 清除 Authorization/Cookie 与绑定查询参数，保留普通参数", async () => {

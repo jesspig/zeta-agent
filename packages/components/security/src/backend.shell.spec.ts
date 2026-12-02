@@ -18,7 +18,7 @@ import {
 } from "./backend";
 import { createEgressPolicy, type EgressTarget } from "./egress";
 
-/** T-09：shell 的 env deny、fake credential、workspace confine、输出上限与 egress。 */
+/** T-09：shell 的最小 env allow-list、fake credential、workspace confine、输出上限与 egress。 */
 describe("T-09 shell 控制面", () => {
   let root: string;
 
@@ -30,29 +30,18 @@ describe("T-09 shell 控制面", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  test("env deny 移除敏感键，fake credential 注入占位值", () => {
+  test("最小 env allow-list 剥离所有非白名单键，fake credential 是唯一例外", () => {
     const env = buildShellEnv(
       {
         PATH: "usr/bin",
         AWS_SECRET_ACCESS_KEY: "real-secret",
         GITHUB_TOKEN: "ghp-real",
+        NODE_OPTIONS: "--require evil",
         KEEP_ME: "yes",
       },
-      {
-        denyEnv: ["AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"],
-        fakeCredentials: { AWS_SECRET_ACCESS_KEY: "FAKE" },
-      }
+      { fakeCredentials: { AWS_SECRET_ACCESS_KEY: "FAKE" } }
     );
-    expect(env.PATH).toBe("usr/bin");
-    expect(env.KEEP_ME).toBe("yes");
-    expect(env.AWS_SECRET_ACCESS_KEY).toBe("FAKE");
-    expect("GITHUB_TOKEN" in env).toBe(false);
-  });
-
-  test("默认敏感键即使未显式 deny 也被剥离", () => {
-    const env = buildShellEnv({ AWS_SECRET_ACCESS_KEY: "real", NORMAL: "ok" });
-    expect("AWS_SECRET_ACCESS_KEY" in env).toBe(false);
-    expect(env.NORMAL).toBe("ok");
+    expect(env).toEqual({ PATH: "usr/bin", AWS_SECRET_ACCESS_KEY: "FAKE" });
   });
 
   test("workspace confine 拒绝 cwd 越界并接受根内路径", () => {

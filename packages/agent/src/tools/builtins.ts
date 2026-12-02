@@ -82,8 +82,7 @@ export interface BuiltinToolOptions {
   readonly maxOutputBytes?: number;
   readonly maxCpuMs?: number;
   readonly maxRuntimeMs?: number;
-  /** 额外 deny 的 env 键与注入的伪凭证。 */
-  readonly denyEnv?: readonly string[];
+  /** 注入的伪凭证；子进程真实环境只走最小 allow-list。 */
   readonly fakeCredentials?: Readonly<Record<string, string>>;
   readonly now?: () => number;
 }
@@ -391,7 +390,6 @@ interface ShellToolConfig {
   readonly maxOutputBytes?: number;
   readonly maxCpuMs?: number;
   readonly maxRuntimeMs?: number;
-  readonly denyEnv?: readonly string[];
   readonly fakeCredentials?: Readonly<Record<string, string>>;
 }
 
@@ -418,10 +416,8 @@ function commandTools(config: ShellToolConfig): ToolDefinition[] {
         argv: [name, flag, command],
         cwd: config.cwd,
         env: buildShellEnv(process.env, {
-          ...(config.denyEnv === undefined ? {} : { denyEnv: config.denyEnv }),
           ...(config.fakeCredentials === undefined ? {} : { fakeCredentials: config.fakeCredentials }),
         }),
-        ...(config.denyEnv === undefined ? {} : { denyEnv: config.denyEnv }),
         ...(config.fakeCredentials === undefined ? {} : { fakeCredentials: config.fakeCredentials }),
         ...(config.maxOutputBytes === undefined ? {} : { maxOutputBytes: config.maxOutputBytes }),
         ...(config.maxCpuMs === undefined ? {} : { maxCpuMs: config.maxCpuMs }),
@@ -488,7 +484,6 @@ export function builtinToolDefinitions(options: BuiltinToolOptions): readonly To
       ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
       ...(options.maxCpuMs === undefined ? {} : { maxCpuMs: options.maxCpuMs }),
       ...(options.maxRuntimeMs === undefined ? {} : { maxRuntimeMs: options.maxRuntimeMs }),
-      ...(options.denyEnv === undefined ? {} : { denyEnv: options.denyEnv }),
       ...(options.fakeCredentials === undefined ? {} : { fakeCredentials: options.fakeCredentials }),
     }),
     ...files.slice(1),

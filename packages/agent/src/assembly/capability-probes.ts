@@ -57,6 +57,20 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * active 只能来自真实执行路径的肯定证据；声明、策略、命题式自证都不算。
+ * 任何声称 active 却没有对应证据的报告都直接抛错，不让工具悄悄获得权限。
+ */
+export function assertActiveHasCodePath(report: CapabilityReport, id: string): void {
+  if (report.state !== "active") return;
+  const fromRealPath = report.evidence.some((item) =>
+    item.ok && /^(in-process|child-process|temp-file|local-fixture|security\.(capabilities|operations))$/.test(item.source)
+  );
+  if (!fromRealPath) {
+    throw new Error(`CAPABILITY_ACTIVE_WITHOUT_CODE_PATH: ${id}`);
+  }
+}
+
 function childEnv(confined: boolean): Readonly<Record<string, string>> {
   return {
     PATH: process.env.PATH ?? "",
@@ -145,7 +159,7 @@ function probeFixture(now: () => number, read: NonNullable<CapabilityProbeHooks[
   }
 }
 
-/** 系统级沙箱无证据时最高只到 partial；本地子进程目录约束绝不升级。 */
+/** 系统级沙箱无证据一律 unsupported；本地子进程目录约束不构成沙箱证据。 */
 function probeSandbox(now: () => number, spawn: NonNullable<CapabilityProbeHooks["spawnFixture"]>, script: string, tempRoot: string | undefined): CapabilityReport {
   const id = CAPABILITY_PROBE_IDS.sandbox;
   try {
@@ -159,12 +173,12 @@ function probeSandbox(now: () => number, spawn: NonNullable<CapabilityProbeHooks
         detail: "confined=" + confined + " cwd-match",
         ok: confined,
       };
-      return createCapabilityReport(confined ? "partial" : "degraded", confined ? "仅观察到本地子进程目录约束，无系统级沙箱证据" : "子进程目录约束观察失败", [evidence], now());
+      return createCapabilityReport("unsupported", confined ? "仅观察到本地子进程目录约束，无系统级沙箱证据" : "子进程目录约束观察失败，无系统级沙箱证据", [evidence], now());
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   } catch (error) {
-    return failure(id, "degraded", "child-process", error, now);
+    return failure(id, "unsupported", "child-process", error, now);
   }
 }
 
@@ -192,14 +206,19 @@ export function createCapabilityProber(options: CapabilityProbeOptions = {}): Ca
   return {
     probeCapability(capability) {
       const probe = probes[capability];
-      if (probe !== undefined) return probe();
-      const report = backendReports[capability];
-      if (report !== undefined) return report;
-      return createCapabilityReport("unsupported", capability + " 没有对应探针，失败关闭", [{ source: "probe-registry", detail: "unknown=" + capability, ok: false }], now());
+      const report = probe !== undefined
+        ? probe()
+        : backendReports[capability] ?? createCapabilityReport(
+          "unsupported", capability + " 没有对应探针，失败关闭",
+          [{ source: "probe-registry", detail: "unknown=" + capability, ok: false }], now()
+        );
+      assertActiveHasCodePath(report, capability);
+      return report;
     },
     probeAll() {
       const reports: Record<string, CapabilityReport> = { ...backendReports };
       for (const [id, probe] of Object.entries(probes)) reports[id] = probe();
+      for (const [id, report] of Object.entries(reports)) assertActiveHasCodePath(report, id);
       return Object.freeze(reports);
     },
   };
@@ -213,6 +232,7 @@ export function projectCapabilities(reports: CapabilityReportMap, fallback: Capa
     const state: CapabilityState | undefined = observed !== undefined && (CAPABILITY_STATES as readonly string[]).includes(observed)
       ? observed
       : fallback[layer];
+    if (report !== undefined) assertActiveHasCodePath(report, "capability:" + layer);
     if (state === "partial" || state === "pending") return "degraded";
     return state;
   };

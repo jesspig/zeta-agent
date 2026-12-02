@@ -5,13 +5,12 @@ import { parseArgs, type CliArgs } from "./args";
 import { makeRuntime } from "./app-bootstrap";
 
 const VERSION = "0.1.0";
-import { runDaemonMode } from "./daemon";
-import { runRemoteMode } from "./remote";
-import { collectRpcLines, loadModePlugin, readStdinFrames, runHeadless, runTui } from "./cli-modes";
+import { dispatchMode, printCapabilities } from "./mode-dispatch";
 import { EMBEDDED_ASSETS, EMBEDDED_MANIFEST } from "./embedded-assets.generated";
 import { resolveDataDir } from "./runtime";
 
 export { createSteerLock, createSteerRunner } from "./steer";
+export { dispatchMode, printCapabilities } from "./mode-dispatch";
 export { createConnectionSequence, makeRuntime, parseModelPrice, selectModelAfterConnect } from "./app-bootstrap";
 export { collectRpcLines, loadInteractiveTui, loadModePlugin, promptFromStdin, readStdinFrames } from "./cli-modes";
 export type { CliModeSelection } from "./cli-modes";
@@ -72,45 +71,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   // 能力诊断只走到 loader 为止，不加载 TUI、不发模型请求。
   const bundle = await makeRuntime(args);
   try {
-    if (args.capabilities) {
-      const manifest = bundle.runtime.manifest;
-      process.stdout.write(
-        JSON.stringify({
-          profile: manifest.profile,
-          plugins: manifest.plugins,
-          tools: manifest.tools,
-          services: manifest.services,
-          session: manifest.session,
-          modes: manifest.modes,
-          resources: manifest.resources,
-          diagnostics: manifest.diagnostics,
-          sessionState: {
-            id: bundle.runtime.protocol.session.id,
-            messageCount: bundle.runtime.protocol.session.messages().length,
-            persisted: bundle.sessionStore !== undefined,
-          },
-        }) + "\n"
-      );
-      return 0;
-    }
-    // 单一 loader 在（且只在）这里解析模式；交互式 TTY 守卫早于任何 TUI import。
-    const selection = loadModePlugin(args);
-    if (args.mode === "tui" && selection === undefined) {
-      process.stdout.write("(非 TTY：请用 zeta --headless \"提示词\"；交互式 TUI 需要 TTY)\n");
-      return 0;
-    }
-    if (args.mode === "daemon") return runDaemonMode(args, bundle);
-    if (args.mode === "remote") {
-      const stdinText = args.prompt === undefined && process.stdin.isTTY === false ? await readStdinFrames() : "";
-      return runRemoteMode(
-        args,
-        collectRpcLines(args.prompt, stdinText, process.stdin.isTTY === true)
-      );
-    }
-    if (selection === undefined) throw new Error(`UNSUPPORTED_MODE: ${args.mode}`);
-    return selection.name === "interactive"
-      ? await runTui(args, bundle, VERSION)
-      : await runHeadless(args, bundle, selection);
+    return await dispatchMode(args, bundle, VERSION);
   } finally {
     await bundle.runtime.dispose();
     bundle.probes.stop();

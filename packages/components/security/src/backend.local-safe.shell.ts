@@ -18,6 +18,7 @@ import { createNodeProcessLauncher, filterProcessEnv, type ProcessLauncher } fro
 import {
   assertOperation,
   assertShellEgress,
+  assertWorkspaceConfined,
   createStructuredExecutionBackend,
   currentPlatform,
   isCriticalLayerDegraded,
@@ -55,17 +56,11 @@ export function createLocalSafeShellBackend(ctx: LocalSafeContext, _io: LocalSaf
   const { options, allowed, platform, operations, record, success, failure } = ctx;
   const spawnImpl = options.spawn ?? defaultSpawn(platform, options.launcher);
   const defaultGraceMs = options.terminationGraceMs ?? 2000;
-function assertWorkspaceConfinedInBackend(cwd: string, allowed: readonly string[]): void {
-  const absolute = resolve(cwd);
-  if (!allowed.some((directory) => isInside(absolute, resolve(directory)))) {
-    throw new Error(`TOOL_CONFINEMENT_VIOLATION: cwd ${cwd} is outside allowed directories`);
-  }
-}
   const shell: StructuredShellBackend = {
     async start(request) {
       try {
         assertOperation(operations, "shell.start");
-        assertWorkspaceConfinedInBackend(request.cwd, allowed);
+        const confinedCwd = assertWorkspaceConfined(request.cwd, allowed);
         if (request.egress?.target !== undefined) {
           assertShellEgress(request.egress.policy, request.egress.target);
         }
@@ -80,7 +75,7 @@ function assertWorkspaceConfinedInBackend(cwd: string, allowed: readonly string[
         const child = spawnImpl(
           request.argv,
           {
-            cwd: request.cwd,
+            cwd: confinedCwd,
             env,
             maxOutputBytes: maxBytes,
             ...(request.maxCpuMs === undefined ? {} : { maxCpuMs: request.maxCpuMs }),

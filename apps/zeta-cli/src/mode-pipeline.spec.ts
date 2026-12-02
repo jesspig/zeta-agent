@@ -41,6 +41,14 @@ describe("T-23 单一 ModePlugin loader 与 TTY 守卫", () => {
     expect(result.stderr).not.toContain("OPENTUI");
   });
 
+  test("互斥模式标志在 parse 阶段 fail-closed，组合调用不进入 runtime", () => {
+    const result = run(["--headless", "--json", "x"]);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("MUTUALLY_EXCLUSIVE_FLAGS");
+    expect(result.stderr).toContain("--headless 与 --json");
+  });
+
   test("管道输入修剪后有提示词，空管道不伪造输入", () => {
     expect(promptFromStdin("  hello pipe \n")).toBe("hello pipe");
     expect(promptFromStdin("\n\n")).toBeUndefined();
