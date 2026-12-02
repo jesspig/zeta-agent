@@ -173,6 +173,15 @@ rmSync(path, { recursive: true });`,
     ).toThrow(/AUTHENTICITY_BASELINE/);
   });
 
+  test("T-08 变量自证断言也必须判为空断言", () => {
+    const scanned = scanAuthenticity([
+      { path: "self.spec.ts", content: "test(\"x\", () => { expect(value).toBe(value); });" },
+      { path: "deep.spec.ts", content: "test(\"y\", () => { expect(a.b).toEqual(a.b); });" },
+      { path: "real.spec.ts", content: "test(\"z\", () => { expect(value).toBe(1); });" },
+    ]);
+    expect(scanned.emptyAssertionFiles).toBe(2);
+  });
+
   test("T-08 空断言扫描：真实代码命中，夹具字符串与注释不命中", () => {
     const real = scanAuthenticity([
       { path: "a.spec.ts", content: 'test("x", () => { expect(1).toBe(1); });' },
