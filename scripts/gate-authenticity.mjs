@@ -8,7 +8,7 @@ import {
   writeGates,
   writeJson,
 } from "./gate-lib.mjs";
-import { assertAuthenticityBaseline, scanAuthenticity } from "../packages/testing/src/quality-gates.ts";
+import { assertAuthenticityBaseline, scanAuthenticity } from "./lib/quality-gates.ts";
 
 const EXTENSIONS = [".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.mjs", ".test.mjs"];
 

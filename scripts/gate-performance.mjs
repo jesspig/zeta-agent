@@ -12,7 +12,7 @@ import {
   writeGates,
   writeJson,
 } from "./gate-lib.mjs";
-import { evaluatePerf } from "../packages/testing/src/quality-gates.ts";
+import { evaluatePerf } from "./lib/quality-gates.ts";
 
 /** 真实执行测试组，记录墙钟耗时作为回归代理；耗时自身也来自实测，不是预算占位。 */
 const groups = [

@@ -97,7 +97,6 @@ export const ITEMS = [
     { args: ["scripts/guard-architecture.mjs"], expect: "架构守护通过" },
     { args: ["scripts/target-evidence.mjs"], expect: "PASS" },
     { args: ["scripts/smoke-local.ts"], expect: "PASS rollback" },
-    { args: ["test", "packages/deploy/src/lifecycle.staged.spec.ts", "packages/deploy/src/supervisor.spec.ts"], expect: "0 fail" },
     { args: ["scripts/check-current-ci.mjs"], expect: "PASS current-ci" },
   ] },
   { id: "AC-25", title: "全量 check/gates/acceptance v2 与 RC 绑定最终 commit", commands: [

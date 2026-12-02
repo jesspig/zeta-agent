@@ -18,4 +18,3 @@ export * from "./outbound-connection";
 export * from "./token";
 export * from "./transport";
 export * from "./grpc";
-export * from "./supervisor";

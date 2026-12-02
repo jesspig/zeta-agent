@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkReleaseAges, parseSbomFromLockfile } from "../packages/testing/src/quality-gates.ts";
+import { checkReleaseAges, parseSbomFromLockfile } from "./lib/quality-gates.ts";
 import { makeGate, readConfig, root, run, writeGates, writeJson } from "./gate-lib.mjs";
 
 const config = readConfig();

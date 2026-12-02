@@ -1,5 +1,5 @@
 {
   "note": "零回归基线：pass 与 files 均为精确值，只允许上调。",
-  "pass": 1748,
-  "files": 323
+  "pass": 1689,
+  "files": 311
 }

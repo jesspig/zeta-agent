@@ -11,7 +11,6 @@ const facadePackages = new Set([
   "@zeta-agent/agent",
   "@zeta-agent/tui",
   "@zeta-agent/components",
-  "@zeta-agent/agent-components",
   "@zeta-agent/deploy",
   "@zeta-agent/testing",
   "@zeta-agent/cli",
@@ -363,7 +362,6 @@ const facadeAggregationPackages = [
   "agent-framework",
   "agent",
   "components",
-  "agent-components",
   "testing",
 ];
 

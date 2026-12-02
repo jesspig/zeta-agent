@@ -4,7 +4,7 @@ import {
   assertReportAcceptable,
   renderMarkdown,
   summarizeReport,
-} from "../packages/testing/src/quality-gates.ts";
+} from "./lib/quality-gates.ts";
 import { readConfig, root, run, writeJson } from "./gate-lib.mjs";
 
 const config = readConfig();

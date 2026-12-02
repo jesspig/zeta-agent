@@ -26,7 +26,6 @@ function readJson(rel) {
 
 const pkg = readJson("package.json");
 const workspaces = Array.isArray(pkg?.workspaces) ? pkg.workspaces : [];
-for (const glob of ["packages/*", "packages/components/*", "packages/agent-components/*", "apps/*"]) {
   check(`workspace glob ${glob}`, workspaces.includes(glob), `workspaces=${JSON.stringify(workspaces)}`);
 }
 
@@ -45,7 +44,6 @@ const packages = [
   "packages/framework",
   "packages/agent-framework",
   "packages/components",
-  "packages/agent-components",
   "apps/zeta-cli",
 ];
 for (const rel of packages) {

@@ -35,14 +35,6 @@
         "@zeta-agent/security": "workspace:*",
       },
     },
-    "packages/agent-components": {
-      "name": "@zeta-agent/agent-components",
-      "version": "0.0.0",
-      "dependencies": {
-        "@zeta-agent/agent": "workspace:*",
-        "@zeta-agent/agent-framework": "workspace:*",
-      },
-    },
     "packages/agent-framework": {
       "name": "@zeta-agent/agent-framework",
       "version": "0.0.0",
@@ -121,14 +113,6 @@
       "dependencies": {
         "@zeta-agent/cordis": "workspace:*",
         "@zeta-agent/events": "workspace:*",
-        "@zeta-agent/observability": "workspace:*",
-      },
-    },
-    "packages/testing": {
-      "name": "@zeta-agent/testing",
-      "version": "0.0.0",
-      "dependencies": {
-        "@zeta-agent/cordis": "workspace:*",
         "@zeta-agent/observability": "workspace:*",
       },
     },
@@ -273,8 +257,6 @@
 
     "@zeta-agent/agent": ["@zeta-agent/agent@workspace:packages/agent"],
 
-    "@zeta-agent/agent-components": ["@zeta-agent/agent-components@workspace:packages/agent-components"],
-
     "@zeta-agent/agent-framework": ["@zeta-agent/agent-framework@workspace:packages/agent-framework"],
 
     "@zeta-agent/capabilities": ["@zeta-agent/capabilities@workspace:packages/components/capabilities"],
@@ -296,8 +278,6 @@
     "@zeta-agent/process": ["@zeta-agent/process@workspace:packages/components/process"],
 
     "@zeta-agent/security": ["@zeta-agent/security@workspace:packages/components/security"],
-
-    "@zeta-agent/testing": ["@zeta-agent/testing@workspace:packages/testing"],
 
     "@zeta-agent/tui": ["@zeta-agent/tui@workspace:packages/tui"],
 

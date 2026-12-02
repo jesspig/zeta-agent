@@ -16,7 +16,6 @@ const facades = {
   agent: ["./facade", "./cli/modes", "./providers/openai", "./providers/openai-responses", "./providers/model-discovery", "./providers/models-dev", "./providers/model-catalog"],
   tui: ["./slots", "./signal", "./virtual", "./hud", "./frame-state", "./backend", "./runtime"],
   components: [],
-  "agent-components": [],
   deploy: [],
   testing: [],
 };
