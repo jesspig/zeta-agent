@@ -82,7 +82,8 @@ export type AgentEvent =
   | { readonly type: "message_end"; readonly message: AgentMessage }
   | { readonly type: "tool_execution_start"; readonly toolCallId: string; readonly toolName: string; readonly args: unknown }
   | { readonly type: "tool_execution_update"; readonly toolCallId: string; readonly toolName: string; readonly args: unknown; readonly partialResult: unknown }
-  | { readonly type: "tool_execution_end"; readonly toolCallId: string; readonly toolName: string; readonly args?: unknown; readonly result: unknown; readonly isError: boolean; readonly durationMs?: number };
+  | { readonly type: "tool_execution_end"; readonly toolCallId: string; readonly toolName: string; readonly args?: unknown; readonly result: unknown; readonly isError: boolean; readonly durationMs?: number }
+  | { readonly type: "run_error"; readonly error: { readonly code: string; readonly message: string } }
 
 export const AGENT_EVENT_TYPES = [
   "agent_start",
@@ -95,6 +96,7 @@ export const AGENT_EVENT_TYPES = [
   "tool_execution_start",
   "tool_execution_update",
   "tool_execution_end",
+  "run_error",
 ] as const satisfies readonly AgentEvent["type"][];
 
 export interface AgentState {
@@ -226,6 +228,8 @@ export function reduceState(state: AgentState, event: AgentEvent): AgentState {
       pendingToolCalls.add(event.toolCallId);
       return { ...state, pendingToolCalls };
     }
+    case "run_error":
+      return { ...state, errorMessage: event.error.message };
     case "tool_execution_update":
       return state;
     case "tool_execution_end": {

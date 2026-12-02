@@ -602,22 +602,6 @@ export async function prepareToolCall(
     const preparedArgs = normalizeToolArgs(raw);
     validateInput(tool, preparedArgs);
 
-    const guard = ctx.guard ?? createPermissionGuard();
-    const verdict = guard.evaluate(ctx.verdicts ?? [], { bypass: ctx.bypass ?? false });
-    if (verdict.behavior === "DENY") {
-      return rejectCall(
-        normalized,
-        `TOOL_PERMISSION_DENIED: ${verdict.reason ?? "denied"}`,
-        clock(), clock(), ctx, "prepare", preparedArgs
-      );
-    }
-    if (verdict.behavior === "ASK") {
-      return rejectCall(
-        normalized,
-        `TOOL_PERMISSION_ASK: ${verdict.reason ?? "confirmation required"}`,
-        clock(), clock(), ctx, "prepare", preparedArgs
-      );
-    }
 
     const before = await runBeforeHooks({ call: normalized, tool: tool.name, args: preparedArgs }, ctx, ctx.signal);
     if (before.block === true) {

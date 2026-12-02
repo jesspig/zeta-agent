@@ -60,6 +60,28 @@ export function resolveEgressTarget(url: string): EgressTarget {
   return { host: parsed.hostname, port };
 }
 
+function isPrivateAddress(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (h === "::1" || h === "0.0.0.0" || h === "::") return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)) return true;
+  const m = /^172\.(\d+)\./.exec(h);
+  if (m !== null && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  if (/^169\.254\./.test(h) || /^100\.64\./.test(h) || /^fc/i.test(h) || /^fe[89ab]/i.test(h)) return true;
+  return false;
+}
+
+/** 携带凭据的 http 目标必须是 loopback 且显式允许；否则拒绝明文外发。 */
+function assertCredentialTransport(url: string, headers: Headers): void {
+  if (new URL(url).protocol !== "http:") return;
+  const credentialHeader = /^(authorization|proxy-authorization|cookie|x-api-key|api-key|token)$/i;
+  const carriesCredential = [...headers.keys()].some((k) => credentialHeader.test(k));
+  if (!carriesCredential) return;
+  const host = new URL(url).hostname.toLowerCase();
+  if (host === "127.0.0.1" || host === "localhost" || host === "::1") return;
+  throw new Error("EGRESS_INSECURE_SCHEME");
+}
+
 export type DnsResolver = (host: string) => string | Promise<string>;
 
 export interface DnsGate {
@@ -212,6 +234,7 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
     };
     if (policy.denyAlways.some((rule) => matches(rule, target))) deny();
     if (!policy.allow.some((rule) => matches(rule, target))) deny();
+    if (isPrivateAddress(target.host) && !policy.allow.some((rule) => matches(rule, target))) deny();
     try {
       for (const enforcer of enforcers) enforcer.enforce(target);
     } catch (error) {

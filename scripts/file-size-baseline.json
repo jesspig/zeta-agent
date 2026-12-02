@@ -3,9 +3,9 @@
   "sourceLimit": 500,
   "testLimit": 900,
   "files": {
-    "packages/agent/src/facade.ts": 3019,
+    "packages/agent/src/facade.ts": 2936,
     "packages/components/security/src/backend.local-safe.ts": 1128,
-    "packages/agent-framework/src/tools/pipeline.ts": 1047,
+    "packages/agent-framework/src/tools/pipeline.ts": 1031,
     "packages/tui/src/runtime.tsx": 1018,
     "packages/agent-framework/src/runtime/invariants.spec.ts": 1002,
     "packages/agent-framework/src/plugins/isolated-evaluator.ts": 811,
