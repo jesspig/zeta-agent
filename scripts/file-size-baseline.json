@@ -13,7 +13,7 @@
     "packages/framework/src/objects/host.ts": 717,
     "scripts/acceptance-report.mjs": 649,
     "packages/framework/src/context.ts": 633,
-    "packages/deploy/src/daemon.ts": 628,
+    "packages/deploy/src/daemon.ts": 623,
     "apps/zeta-cli/src/index.ts": 619,
     "packages/agent/src/session/sqlite-store.ts": 595,
     "packages/components/cordis/src/fiber.ts": 595,

@@ -344,11 +344,6 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
               ready,
               live: liveness(),
               digest: configDigest(),
-              generation: fence.generation,
-              clients: clients.size,
-              owner,
-              lease: leaseActive(),
-              scheme: transportScheme(options.tls),
             },
             ready ? 200 : 503
           );

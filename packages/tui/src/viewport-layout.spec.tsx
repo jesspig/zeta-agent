@@ -159,3 +159,23 @@ describe("T-02 视口布局重构", () => {
     }
   });
 });
+  test("窄屏（20 列）下每行宽度不超终端宽度且 dock 仍可见", async () => {
+    const setup = await testRender(
+      () => (
+        <ViewportLayout
+          transcript={<ZetaFrame title="transcript" lines={["窄屏内容"]} />}
+          dock={<text>DOCK</text>}
+        />
+      ),
+      { width: 20, height: 6 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("DOCK"));
+      const frame = setup.captureCharFrame();
+      expect(rowWidths(frame).every((w) => w <= 20)).toBe(true);
+      expect(frame).toContain("DOCK");
+    } finally {
+      setup.renderer.destroy();
+    }
+  });
+
