@@ -31,7 +31,9 @@ export type {
   AgentStreamRequest,
   AgentStreamFn,
   AgentProviderConfig,
+  AgentRunErrorCode,
 } from "./facade/types.stream";
+export { AGENT_ERROR_CODES } from "./facade/types.stream";
 
 // 插件管线归位到 agent-framework；类型重导出不进入运行时导出面，保持旧路径零回归。
 export type {
