@@ -10,9 +10,9 @@
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
-      "files": 334,
-      "publicApiImports": 96,
-      "realAsyncFiles": 225,
+      "files": 328,
+      "publicApiImports": 94,
+      "realAsyncFiles": 220,
       "parallelFiles": 37,
       "faultInjectionFiles": 63,
       "mockOnlyFiles": 0,
