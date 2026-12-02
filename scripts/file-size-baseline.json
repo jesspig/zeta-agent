@@ -6,7 +6,7 @@
     "packages/agent/src/facade.ts": 2915,
     "packages/tui/src/runtime.tsx": 1018,
     "packages/components/security/src/backend.local-safe.ts": 1012,
-    "packages/agent-framework/src/runtime/invariants.spec.ts": 1002,
+    "packages/agent-framework/src/runtime/invariants.spec.ts": 999,
     "packages/agent-framework/src/tools/pipeline.ts": 793,
     "packages/agent-framework/src/plugins/isolated-evaluator.ts": 784,
     "packages/framework/src/loader/hmr.ts": 770,

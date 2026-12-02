@@ -10,24 +10,7 @@ import {
 } from "./hook-chain";
 import type { AgentPlugin } from "./types";
 
-/** 新管线失败时可临时禁用（配置开关），回退到 legacy 字段赋值。 */
-export interface PluginPipelineConfig {
-  readonly enabled: boolean;
-  readonly fallbackToLegacy: boolean;
-}
-
-export const DEFAULT_PLUGIN_PIPELINE_CONFIG: PluginPipelineConfig = Object.freeze({
-  enabled: true,
-  fallbackToLegacy: true,
-});
-
-export interface AgentPluginManagerOptions {
-  readonly config?: Partial<PluginPipelineConfig>;
-  readonly hookChainOptions?: HookChainOptions;
-}
-
-/** legacy 字段插件使用最低优先级，作为基线先执行，常规插件随后覆盖。 */
-export const LEGACY_FIELD_PRIORITY = Number.MIN_SAFE_INTEGER;
+export interface AgentPluginManagerOptions {readonly hookChainOptions?: HookChainOptions;}
 
 /**
  * 工具权限/安全链专用命名：这些链永远 rethrow，且不参与 legacy 兜底。
@@ -65,7 +48,6 @@ interface ChainOptionsOverride {
 }
 
 export interface ManagerRunOptions extends HookRunOptions {
-  /** true：禁止 legacy 兜底；链内错误原样上抛，由调用方 fail-closed。 */
   readonly failClosed?: boolean;
   /** 调用方持有的条目快照；在途 run/tool 据此执行旧引用，缺省取当前链快照。 */
   readonly snapshot?: HookSnapshot;
@@ -73,29 +55,18 @@ export interface ManagerRunOptions extends HookRunOptions {
 
 /**
  * AgentPlugin 单一管线：所有 hook 注册与执行都经此管理器；
- * legacy 字段赋值被包装为 `legacy:<field>` 插件并纳入同一链条。
  */
 export class AgentPluginManager {
   private readonly chains = new Map<string, HookChain<unknown>>();
   private readonly disposers: Array<() => void> = [];
-  private readonly legacy = new Map<string, (input: unknown) => unknown>();
   private readonly installed: AgentPlugin[] = [];
   private readonly statuses: MutablePluginStatus[] = [];
-  private readonly configValue: PluginPipelineConfig;
   private readonly hookChainOptions: HookChainOptions;
 
   constructor(options: AgentPluginManagerOptions = {}) {
-    this.configValue = { ...DEFAULT_PLUGIN_PIPELINE_CONFIG, ...options.config };
-    // 严格模式（禁用 legacy 兜底）保留 rethrow；默认普通 hook 走 no-throw 归一化。
-    this.hookChainOptions = {
-      rethrow: this.configValue.fallbackToLegacy === false,
-      ...options.hookChainOptions,
-    };
+    this.hookChainOptions = { rethrow: false, ...options.hookChainOptions };
   }
 
-  get config(): PluginPipelineConfig {
-    return this.configValue;
-  }
 
   get installedPlugins(): readonly AgentPlugin[] {
     return [...this.installed];
@@ -199,19 +170,6 @@ export class AgentPluginManager {
     return { ...status };
   }
 
-  /** legacy 字段兼容：`agent.prepareRequest = fn` 变为 `legacy:prepareRequest` 插件。 */
-  setLegacy(field: string, fn: (input: unknown) => unknown): Disposer {
-    this.legacy.set(field, fn);
-    const stop = this.addHook<unknown>(field, fn, LEGACY_FIELD_PRIORITY, `legacy:${field}`);
-    return () => {
-      stop();
-      this.legacy.delete(field);
-    };
-  }
-
-  getLegacy(field: string): ((input: unknown) => unknown) | undefined {
-    return this.legacy.get(field);
-  }
 
   /** 捕获当前所有链的活跃条目；在途调用据此执行，后续注册变化不改写旧快照。 */
   snapshot(): HookSnapshot {
@@ -242,10 +200,6 @@ export class AgentPluginManager {
     options?: ManagerRunOptions
   ): Promise<I> {
     const failClosed = options?.failClosed === true;
-    if (!this.configValue.enabled) {
-      if (failClosed) throw new Error("PLUGIN_PIPELINE_DISABLED_FAIL_CLOSED");
-      return this.runLegacy(chainName, input);
-    }
     try {
       const chain = this.chain<I>(chainName, failClosed ? { rethrow: true } : undefined);
       const result = await chain.runWith(
@@ -258,9 +212,8 @@ export class AgentPluginManager {
       if (failClosed && chain.lastFailures.length > 0) throw chain.lastFailures[0]!.error;
       return result;
     } catch (error) {
-      // 工具流水线要求 fail-closed：hook 抛错时不得回退 legacy 赋值后放行。
-      if (failClosed || !this.configValue.fallbackToLegacy || isFailClosedHookChain(chainName)) throw error;
-      return this.runLegacy(chainName, input);
+      // 工具流水线要求 fail-closed：hook 抛错一律上抛。
+      throw error;
     }
   }
 
@@ -282,7 +235,6 @@ export class AgentPluginManager {
     signal: AbortSignal | undefined,
     visit: (value: unknown, entry: HookEntry<I>) => void | Promise<void>
   ): Promise<void> {
-    if (!this.configValue.enabled) return;
     await this.chain<I>(chainName).runEachWith(
       (snapshot.get(chainName) ?? []) as readonly HookEntry<I>[],
       input,
@@ -299,17 +251,10 @@ export class AgentPluginManager {
   clear(): void {
     this.disposeAll();
     this.chains.clear();
-    this.legacy.clear();
     this.installed.length = 0;
     this.statuses.length = 0;
   }
 
-  private async runLegacy<I>(chainName: string, input: I): Promise<I> {
-    const field = chainName.startsWith("legacy:") ? chainName.slice("legacy:".length) : chainName;
-    const fn = this.legacy.get(field);
-    if (fn === undefined) return input;
-    return (await fn(input)) as I;
-  }
 }
 
 export function createAgentPluginManager(options?: AgentPluginManagerOptions): AgentPluginManager {

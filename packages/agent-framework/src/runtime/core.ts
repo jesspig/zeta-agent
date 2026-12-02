@@ -9,7 +9,6 @@ import type {
   RedactRule,
   StreamFn,
 } from "../types";
-import { AgentPluginManager, type PluginPipelineConfig } from "../plugins/manager";
 import { createContributionHost, type ContributionHost } from "../plugins/contribution-host";
 import { DEFAULT_PLUGIN_REALM } from "../plugins/registry";
 import type { AgentPlugin } from "../plugins/types";

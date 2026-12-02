@@ -24,7 +24,7 @@ import {
   type ToolDescriptor,
   type ToolExecuteContext,
 } from "../tools/pipeline";
-import { AgentPluginManager, type PluginPipelineConfig } from "../plugins/manager";
+import { AgentPluginManager } from "../plugins/manager";
 
 /**
  * agent-core 12 条不变量等价测试（state-and-events.md §13 / 基线约定 §9）。
@@ -61,8 +61,6 @@ interface RuntimeOptions {
   readonly onRequest?: (request: unknown) => void;
   /** #6 专用：legacy 版字段赋值一个抛错 hook 的 waterfall。 */
   readonly waterfall?: DecisionWaterfall;
-  /** #6 专用：plugin 版插件管理器配置（关闭 fallback 使 hook 抛错传播到 runLoop）。 */
-  readonly managerConfig?: Partial<PluginPipelineConfig>;
 }
 
 /** 决策链在插件管理器中流转的输入。 */
@@ -151,7 +149,7 @@ function makeLegacyRuntime(options: RuntimeOptions = {}) {
 function makePluginRuntime(options: RuntimeOptions = {}) {
   const probes = createProbes();
   const response = responseOf(options);
-  const manager = new AgentPluginManager({ config: options.managerConfig });
+  const manager = new AgentPluginManager();
   const decisionFn = options.decisionPlugin ?? (() => ({ kind: "exit", reason: "end" }));
 
   manager.addHook<PluginDecisionInput>("decision", (input) => {
@@ -619,7 +617,6 @@ const cases: readonly InvariantCase[] = [
     let errorHookInvoked = false;
     // plugin 版：抛错来自真插件管理器 decision 链；关闭 fallback 让错误传播到 runLoop。
     const { runtime, order, manager } = makePluginRuntime({
-      managerConfig: { fallbackToLegacy: false },
       decisionPlugin: () => {
         errorHookInvoked = true;
         throw new Error("plugin hook throw");
