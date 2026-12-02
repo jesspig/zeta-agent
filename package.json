@@ -8,7 +8,6 @@
   "workspaces": [
     "packages/*",
     "packages/components/*",
-    "packages/agent-components/*",
     "apps/*"
   ],
   "scripts": {

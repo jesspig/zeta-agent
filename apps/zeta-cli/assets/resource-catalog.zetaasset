@@ -26,8 +26,8 @@
       "resourceId": "config-schema",
       "encoding": "utf8",
       "path": "schema/config.zetaasset",
-      "bytes": 482,
-      "sha256": "c25c56f6e378059ee4bfb4a602df570a8b393afae4a3ebaf61154dd4a3b84a24"
+      "bytes": 470,
+      "sha256": "b1450c1033d77d287640b5e5aa2c1d3b5a2fe47172aa3858f0ff517143b632c3"
     }
   ]
 }

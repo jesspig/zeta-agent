@@ -34,7 +34,7 @@ export const EMBEDDED_MANIFEST: ArtifactManifest = {
       "arch": "universal",
       "path": "resource-catalog.zetaasset",
       "bytes": 843,
-      "sha256": "22d470034af330e0ee9333541e40956d841ec3de865040597d1f5ffade5123d0"
+      "sha256": "7288bb67b822254da596f0f9604889cf8462cb832405c3cd29cc62621f9931e1"
     },
     {
       "id": "system-prompt",
@@ -57,8 +57,8 @@ export const EMBEDDED_MANIFEST: ArtifactManifest = {
       "kind": "data",
       "arch": "universal",
       "path": "schema/config.zetaasset",
-      "bytes": 482,
-      "sha256": "c25c56f6e378059ee4bfb4a602df570a8b393afae4a3ebaf61154dd4a3b84a24"
+      "bytes": 470,
+      "sha256": "b1450c1033d77d287640b5e5aa2c1d3b5a2fe47172aa3858f0ff517143b632c3"
     }
   ],
 };

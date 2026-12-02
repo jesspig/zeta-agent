@@ -16,9 +16,7 @@ const facades = {
   agent: ["./facade", "./cli/modes", "./providers/openai", "./providers/openai-responses", "./providers/model-discovery", "./providers/models-dev", "./providers/model-catalog"],
   tui: ["./slots", "./signal", "./virtual", "./hud", "./frame-state", "./backend", "./runtime"],
   components: [],
-  "agent-components": [],
   deploy: [],
-  testing: [],
 };
 
 const failures = [];
@@ -96,7 +94,7 @@ const importChecks = [
   ], {
     // 真插件管线边界：根导出 + 工具子路径 + 插件管理器子路径都必须暴露可用实现。
     "@zeta-agent/agent-framework": [
-      "createAgent", "AgentPlugin", "AgentPluginManager", "createAgentPluginManager", "HookChain",
+      "AgentPlugin", "AgentPluginManager", "createAgentPluginManager", "HookChain",
       "runLoop", "RUN_LOOP_STEPS", "runToolCall", "declareToolChanges", "createToolPipeline",
     ],
     "@zeta-agent/agent-framework/tools/pipeline": ["runToolCall", "declareToolChanges", "createToolPipeline"],

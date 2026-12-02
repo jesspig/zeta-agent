@@ -15,7 +15,7 @@ import {
 } from "@zeta-agent/framework";
 import { quotaKey, realmForSpace } from "@zeta-agent/capabilities";
 import { createDurableEffects, type DurableEffects } from "../plugins/effects/durable";
-import { createExperienceStore } from "../research/experience";
+import { createExperienceStore } from "../tenant/experience";
 import type { SessionStore } from "../session/store";
 import type { AgentStreamFn } from "../facade";
 import { createTenantGovernance } from "./governance";

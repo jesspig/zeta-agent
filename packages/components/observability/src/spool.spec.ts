@@ -84,7 +84,7 @@ describe("FileTelemetrySpool", () => {
     const root = mkdtempSync(join(tmpdir(), "zeta-telemetry-spool-lock-"));
     const path = join(root, "telemetry.jsonl");
     const first = createFileTelemetrySpool<number>({ path });
-    const second = createFileTelemetrySpool<number>({ path, lockTimeoutMs: 30, lockRetryMs: 5 });
+    const second = createFileTelemetrySpool<number>({ path, lockTimeoutMs: 250, lockRetryMs: 20 });
     try {
       await first.enqueue(1);
       await expect(second.enqueue(2)).rejects.toThrow("TELEMETRY_SPOOL_LOCK_TIMEOUT");

@@ -62,7 +62,7 @@
 | P1 唯一变更入口 `ctx.effect` | 一级 | `packages/framework/src/context.ts`、`packages/framework/src/context.spec.ts` |
 | P2 逆在施加点返回 / LIFO | 一级 | `packages/components/cordis/src/effect.ts`、`effect.spec.ts` |
 | P3 声明依赖 + 键命名空间 | 一级 | `packages/framework/src/context.ts`（defineKey）、`context.spec.ts` |
-| P4 target/committed 用 uid | 一级 | `packages/components/cordis/src/reflect.ts`、`packages/components/loader/src/reconcile.ts`、`reconcile.spec.ts` |
+| P4 target/committed 用 uid | 一级 | `packages/components/cordis/src/reflect.ts`、`reflect.spec.ts` |
 | P5 guard 延迟撤回 | 一级 | `packages/framework/src/context.ts`（provide/guard）、`context.spec.ts` |
 | P6 惯性状态机 | 一级 | `packages/components/cordis/src/fiber.ts`、`fiber.spec.ts` |
 | P7 同键交换 / 顺序显式 | 一级 | `packages/agent-framework/src/runtime/loop.order.spec.ts`、`loop.steering.spec.ts` |

@@ -12,7 +12,7 @@ import {
   writeGates,
   writeJson,
 } from "./gate-lib.mjs";
-import { evaluatePerf } from "../packages/testing/src/quality-gates.ts";
+import { evaluatePerf } from "./lib/quality-gates.ts";
 
 /** 真实执行测试组，记录墙钟耗时作为回归代理；耗时自身也来自实测，不是预算占位。 */
 const groups = [
@@ -30,9 +30,7 @@ const groups = [
     id: "perf-reload",
     name: "插件/HMR reload 耗时",
     files: [
-      "packages/components/loader/src/hmr.spec.ts",
-      "packages/components/loader/src/hmr.auto.spec.ts",
-      "packages/agent/src/extensions/hot-reload.e2e.spec.ts",
+      "packages/agent/src/plugins/hot-reload.spec.ts",
     ],
   },
   {

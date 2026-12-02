@@ -11,7 +11,6 @@ const facadePackages = new Set([
   "@zeta-agent/agent",
   "@zeta-agent/tui",
   "@zeta-agent/components",
-  "@zeta-agent/agent-components",
   "@zeta-agent/deploy",
   "@zeta-agent/testing",
   "@zeta-agent/cli",
@@ -22,7 +21,6 @@ const componentPackages = new Set([
   "@zeta-agent/cordis",
   "@zeta-agent/events",
   "@zeta-agent/capabilities",
-  "@zeta-agent/loader",
   "@zeta-agent/observability",
   "@zeta-agent/process",
   "@zeta-agent/security",
@@ -120,9 +118,9 @@ export function findDisallowedComponentSubpaths(workspaceRoot = root) {
   return violations;
 }
 
-// 受控 seam：仅这两个文件允许直接 import @opentui/*（运行时插件加载与官方 Solid slots 适配）。
+// 受控 seam：仅官方 Solid slots 适配文件允许直接 import @opentui/*。
+const opentuiSeamAllowlist = new Set(["slots-native.tsx"]);
 // facade string 槽位契约（slots.ts）与业务组件仍禁止直接依赖 OpenTUI。
-const opentuiSeamAllowlist = new Set(["runtime-plugin-loader.tsx", "slots-native.tsx"]);
 
 const ignoredDirectories = new Set(["node_modules", "dist", ".git", ".worktrees", ".turbo"]);
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
@@ -364,7 +362,6 @@ const facadeAggregationPackages = [
   "agent-framework",
   "agent",
   "components",
-  "agent-components",
   "testing",
 ];
 

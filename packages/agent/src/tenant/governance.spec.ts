@@ -3,7 +3,7 @@ import { defineComponent, defineKey } from "@zeta-agent/framework";
 import type { SessionStore } from "../session/store";
 import type { DurableEffects } from "../plugins/effects/durable";
 import type { AgentStreamFn } from "../facade";
-import { createExperienceStore } from "../research/experience";
+import { createExperienceStore } from "../tenant/experience";
 import { createTenantGovernance } from "./governance";
 
 /** multi-tenant 模式必须显式注入 per-realm research 工厂（无共享回退）。 */

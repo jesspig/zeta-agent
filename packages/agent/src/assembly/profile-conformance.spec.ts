@@ -29,9 +29,9 @@ async function boot(profile: AssemblyProfile, root: string) {
   });
 }
 
-describe("T-20 六 profile conformance：声明与真实装配一一对应", () => {
-  test("六个 profile 的 manifest、builtin、服务注入与后端能力全部一致", async () => {
-    expect(ASSEMBLY_PROFILES).toHaveLength(6);
+describe("T-20 五 profile conformance：声明与真实装配一一对应", () => {
+  test("五个 profile 的 manifest、builtin、服务注入与后端能力全部一致", async () => {
+    expect(ASSEMBLY_PROFILES).toHaveLength(5);
     for (const profile of ASSEMBLY_PROFILES) {
       const root = tempRoot();
       const runtime = await boot(profile, root);
@@ -43,9 +43,6 @@ describe("T-20 六 profile conformance：声明与真实装配一一对应", () 
 
         const states = new Map(runtime.manifest.diagnostics.map((item) => [item.id, item.state]));
         expect(states.get(`profile:${profile}`)).toBe("active");
-        expect(runtime.manifest.diagnostics.some((item) => item.id === "research:seal")).toBe(
-          profile === "research"
-        );
         expect(states.get("tool:bash")).toBe(policy.shell ? "active" : "unsupported");
 
         for (const name of runtime.manifest.services) {

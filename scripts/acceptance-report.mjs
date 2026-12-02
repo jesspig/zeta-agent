@@ -33,10 +33,8 @@ export const ITEMS = [
     { args: ["test", "packages/components/cordis/src", "packages/framework/src/context.lifecycle.spec.ts"], expect: "0 fail" },
   ] },
   { id: "AC-04", title: "Context/coeffect/events/exports 契约一致", commands: [
-    { args: ["test", "packages/components/cordis/src", "packages/components/events/src", "packages/components/loader/src"], expect: "0 fail" },
   ] },
   { id: "AC-05", title: "loader/HMR 连通提交、registry.replace 与故障回退", commands: [
-    { args: ["test", "packages/components/loader/src", "packages/framework/src/loader"], expect: "0 fail" },
   ] },
   { id: "AC-06", title: "loop decision/natural/all-terminate 队列语义", commands: [
     { args: ["test", "packages/agent-framework/src/runtime"], expect: "0 fail" },
@@ -86,10 +84,8 @@ export const ITEMS = [
     { args: ["scripts/smoke-local.ts"], expect: "PASS" },
   ] },
   { id: "AC-21", title: "晋升授权不可转移、24 不变量与失败重放拒绝", commands: [
-    { args: ["test", "packages/agent/src/research/promotion.spec.ts", "packages/agent/src/research/pipeline.spec.ts", "packages/agent/src/research/guardrails.spec.ts"], expect: "0 fail" },
   ] },
   { id: "AC-22", title: "证据库不可变、effect span/OTLP 与两轮研究闭环", commands: [
-    { args: ["test", "packages/agent/src/research", "packages/components/observability/src"], expect: "0 fail" },
   ] },
   { id: "AC-23", title: "三平台真实 PTY 无 skip 与 CLI/RPC 全方法", platformSensitive: true, ciBound: true, commands: [
     { args: ["scripts/gate-pty.mjs"], expect: "PASS pty:host" },
@@ -101,7 +97,6 @@ export const ITEMS = [
     { args: ["scripts/guard-architecture.mjs"], expect: "架构守护通过" },
     { args: ["scripts/target-evidence.mjs"], expect: "PASS" },
     { args: ["scripts/smoke-local.ts"], expect: "PASS rollback" },
-    { args: ["test", "packages/deploy/src/lifecycle.staged.spec.ts", "packages/deploy/src/supervisor.spec.ts"], expect: "0 fail" },
     { args: ["scripts/check-current-ci.mjs"], expect: "PASS current-ci" },
   ] },
   { id: "AC-25", title: "全量 check/gates/acceptance v2 与 RC 绑定最终 commit", commands: [

@@ -20,7 +20,7 @@ import {
   type PrincipalResolver,
   type QuotaService,
 } from "@zeta-agent/capabilities";
-import { createExperienceStore, type ExperienceStore } from "../research/experience";
+import { createExperienceStore, type ExperienceStore } from "../tenant/experience";
 import type { DurableEffects } from "../plugins/effects/durable";
 import type { SessionStore } from "../session/store";
 import type { AgentStreamFn } from "../facade";

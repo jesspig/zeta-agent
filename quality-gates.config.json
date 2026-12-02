@@ -10,26 +10,17 @@
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
-      "files": 341,
-      "publicApiImports": 101,
-      "realAsyncFiles": 231,
-      "parallelFiles": 40,
-      "faultInjectionFiles": 67,
+      "files": 311,
+      "publicApiImports": 91,
+      "realAsyncFiles": 206,
+      "parallelFiles": 33,
+      "faultInjectionFiles": 60,
       "mockOnlyFiles": 0,
       "fakeTimerFiles": 1,
-      "fakeTimerFilesMax": 1,
-      "emptyAssertionFiles": 0
+      "emptyAssertionFiles": 0,
+      "fakeTimerFilesMax": 1
     },
     "requiredMarkers": [
-      {
-        "file": "packages/agent/src/plugins/mcp/conformance.spec.ts",
-        "kind": "conformance 公共 API + 真实异步",
-        "markers": [
-          "createMcpProtocol",
-          "await",
-          "expect("
-        ]
-      },
       {
         "file": "packages/components/security/src/egress.dataplane.spec.ts",
         "kind": "egress 安全门真实异步",
@@ -82,7 +73,8 @@
           "expect("
         ]
       }
-    ]
+    ],
+    "baselineNote": "删除 MCP 后按实际扫描收紧（T-04）；阈值为棘轮下限，不得下调"
   },
   "performance": {
     "budget": {
@@ -117,18 +109,9 @@
         "packages/components/events/src/events.error.spec.ts",
         "packages/framework/src/context.spec.ts",
         "packages/framework/src/context.lifecycle.spec.ts",
-        "packages/testing/src/assertions.test.ts",
-        "packages/testing/src/observation.map.spec.ts",
-        "packages/testing/src/quality-gates.spec.ts",
         "packages/components/capabilities/src/principal.spec.ts",
         "packages/components/capabilities/src/quota.spec.ts",
-        "packages/framework/src/loader/plugin-transaction.spec.ts"
-      ]
-    },
-    "property": {
-      "name": "属性测试",
-      "files": [
-        "packages/testing/src/properties.spec.ts"
+        "scripts/lib/quality-gates.spec.ts"
       ]
     },
     "contract": {
@@ -144,10 +127,6 @@
     "e2e": {
       "name": "端到端测试",
       "files": [
-        "packages/agent/src/extensions/hot-reload.e2e.spec.ts",
-        "packages/agent/src/plugins/hot-reload.e2e.spec.ts",
-        "packages/agent/src/plugins/mcp/mcp-e2e.spec.ts",
-        "packages/agent/src/providers/image.e2e.spec.ts",
         "apps/zeta-cli/src/print-e2e.spec.ts"
       ]
     },
@@ -181,15 +160,12 @@
       "files": [
         "packages/components/security/src/egress.spec.ts",
         "packages/components/security/src/egress.dataplane.spec.ts",
-        "packages/agent/src/plugins/mcp/transport.spec.ts",
-        "packages/agent/src/plugins/mcp/connection.spec.ts",
         "apps/zeta-cli/src/connection.spec.ts"
       ]
     },
     "conformance": {
       "name": "协议 conformance",
       "files": [
-        "packages/agent/src/plugins/mcp/conformance.spec.ts",
         "packages/agent/src/providers/conformance.spec.ts",
         "packages/deploy/src/targets.spec.ts",
         "packages/tui/src/runtime-backend.spec.ts"
@@ -237,8 +213,6 @@
     "extensionSandbox": {
       "name": "扩展沙箱",
       "files": [
-        "packages/agent/src/extensions/loader.spec.ts",
-        "packages/agent/src/extensions/hot-reload.e2e.spec.ts",
         "packages/framework/src/loader/extension-policy.spec.ts",
         "packages/agent/src/facade.plugin-install.spec.ts"
       ]

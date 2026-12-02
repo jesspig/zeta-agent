@@ -1,5 +1,5 @@
 import { quotaKey } from "../../packages/components/capabilities/src/quota.ts";
-import { createExperienceStore } from "../../packages/agent/src/research/experience.ts";
+import { createExperienceStore } from "../../packages/agent/src/tenant/experience.ts";
 import { createTenantGovernance } from "../../packages/agent/src/tenant/governance.ts";
 import { green, red } from "./common.mjs";
 

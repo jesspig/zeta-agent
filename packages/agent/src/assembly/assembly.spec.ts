@@ -55,7 +55,6 @@ describe("T-10 真实 BUILTIN_PLUGINS 与安装注册表清单", () => {
       "local-full",
       "daemon",
       "remote",
-      "research",
       "multi-tenant",
     ]);
     expect(BUILTIN_PLUGINS.length).toBeGreaterThan(0);

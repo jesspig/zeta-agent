@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { ZetaApp, ZetaFrame } from "./runtime";
 import { ViewportLayout } from "./components/layout-view";
-import { WorkIndicator } from "./components/status-border";
 
 /** 取每一行的行号，便于断言上下分区与自适应宽度。 */
 function lineAt(frame: string, marker: string): number {
@@ -105,22 +104,6 @@ describe("T-02 视口布局重构", () => {
       // resize 后所有行宽度自适应到新宽度，且没有任何行超过终端宽度。
       expect(rowWidths(after).every((width) => width === 40)).toBe(true);
       expect(Math.max(...rowWidths(after))).toBeLessThanOrEqual(40);
-    } finally {
-      setup.renderer.destroy();
-    }
-  });
-
-  test("RED-4 WorkIndicator：编辑器上方的工作指示器带边框并反映状态", async () => {
-    const setup = await testRender(() => <WorkIndicator status="working" />, {
-      width: 20,
-      height: 3,
-    });
-    try {
-      await setup.waitForFrame((frame) => frame.includes("[working]"));
-      const frame = setup.captureCharFrame();
-      // 边框由 box border 产生（角/横线），且状态文本存在。
-      expect(frame).toContain("[working]");
-      expect(frame).toMatch(/[─╭╮╰╯|]/);
     } finally {
       setup.renderer.destroy();
     }

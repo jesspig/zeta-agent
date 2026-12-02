@@ -28,7 +28,7 @@
 
 - `apps/*`、`packages/tui`、`packages/deploy` 只可 import facade 白名单；facade/聚合包可额外依赖 7 个组件子包；组件包只能依赖组件包，MUST NOT 反向依赖 facade。
 - 组件内部只能经 `package.json` exports 声明的子路径访问；MUST NOT 直连 `src/`、MUST NOT 跨包相对 import；共享 peer MUST 为 `workspace:*`；依赖图 MUST 无环。
-- TUI 业务模块 `slots.ts`、`signal.ts`、`virtual.ts`、`hud.ts`、`frame-state.ts`、`backend.ts` MUST NOT 直接 import `@opentui/solid`；运行时插件 API 仅允许在 `runtime-plugin-loader.tsx` 与 `slots-native.tsx` 两个 seam 中使用。
+- TUI 业务模块 `slots.ts`、`signal.ts`、`virtual.ts`、`hud.ts`、`frame-state.ts`、`backend.ts` MUST NOT 直接 import `@opentui/solid`；运行时插件 API 仅允许在 `slots-native.tsx` seam 中使用。
 - `packages/agent-framework/src/runtime` MUST NOT import 持久化或 provider 实现（type-only 可）；core 无 I/O，effects 放 `@zeta-agent/agent` 服务插件层。
 - `*.generated.ts` 是构建产物，不参与 guard；嵌入资源由产物清单 SHA-256 校验，Windows checkout 须保持 LF（见 `.gitattributes`），否则 ARTIFACT_SHA256_MISMATCH。
 

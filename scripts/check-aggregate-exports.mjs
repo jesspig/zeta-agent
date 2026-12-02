@@ -8,7 +8,6 @@ const bun = "bun";
 
 const aggregates = [
   ["components", ["createEffectHost", "createEventBus", "createSeam", "createLogger"]],
-  ["agent-components", ["createAgent", "createEventStream", "createInbox"]],
 ];
 
 const failures = [];

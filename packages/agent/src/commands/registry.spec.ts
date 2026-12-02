@@ -37,12 +37,28 @@ describe("T-14 Slash 命令解析", () => {
 });
 
 describe("T-14 Slash 命令注册表", () => {
-  test("内置命令可执行并返回 ok", async () => {
+  test("只有目录声明的内置命令默认不可执行，必须显式返回未接入", async () => {
     const registry = createCommandRegistry();
     const result = await registry.execute("/model gpt-4o");
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.name).toBe("model");
     expect(result.args).toEqual(["gpt-4o"]);
+    expect(result.error).toBe("COMMAND_NOT_INTEGRATED");
+  });
+
+  test("带后端的命令注册后可以执行并返回 ok", async () => {
+    const registry = createCommandRegistry();
+    const calls: string[] = [];
+    registry.register({
+      name: "model",
+      description: "切换模型",
+      category: "model",
+      available: true,
+      handler: (context) => { calls.push(context.args.join(" ")); },
+    });
+    const result = await registry.execute("/model gpt-4o");
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual(["gpt-4o"]);
   });
 
   test("未知命令返回 UNKNOWN_COMMAND", async () => {
