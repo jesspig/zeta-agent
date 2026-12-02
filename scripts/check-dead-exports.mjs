@@ -7,7 +7,17 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const scriptRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const rootIndex = args.indexOf("--root");
+if (rootIndex >= 0) {
+  const value = args[rootIndex + 1];
+  if (value === undefined || value.startsWith("--")) {
+    console.error("FAIL --root 需要一个目录参数");
+    process.exit(2);
+  }
+}
+const root = rootIndex >= 0 ? resolve(process.cwd(), args[rootIndex + 1]) : scriptRoot;
 const baselinePath = join(root, "scripts", "dead-export-baseline.json");
 const allowlistPath = join(root, "scripts", "export-allowlist.json");
 const ROOTS = ["packages", "apps", "scripts"];
@@ -30,7 +40,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-const args = process.argv.slice(2);
 const update = args.includes("--update");
 const baselineIndex = args.indexOf("--baseline");
 const customBaseline = baselineIndex >= 0 ? args[baselineIndex + 1] : undefined;

@@ -3,7 +3,7 @@ import {
   createInMemoryOutboxJournal,
   createPersistentOutbox,
 } from "../../packages/components/security/src/outbox.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
   "packages/components/security/src/outbox.ts:finish/settle（不校验 entry 是否仍为当前 dispatching 代次，" +
@@ -14,7 +14,7 @@ export default {
   id: "RED-10-durable-idempotent-settle",
   title: "durable journal 幂等交付：同一意图重复 settle 不得产生第二份回执",
   expectation:
-    "一次 dispatching 意图只能落一份真实回执；对同一 entry 重复调用 settle（例如崩溃恢复后重复确认）必须被拒绝或幂等返回同一回执，receipts 数仍为 1，不重复计费",
+    `${anchor("packages/components/security/src/outbox.ts", "createPersistentOutbox")} 一次 dispatching 意图只能落一份真实回执；对同一 entry 重复调用 settle（例如崩溃恢复后重复确认）必须被拒绝或幂等返回同一回执，receipts 数仍为 1，不重复计费`,
   target: "AC-14",
   async probe() {
     const outbox = createPersistentOutbox({ journal: createInMemoryOutboxJournal() });

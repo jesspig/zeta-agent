@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { createJsonlSessionStore } from "../../packages/agent/src/session/jsonl-store.ts";
 import { createSqliteSessionStore } from "../../packages/agent/src/session/sqlite-store.ts";
-import { green, red, text } from "./common.mjs";
+import { anchor, green, red, text } from "./common.mjs";
 
 const EVIDENCE =
   "packages/agent/src/session/jsonl-store.ts:parseJsonl/classify/recover、sqlite-store.ts:readFrames/state；" +
@@ -189,7 +189,7 @@ export default {
   id: "RED-13-session-cas-lease-and-bad-frame",
   title: "SessionStore 坏 frame 只读 + 租约 CAS 唯一 writer",
   expectation:
-    "JSONL/SQLite 坏 frame 强制 readonly/unknown 且拒绝写入；旧 writer 迟到 release 不得删除接管 writer 的租约，第三 writer 必须 SESSION_LEASE_BUSY",
+    `${anchor("packages/agent/src/session/jsonl-store.ts", "createJsonlSessionStore")} ${anchor("packages/agent/src/session/sqlite-store.ts", "createSqliteSessionStore")} JSONL/SQLite 坏 frame 强制 readonly/unknown 且拒绝写入；旧 writer 迟到 release 不得删除接管 writer 的租约，第三 writer 必须 SESSION_LEASE_BUSY`,
   target: "AC-17 / NFR-03",
   async probe() {
     const results = [

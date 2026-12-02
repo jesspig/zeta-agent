@@ -3,7 +3,7 @@ import {
   createEgressGateway,
   createEgressPolicy,
 } from "../../packages/components/security/src/egress.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
   "packages/components/security/src/egress.ts（当前只校验首跳后把 input/init 直接交给底层 fetch，自动跟随 30x）";
@@ -13,7 +13,7 @@ export default {
   id: "RED-08-egress-redirect-hop",
   title: "30x 重定向必须逐跳重验 egress，跨 origin 不得携带凭证",
   expectation:
-    "首跳放行后返回 30x 指向未放行的 localhost，网关必须在第二跳 fetch 之前拒绝（EGRESS_DENIED），夹具的 /denied 端点不得被触达",
+    `${anchor("packages/components/security/src/egress.ts", "createEgressGateway")} 首跳放行后返回 30x 指向未放行的 localhost，网关必须在第二跳 fetch 之前拒绝（EGRESS_DENIED），夹具的 /denied 端点不得被触达`,
   target: "AC-11",
   async probe() {
     const hits = [];

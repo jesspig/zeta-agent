@@ -12,6 +12,7 @@ import {
   type GateResult,
   type QualityReport,
 } from "./quality-gates";
+import { checkRequiredMarkers, findSkippedTests } from "./test-integrity";
 
 function gate(
   id: string,
@@ -227,6 +228,51 @@ rmSync(path, { recursive: true });`,
     expect(() =>
       assertAuthenticityBaseline({ ...base, fakeTimerFiles: 3 }, base)
     ).not.toThrow();
+  });
+});
+
+describe("T-02 skip 零容忍与去伪锚点按文件计数", () => {
+  test("静态 skip / skipIf / todo / xit 全部命中，注释中的示例不命中", () => {
+    const sources = [
+      { path: "a.spec.ts", content: [
+        "test.skip('x', () => {});",
+        "it.skipIf(condition)('y', () => {});",
+        "describe.todo('z', () => {});",
+        "xit('w', () => {});",
+      ].join("\n") },
+      { path: "b.spec.ts", content: [
+        "// test.skip('comment', () => {});",
+        "/* it.skipIf(false)('comment', () => {}); */",
+        "const label = \"test.todo('literal')\";",
+      ].join("\n") },
+    ];
+    const found = findSkippedTests(sources);
+    expect(found.map((item) => item.path)).toEqual(["a.spec.ts", "a.spec.ts", "a.spec.ts", "a.spec.ts"]);
+    expect(findSkippedTests(sources.slice(1))).toEqual([]);
+  });
+
+  test("按文件与标记计数，未达阈值即不通过", () => {
+    const sources = [
+      { path: "a.spec.ts", content: "createApprovalBroker(); allow - once; unavailable\n// createApprovalBroker() 注释不计\n" },
+    ];
+    const requirements = [{
+      file: "a.spec.ts",
+      kind: "权限",
+      markers: ["createApprovalBroker", "allow - once", "unavailable"],
+      minCounts: { createApprovalBroker: 2, "allow - once": 1 },
+    }];
+    const checks = checkRequiredMarkers(sources, requirements);
+    expect(checks.map((item) => [item.marker, item.count, item.minCount, item.ok])).toEqual([
+      ["createApprovalBroker", 1, 2, false],
+      ["allow - once", 1, 1, true],
+      ["unavailable", 1, 1, true],
+    ]);
+  });
+
+  test("await / expect( 等语法级伪标记直接拒绝，不存在于配置也不被静默接受", () => {
+    expect(() => checkRequiredMarkers([], [{ file: "a.spec.ts", kind: "伪", markers: ["await"] }])).toThrow(/PSEUDO_MARKER/);
+    expect(() => checkRequiredMarkers([], [{ file: "a.spec.ts", kind: "伪", markers: ["expect("] }])).toThrow(/PSEUDO_MARKER/);
+    expect(() => checkRequiredMarkers([], [{ file: "a.spec.ts", kind: "伪", markers: ["createX"], minCounts: { createX: 0 } }])).toThrow(/INVALID_MARKER_MIN_COUNT/);
   });
 });
 

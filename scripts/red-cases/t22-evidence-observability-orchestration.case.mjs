@@ -2,6 +2,7 @@
  * RED-16（T-22，本地 fixture，不访问外网）：
  * RED-16（T-22，本地 fixture，不访问外网）：OTLP/HTTP 真实 wire 可达；研究轨已删除，不再由本 case 承载。
  */
+import { anchor } from "./common.mjs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ export default {
   id: "RED-16",
   expected: "green",
   title: "OTLP wire 真实可达，研究轨已删除",
-  expectation: "OTLP 导出经真实 HTTP 到达；不再验证已删除的研究轨",
+  expectation: `${anchor("packages/components/observability/src/index.ts", "createOtlpHttpExporter")} OTLP 导出经真实 HTTP 到达；不再验证已删除的研究轨`,
   target: "T-22",
   probe,
 };

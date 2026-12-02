@@ -1,7 +1,7 @@
 import { quotaKey } from "../../packages/components/capabilities/src/quota.ts";
 import { createExperienceStore } from "../../packages/agent/src/tenant/experience.ts";
 import { createTenantGovernance } from "../../packages/agent/src/tenant/governance.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
   "packages/agent/src/tenant/governance.ts:build/resolve（共享回退与缺 origin 静默默认）、packages/agent/src/tenant/dual-tenant.spec.ts（双租户渗透）";
@@ -11,7 +11,7 @@ export default {
   id: "RED-11-tenant-realm-breach",
   title: "双租户 realm 渗透：工厂/origin/research/quota/coeffect 不得串扰或静默回退",
   expectation:
-    "缺工厂与缺 origin 显式拒绝；research/quota 按 realm 独立；quota 以 coeffect key 按 realm provide",
+    `${anchor("packages/agent/src/tenant/governance.ts", "createTenantGovernance")} ${anchor("packages/components/capabilities/src/quota.ts", "quotaKey")} 缺工厂与缺 origin 显式拒绝；research/quota 按 realm 独立；quota 以 coeffect key 按 realm provide`,
   target: "AC-15",
   async probe() {
     const governance = createTenantGovernance({

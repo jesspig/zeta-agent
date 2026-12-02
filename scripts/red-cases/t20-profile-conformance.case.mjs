@@ -3,6 +3,8 @@
  * 六 profile 声明与真实装配一致；local-full 真实 shell 可执行；
  * local 嵌入真实 prompts/skills/schema；插件隔离系统沙箱如实标注平台限制。
  */
+import { anchor } from "./common.mjs";
+
 const EXPECTED_PROFILES = ["local-safe", "local-full", "daemon", "remote", "multi-tenant"];
 const EXPECTED_EMBEDDED = ["arch-marker", "resource-catalog", "system-prompt", "skills-index", "config-schema"];
 
@@ -85,6 +87,6 @@ export default {
   expected: "green",
   id: "RED-15",
   expectation:
-    "六 profile 声明与装配一致；local-full 真实 shell 执行；本地嵌入 prompts/skills/schema；无系统沙箱时如实标注平台限制（禁止 synthetic marker 冒充 active）",
+    `${anchor("packages/agent/src/assembly/builtins.ts", "ASSEMBLY_PROFILES")} ${anchor("packages/agent/src/assembly/runtime.ts", "createDefaultRuntime")} 六 profile 声明与装配一致；local-full 真实 shell 执行；本地嵌入 prompts/skills/schema；无系统沙箱时如实标注平台限制（禁止 synthetic marker 冒充 active）`,
   probe,
 };

@@ -1,6 +1,6 @@
 import { startDaemon } from "../../packages/deploy/src/daemon.ts";
 import { createMemorySessionControl } from "../../packages/deploy/src/rpc.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
   "packages/deploy/src/daemon.ts（租约续期/readiness/HTTP 探针/TLS 传输门禁）、packages/deploy/src/control-lease.ts（续租状态机）";
@@ -35,7 +35,7 @@ export default {
   id: "RED-12-daemon-lease-probe-tls",
   title: "daemon 明文非 loopback 必须拒绝、未 ready 必须 503、租约 TTL 过期必须停止服务",
   expectation:
-    "非 loopback 明文启动显式拒绝；readiness=false 时 /ready 返回 503；假时钟越过 TTL 后 readiness=false 且 RPC 返回 NOT_LEADER",
+    `${anchor("packages/deploy/src/daemon.ts", "startDaemon")} 非 loopback 明文启动显式拒绝；readiness=false 时 /ready 返回 503；假时钟越过 TTL 后 readiness=false 且 RPC 返回 NOT_LEADER`,
   target: "AC-16",
   async probe() {
     const actual = { nonLoopbackPlaintextRejected: false, readiness503: false, ttlExpiredStopsRpc: false };

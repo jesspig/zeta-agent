@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { findSkippedTests } from "./lib/test-integrity.ts";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,10 +86,11 @@ export function makeGate({
 }
 
 export function parseBunTestSummary(out) {
-  const pass = /(\d+)\s+pass/.exec(out);
-  const fail = /(\d+)\s+fail/.exec(out);
-  const skip = /(\d+)\s+skip/.exec(out);
-  const files = /Ran\s+\d+\s+tests across\s+(\d+)\s+files?/.exec(out);
+  // 只解析 bun 输出末尾的独立汇总行；测试名中的「T-02 skip」等文本不得被当成跳过计数。
+  const pass = /^\s*(\d+)\s+pass\s*$/m.exec(out);
+  const fail = /^\s*(\d+)\s+fail\s*$/m.exec(out);
+  const skip = /^\s*(\d+)\s+skip\s*$/m.exec(out);
+  const files = /^\s*Ran\s+\d+\s+tests across\s+(\d+)\s+files?/m.exec(out);
   if (!pass || !fail || !files) return null;
   return {
     pass: Number(pass[1]),
@@ -98,25 +100,30 @@ export function parseBunTestSummary(out) {
   };
 }
 
-/** 真实执行一组测试文件；任何非零退出或失败数都会让门失败，不降低阈值。 */
-export function runTestGroup({ id, name, category, scope = "local", files, args = [], expectedSkips = 0 }) {
+/** 真实执行一组测试文件；skip 零容忍且无配置豁免，任何非零退出或失败数都会让门失败。 */
+export function runTestGroup({ id, name, category, scope = "local", files, args = [] }) {
   if (files.length === 0) throw new Error(`EMPTY_TEST_GROUP: ${id}`);
   for (const file of files) {
     if (!existsSync(join(root, file))) throw new Error(`TEST_FILE_MISSING: ${file}`);
   }
+  const staticSkips = findSkippedTests(
+    files.map((file) => ({ path: file, content: readFileSync(join(root, file), "utf8") }))
+  );
   const result = run("bun", ["test", ...files, ...args]);
   const evidence = writeEvidence(id, `$ bun test ${files.join(" ")}\n[exit=${result.code}]\n${result.out}`);
   const summary = parseBunTestSummary(result.out);
-  // skip 不得等价 pass：默认要求该组零跳过；确需跳过时必须显式声明 expectedSkips 且实际数一致。
-  const skipOk = summary !== null && summary.skip === expectedSkips;
+  const skipOk = summary !== null && summary.skip === 0;
   const status =
-    result.code === 0 && summary !== null && summary.fail === 0 && summary.pass > 0 && skipOk
+    result.code === 0 && summary !== null && summary.fail === 0 && summary.pass > 0 && skipOk && staticSkips.length === 0
       ? "pass"
       : "fail";
   const detail =
-    summary === null
+    (summary === null
       ? `无法解析测试汇总（exit=${result.code}）`
-      : `${summary.pass} pass / ${summary.fail} fail / ${summary.skip} skip（期望 ${expectedSkips}） / ${summary.files} files，${result.durationMs}ms`;
+      : `${summary.pass} pass / ${summary.fail} fail / ${summary.skip} skip（必须为 0） / ${summary.files} files，${result.durationMs}ms`) +
+    (staticSkips.length === 0
+      ? ""
+      : `；静态 skip 标记 ${staticSkips.length} 处：${staticSkips.map((item) => item.path + " " + item.match).join(", ")}`);
   return makeGate({
     id,
     category,
