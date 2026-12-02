@@ -26,9 +26,14 @@
         "kind": "egress 安全门真实异步",
         "markers": [
           "assertEgressAllowed",
-          "await",
-          "expect("
-        ]
+          "createDnsGate",
+          "createEgressGateway"
+        ],
+        "minCounts": {
+          "assertEgressAllowed": 2,
+          "createDnsGate": 3,
+          "createEgressGateway": 5
+        }
       },
       {
         "file": "packages/agent/src/tools/backend.contract.spec.ts",
@@ -37,7 +42,12 @@
           "createStructuredRecordingBackend",
           "toolText",
           "toolResult"
-        ]
+        ],
+        "minCounts": {
+          "createStructuredRecordingBackend": 2,
+          "toolText": 2,
+          "toolResult": 2
+        }
       },
       {
         "file": "packages/agent/src/session/store.conformance.spec.ts",
@@ -46,7 +56,12 @@
           "beforeCommit",
           "duringCommit",
           "SESSION_UNKNOWN_OUTCOME"
-        ]
+        ],
+        "minCounts": {
+          "beforeCommit": 1,
+          "duringCommit": 1,
+          "SESSION_UNKNOWN_OUTCOME": 2
+        }
       },
       {
         "file": "packages/agent/src/plugins/permissions/approval.spec.ts",
@@ -55,23 +70,42 @@
           "createApprovalBroker",
           "allowed-once",
           "unavailable"
-        ]
+        ],
+        "minCounts": {
+          "createApprovalBroker": 4,
+          "allowed-once": 3,
+          "unavailable": 3
+        }
       },
       {
         "file": "packages/tui/src/osc-security.spec.ts",
         "kind": "红队终端注入断言",
         "markers": [
-          "expect("
-        ]
+          "oscHyperlink",
+          "createOscReporter",
+          "INVALID_OSC_URI"
+        ],
+        "minCounts": {
+          "oscHyperlink": 3,
+          "createOscReporter": 1,
+          "INVALID_OSC_URI": 1
+        }
       },
       {
         "file": "packages/agent/src/facade.tenant.spec.ts",
         "kind": "真实并行多租户测试",
         "markers": [
-          "Promise.all",
-          "await",
-          "expect("
-        ]
+          "createTenantGovernance",
+          "createDurableEffects",
+          "QUOTA_DENIED",
+          "Promise.all"
+        ],
+        "minCounts": {
+          "createTenantGovernance": 3,
+          "createDurableEffects": 3,
+          "QUOTA_DENIED": 1,
+          "Promise.all": 1
+        }
       }
     ],
     "baselineNote": "删除 MCP 后按实际扫描收紧（T-04）；阈值为棘轮下限，不得下调"
@@ -112,6 +146,12 @@
         "packages/components/capabilities/src/principal.spec.ts",
         "packages/components/capabilities/src/quota.spec.ts",
         "scripts/lib/quality-gates.spec.ts"
+      ]
+    },
+    "property": {
+      "name": "属性测试（随机化不变量）",
+      "files": [
+        "scripts/property/quality-gates.property.spec.ts"
       ]
     },
     "contract": {

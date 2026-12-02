@@ -47,6 +47,21 @@ gates.push(
 );
 
 
+const testingNamespace = run("bun", ["scripts/check-testing-namespace.mjs"]);
+gates.push(
+  makeGate({
+    id: "structure:testing-namespace",
+    category: "structure",
+    name: "测试工具命名空间唯一（无 facade 白名单例外、无第二套命名空间）",
+    status: testingNamespace.code === 0 ? "pass" : "fail",
+    scope: "local",
+    detail: testingNamespace.code === 0 ? "facade 白名单与静态扫描均无 testing 例外" : "出现第二套测试工具命名空间",
+    exitCode: testingNamespace.code,
+    durationMs: testingNamespace.durationMs,
+    evidence: [{ kind: "command", ref: "bun scripts/check-testing-namespace.mjs" }],
+  })
+);
+
 const roots = run("bun", ["scripts/check-architecture-roots.mjs"]);
 gates.push(
   makeGate({

@@ -3,7 +3,7 @@ import {
   evaluatePluginSource,
 } from "../../packages/agent-framework/src/plugins/isolated-evaluator.ts";
 import { createAgent } from "../../packages/agent/src/facade.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const SOURCE = `
 globalThis.__RED09_TOPLEVEL = true;
@@ -35,7 +35,7 @@ export default {
   id: "RED-09-plugin-host-escape",
   title: "不可信插件必须在子进程求值：顶层代码/install/hook 不得在宿主执行",
   expectation:
-    "untrusted PluginSource 默认拒绝求值（fail-closed，T-13）：宿主 process/fetch 零逃逸，不调用 install()，hook 不进宿主链；显式 allowUntrustedEvaluation 时才在子进程求值",
+    `${anchor("packages/agent-framework/src/plugins/isolated-evaluator.ts", "evaluatePluginSource")} untrusted PluginSource 默认拒绝求值（fail-closed，T-13）：宿主 process/fetch 零逃逸，不调用 install()，hook 不进宿主链；显式 allowUntrustedEvaluation 时才在子进程求值`,
   target: "AC-13",
   async probe() {
     for (const key of KEYS) delete globalThis[key];

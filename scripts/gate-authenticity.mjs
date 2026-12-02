@@ -8,7 +8,11 @@ import {
   writeGates,
   writeJson,
 } from "./gate-lib.mjs";
-import { assertAuthenticityBaseline, scanAuthenticity } from "./lib/quality-gates.ts";
+import {
+  assertAuthenticityBaseline,
+  scanAuthenticity,
+} from "./lib/quality-gates.ts";
+import { checkRequiredMarkers, findSkippedTests } from "./lib/test-integrity.ts";
 
 const EXTENSIONS = [".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.mjs", ".test.mjs"];
 
@@ -88,21 +92,36 @@ gates.push(
   })
 );
 
+// skip 零容忍：静态 skip/skipIf/todo 一律失败，没有可配置豁免。
+const skipped = findSkippedTests(sources);
+gates.push(
+  makeGate({
+    id: "authenticity:skip-zero",
+    category: "authenticity",
+    name: "测试 skip 零容忍（无配置豁免）",
+    status: skipped.length === 0 ? "pass" : "fail",
+    detail:
+      skipped.length === 0
+        ? "全仓测试源码无 test.skip / test.skipIf / test.todo / xit / xdescribe 标记"
+        : skipped.map((item) => `${item.path} ${item.match}`).join("; "),
+    evidence: [{ kind: "file", ref: "reports/test-authenticity.json" }],
+  })
+);
+
+// 按「文件 × 标记」计数：每个标记必须在该文件出现达到 minCounts，语法级伪标记直接抛错。
+const markerChecks = checkRequiredMarkers(sources, config.authenticity.requiredMarkers);
 for (const requirement of config.authenticity.requiredMarkers) {
-  const source = sources.find((item) => item.path === requirement.file);
-  const missing = source
-    ? requirement.markers.filter((marker) => !source.content.includes(marker))
-    : [`文件缺失: ${requirement.file}`];
+  const checks = markerChecks.filter((item) => item.file === requirement.file);
+  const missing = checks.filter((item) => !item.ok);
   gates.push(
     makeGate({
       id: `authenticity:${requirement.file}`,
       category: "authenticity",
-      name: `${requirement.kind} 去伪锚点`,
+      name: `${requirement.kind} 去伪锚点（按文件计数）`,
       status: missing.length === 0 ? "pass" : "fail",
-      detail:
-        missing.length === 0
-          ? `${requirement.file} 命中 ${requirement.markers.join(", ")}`
-          : `${requirement.file} 缺少 ${missing.join(", ")}`,
+      detail: missing.length === 0
+        ? checks.map((item) => `${item.marker}=${item.count}/${item.minCount}`).join(", ")
+        : `未达阈值：${missing.map((item) => `${item.marker}=${item.count}<${item.minCount}`).join(", ")}`,
       evidence: existsSync(join(root, requirement.file))
         ? [{ kind: "file", ref: requirement.file }]
         : [],

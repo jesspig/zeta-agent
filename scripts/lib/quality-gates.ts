@@ -231,6 +231,7 @@ export function stripCommentsAndLiterals(source: string): string {
   return out;
 }
 
+
 /** 对测试源码文本做静态去伪扫描；不执行测试，仅统计可核查的真实性标记。 */
 export function scanAuthenticity(sources: readonly TestSource[]): AuthenticityScan {
   const result = {

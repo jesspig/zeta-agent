@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPtyResult, runPtyScenario } from "../../packages/tui/src/pty-real.ts";
+import { anchor } from "./common.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const entry = join(root, "apps/zeta-cli/src/index.ts");
@@ -94,6 +95,6 @@ export default {
   expected: "green",
   id: "RED-17",
   expectation:
-    "TTY 守卫在任何 TUI import 之前；headless 三模式不加载 OpenTUI；CLI RPC 使用完整 dispatcher；真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式",
+    `${anchor("apps/zeta-cli/src/index.ts", "runTui")} ${anchor("packages/tui/src/pty-real.ts", "runPtyScenario")} TTY 守卫在任何 TUI import 之前；headless 三模式不加载 OpenTUI；CLI RPC 使用完整 dispatcher；真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式`,
   probe,
 };

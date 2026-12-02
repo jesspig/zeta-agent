@@ -5,6 +5,8 @@
  * staged release 在 digest/config/readiness 校验后原子切换 current，
  * 启动失败或探针不匹配自动恢复上一版，upgrade/rollback 日志可复核。
  */
+import { anchor } from "./common.mjs";
+
 const failures = [];
 const evidence = [];
 
@@ -199,6 +201,6 @@ export default {
   expected: "green",
   id: "RED-18",
   expectation:
-    "12 target 构建矩阵与运行矩阵分离，native/emulated/skipped 如实标注；verifyArtifactBytes 拒绝缺失或伪造的 embedded bytes；staged release 先校验后原子切换并在探针不匹配时自动恢复上一版，日志可复核",
+    `${anchor("packages/deploy/src/targets.ts", "TARGETS")} ${anchor("packages/deploy/src/artifact.ts", "verifyArtifactBytes")} ${anchor("packages/deploy/src/target-evidence.ts", "collectTargetEvidence")} 12 target 构建矩阵与运行矩阵分离，native/emulated/skipped 如实标注；verifyArtifactBytes 拒绝缺失或伪造的 embedded bytes；staged release 先校验后原子切换并在探针不匹配时自动恢复上一版，日志可复核`,
   probe,
 };

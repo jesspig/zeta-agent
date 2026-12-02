@@ -12,9 +12,42 @@ const facadePackages = new Set([
   "@zeta-agent/tui",
   "@zeta-agent/components",
   "@zeta-agent/deploy",
-  "@zeta-agent/testing",
   "@zeta-agent/cli",
 ]);
+
+export function facadePackageNames() {
+  return new Set(facadePackages);
+}
+
+const CANONICAL_TEST_TOOLKIT = "@zeta-agent/testing";
+const ALT_TEST_NAMESPACE =
+  /^@zeta-agent\/(?:test(?:s|[-_][\w-]+)?|testing[-_][\w-]+|[\w-]+[-_](?:test|tests|testing))(?:\/[\w./-]+)?$/;
+
+/** 测试工具只保留唯一权威命名空间；换名重开一套工具链同样违规。 */
+export function findAlternateTestToolkits(workspaceRoot = root) {
+  const violations = [];
+  for (const file of packageManifests(workspaceRoot)) {
+    const name = JSON.parse(readFileSync(file, "utf8")).name;
+    if (typeof name === "string" && name !== CANONICAL_TEST_TOOLKIT && ALT_TEST_NAMESPACE.test(name)) {
+      violations.push(
+        `${relative(workspaceRoot, file).split(sep).join("/")}: 禁止第二套测试工具命名空间 ${name}`
+      );
+    }
+  }
+  for (const base of ["packages", "apps"]) {
+    for (const file of walk(join(workspaceRoot, base), (item) => /\.[cm]?[jt]sx?$/.test(item))) {
+      const sourceFile = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+      for (const { specifier, node } of moduleSpecifiers(sourceFile)) {
+        if (specifier === CANONICAL_TEST_TOOLKIT || !ALT_TEST_NAMESPACE.test(specifier)) continue;
+        const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+        violations.push(
+          `${relative(workspaceRoot, file).split(sep).join("/")}:${line}: 禁止 import 第二套测试工具命名空间 ${specifier}`
+        );
+      }
+    }
+  }
+  return violations;
+}
 
 // facade/聚合包在装配时可合法依赖的组件子包；apps/tui/deploy 仍只放行 facadePackages。
 const componentPackages = new Set([
@@ -392,6 +425,7 @@ export function guardArchitecture(workspaceRoot = root) {
   violations.push(...validateSharedPeerIdentity(workspaceRoot));
   violations.push(...findComponentFacadeDependencies(workspaceRoot));
   violations.push(...findDisallowedComponentSubpaths(workspaceRoot));
+  violations.push(...findAlternateTestToolkits(workspaceRoot));
   for (const declaration of findCoreTypeDeclarations(workspaceRoot)) {
     if (declaration.file !== "packages/components/cordis/src/types.ts") {
       violations.push(

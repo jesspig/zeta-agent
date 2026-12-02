@@ -1,5 +1,5 @@
 import { FiberSystem, key } from "../../packages/components/cordis/src/fiber.ts";
-import { green, red } from "./common.mjs";
+import { anchor, green, red } from "./common.mjs";
 
 const EVIDENCE =
   "packages/components/cordis/src/fiber.ts（update 置 updating=true）、:115-117（updating 时 release 不 notify）、:403-414（unload 无界等待 stillActive）";
@@ -8,7 +8,7 @@ export default {
   expected: "green",
   id: "RED-02-fiber-update-active-consumer",
   title: "provider update() 有 ACTIVE consumer 时必须有界完成",
-  expectation: "provider.update() 在 500ms 内 settle（consumer 被 guard 通知撤回或超时记错，不得无限等待）",
+  expectation: `${anchor("packages/components/cordis/src/fiber.ts", "FiberSystem")} provider.update() 在 500ms 内 settle（consumer 被 guard 通知撤回或超时记错，不得无限等待）`,
   target: "AC-03",
   async probe() {
     const system = new FiberSystem();

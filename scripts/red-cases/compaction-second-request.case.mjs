@@ -1,5 +1,5 @@
 import { createAgent } from "../../packages/agent/src/facade.ts";
-import { green, red, text } from "./common.mjs";
+import { anchor, green, red, text } from "./common.mjs";
 
 const EVIDENCE =
   "packages/agent/src/facade.ts（prepareRequest 只注入 system + 外部 transform，不投影 compaction surface）；（compaction 仅在 agent_end 写 surface/血缘）";
@@ -8,7 +8,7 @@ export default {
   expected: "green",
   id: "RED-06-compaction-second-request",
   title: "第二轮 provider 请求应包含 recap 且旧块被替换",
-  expectation: "第二轮请求的 messages 含 recap 投影（workspace:/// 或 recap 六段标记），且不再含原样旧块 block-alpha",
+  expectation: `${anchor("packages/agent/src/facade.ts", "createAgent")} 第二轮请求的 messages 含 recap 投影（workspace:/// 或 recap 六段标记），且不再含原样旧块 block-alpha`,
   target: "AC-18",
   async probe() {
     const requests = [];
