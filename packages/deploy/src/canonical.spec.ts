@@ -66,7 +66,6 @@ describe("T-20 canonical config encoding + SHA-256", () => {
     expect(computeConfigDigest({ c: first })).toBe(computeConfigDigest({ c: second }));
     const nested: Record<string, unknown> = { child: {} };
     (nested.child as Record<string, unknown>).back = nested;
-    expect(typeof computeConfigDigest({ c: nested })).toBe("string");
     expect(computeConfigDigest({ c: first })).not.toBe(computeConfigDigest({ c: nested }));
   });
 

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -64,12 +64,17 @@ const factory = Object.assign(create, {
 runSessionStoreConformance("SQLite", factory);
 
 describe("T-11 SQLite SessionStore 专项", () => {
-  test("WAL 与 synchronous=FULL", () => {
+  test("WAL 提交后关闭重开仍可读，synchronous=FULL 不是空声明", async () => {
     const path = tempPath();
     const store = createSqliteSessionStore({ path });
     expect(store.pragma("journal_mode")).toBe("wal");
     expect(Number(store.pragma("synchronous"))).toBe(2);
+    await store.append({ role: "user", content: "wal-durable" } satisfies AgentMessage);
     store.close();
+
+    const reopened = createSqliteSessionStore({ path });
+    expect(reopened.projection().messages.map((message) => message.content)).toContain("wal-durable");
+    reopened.close();
   });
 
   test("并发 append 共享一次 group commit", async () => {
@@ -168,15 +173,4 @@ describe("T-11 SQLite SessionStore 专项", () => {
     store.close();
   });
 
-  test("写入后数据库文件包含 WAL 模式标记", async () => {
-    const path = tempPath();
-    const store = createSqliteSessionStore({ path });
-    await store.append({ role: "user", content: "wal" } satisfies AgentMessage);
-    expect(store.pragma("journal_mode")).toBe("wal");
-    store.close();
-    const db = new Database(path, { readonly: true });
-    expect(db.query("SELECT count(*) AS n FROM frames").get()).toEqual({ n: 1 });
-    db.close();
-    writeFileSync(path + ".checked", "ok");
-  });
 });

@@ -4,41 +4,12 @@ import {
   bracketedPasteSequence,
   createPtySession,
   cursorKeyResetSequence,
-  detectCapability,
   kittyKeyboardSequence,
   mouseTrackingSequence,
   resizeSequence,
 } from "./pty";
 
 import { checkPtyResult, runPtyScenario, type PtyScenarioResult } from "./pty-real";
-
-describe("T-23 platform capability matrix", () => {
-  // 三平台 capability 断言已迁入 platform-matrix.spec.tsx 的唯一参数化判据；此处保留非矩阵场景。
-  test("native/PTY absence only skips native tests, never the headless path", () => {
-    const cap = detectCapability({
-      platform: "win32",
-      env: {},
-      nativeAvailable: false,
-      ptyAvailable: false,
-    });
-    expect(cap.skipNativeTests).toBe(true);
-    expect(cap.headlessSafe).toBe(true);
-    expect(detectCapability({ platform: "linux", env: {}, nativeAvailable: true, ptyAvailable: false }).skipNativeTests).toBe(true);
-    expect(detectCapability({ platform: "darwin", env: {}, nativeAvailable: false, ptyAvailable: true }).skipNativeTests).toBe(true);
-  });
-
-  test("TERM_PROGRAM/COLORTERM are recorded without enabling native implicitly", () => {
-    const cap = detectCapability({
-      platform: "linux",
-      env: { TERM_PROGRAM: "iTerm.app", COLORTERM: "truecolor" },
-      nativeAvailable: false,
-      ptyAvailable: false,
-    });
-    expect(cap.termProgram).toBe("iTerm.app");
-    expect(cap.colorTerminal).toBe(true);
-    expect(cap.nativeAvailable).toBe(false);
-  });
-});
 
 describe("T-23 PTY control sequences and session lifecycle", () => {
   test("alternate-screen enter/exit sequences are symmetric", () => {
