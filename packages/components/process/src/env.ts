@@ -6,6 +6,10 @@ export const DEFAULT_DENIED_ENV_KEYS: readonly string[] = Object.freeze([
   "GH_TOKEN",
   "NPM_TOKEN",
   "AZURE_STORAGE_KEY",
+  "ZETA_API_KEY",
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "DEEPSEEK_API_KEY",
 ]);
 
 export const MINIMAL_ENV_ALLOWLIST: readonly string[] = Object.freeze([
