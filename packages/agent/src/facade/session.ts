@@ -17,7 +17,7 @@ export function setupSession(ctx: AgentContext): void {
   }
   /** 最终 active registry：能力不支持的 builtin 被排除，显式注入的插件工具默认可执行。 */
   function activeToolNamesSnapshot(): readonly string[] {
-    // 显式注入的插件工具默认可执行；builtin 仍受真实能力诊断约束。
+    // 显式注入的插件工具默认可执行；builtin 只认由 ctx.capabilityReports 折叠出的诊断。
     const pluginNames = new Set([...ctx.pluginTools.keys(), ...ctx.declaredLoadout.keys()]);
     const builtins = ctx.toolDefinitions.map((tool) => tool.name).filter((name) => !pluginNames.has(name));
     return [...executableToolNames(builtins, ctx.capabilityDiagnostics), ...pluginNames];

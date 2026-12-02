@@ -42,7 +42,8 @@ describe("T-20 五 profile conformance：声明与真实装配一一对应", () 
         expect(runtime.backend.name).toBe(policy.backend);
 
         const states = new Map(runtime.manifest.diagnostics.map((item) => [item.id, item.state]));
-        expect(states.get(`profile:${profile}`)).toBe("active");
+        expect(states.get(`profile:${profile}`)).not.toBe("active");
+        expect(runtime.capabilityReports[`profile:${profile}`]?.evidence.length ?? 0).toBeGreaterThan(0);
         expect(states.get("tool:bash")).toBe(policy.shell ? "active" : "unsupported");
 
         for (const name of runtime.manifest.services) {

@@ -47,6 +47,7 @@ import type { DurableEffects, Receipt } from "../plugins/effects/durable";
 import type { DecisionEnvelope } from "./permission";
 import type { ToolDefinition, ToolResourceLimits } from "../tools/builtins";
 import type { ProviderBroker, ProviderRegistrationOptions } from "../providers/broker";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { AssemblyProfile } from "../assembly/builtins";
 import type { CapabilityDiagnostic } from "../assembly/manifest";
 import type { SessionStore } from "../session/store";
@@ -88,6 +89,8 @@ export interface AgentOptions {
   readonly backendProfile?: BackendProfile;
   /** 产品 profile：local-safe 默认收敛，local-full 显式 opt-in；只控制暴露范围，不伪造能力。 */
   readonly assemblyProfile?: AssemblyProfile;
+  /** 已探测能力报告；createAgent 保持同步，只消费注入的同一份报告，不重复探测。 */
+  readonly capabilityReports?: CapabilityReportMap;
   /**
    * 本 agent 实际安装的服务名；由统一装配 manifest 注入。
    * 缺省时按 assemblyProfile 从注册表派生，避免 facade 与 manifest 手写清单漂移。
@@ -295,7 +298,9 @@ export interface Agent extends PluginApiSurface {
   readonly toolDefinitions: readonly ToolDefinition[];
   readonly assembly: readonly string[];
   readonly assemblyProfile: AssemblyProfile;
-  /** 能力诊断：每个 builtin 工具/后端操作/关键层的真实状态。 */
+  /** 能力报告：本 agent 所有可见性判断共用的同一份探测事实。 */
+  readonly capabilityReports: CapabilityReportMap;
+  /** 能力诊断：从同一份报告折叠出的每个 builtin 工具/后端操作/关键层状态。 */
   readonly capabilityDiagnostics: readonly CapabilityDiagnostic[];
   /** 最终 active registry 中可供模型选择的工具名（可执行或显式注入）。 */
   readonly activeToolNames: readonly string[];

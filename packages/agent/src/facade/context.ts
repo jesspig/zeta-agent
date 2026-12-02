@@ -6,6 +6,7 @@ import { aggregateUsage, createEventStream, createInitialState, DEFAULT_PLUGIN_R
 import type { ApprovalBroker } from "../plugins/permissions/approval";
 import { createSharedApproval } from "../assembly/control-plane";
 import type { DecisionEnvelope } from "./permission";
+import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { SessionStore } from "../session/store";
 import type { TenantScope } from "../tenant/governance";
 import { resolveAssemblyProfile } from "../assembly/builtins";
@@ -73,6 +74,7 @@ export function createAgentContext(options: AgentOptions) {
     securityBackend,
     structuredBackend,
     assemblyProfile: resolveAssemblyProfile(options.assemblyProfile),
+    capabilityReports: (options.capabilityReports ?? {}) as CapabilityReportMap,
     capabilityDiagnostics: undefined as unknown as readonly import('../assembly/manifest').CapabilityDiagnostic[],
     nextApprovalId: undefined as any,
     recomputeEmissionTools: undefined as any,
