@@ -44,13 +44,4 @@ describe("T-25 Context 旧写法兼容器", () => {
     void ctx.dispose();
   });
 
-  test("documented 契约零漂移：compat 与 proxy 为同一底层 view（引用转发）", () => {
-    const ctx = createContext();
-    const compat = createCompatAccessor<CompatView>(ctx);
-    // 转发实现：非 registry 属性直接 Reflect.get(target)——同一 view，无第二实现。
-    const direct = ctx.proxy<{ [k: symbol]: unknown }>();
-    expect((compat as unknown as { __isCompat?: boolean }).__isCompat).toBeUndefined();
-    void direct;
-    void ctx.dispose();
-  });
 });

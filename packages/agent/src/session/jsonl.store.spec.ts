@@ -13,9 +13,6 @@ function tempPath(name = "session.jsonl"): string {
   dirs.push(dir);
   return join(dir, name);
 }
-function clonePath(primary: string): string {
-  return join(primary, "..", "clone.jsonl");
-}
 
 afterEach(() => {
   while (dirs.length > 0) {
@@ -186,8 +183,4 @@ describe("T-11 JSONL SessionStore 专项", () => {
     store.close();
   });
 
-  test("clonePath 助手生成与 conformance 一致的独立路径", () => {
-    const path = tempPath();
-    expect(clonePath(path)).toContain("clone.jsonl");
-  });
 });

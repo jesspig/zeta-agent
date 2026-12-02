@@ -127,6 +127,28 @@ describe("T-21 daemon 实际启动与控制面", () => {
     expect(granted.status).toBe(200);
     const grantedReply = (await granted.json()) as Record<string, unknown>;
     expect(grantedReply.result).toMatchObject({ ok: true, action: "prompt" });
+    expect(health).not.toHaveProperty("generation");
+    expect(health).not.toHaveProperty("owner");
+    const notFound = await fetch(`${daemon.url}/nope`);
+    expect(notFound.status).toBe(404);
+    const invalid = await fetch(`${daemon.url}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer test-token" },
+      body: "{oops",
+    });
+    expect(invalid.status).toBe(200);
+    const invalidReply = (await invalid.json()) as Record<string, unknown>;
+    expect(invalidReply.error).toMatchObject({ code: -32600 });
+    const stale = await fetch(`${daemon.url}/rpc`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-token",
+        "x-zeta-generation": "999999",
+      },
+      body: rpcBody(3),
+    });
+    expect(stale.status).toBe(409);
     await daemon.stop();
   });
 
