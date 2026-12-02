@@ -8,25 +8,12 @@ import {
   kittyKeyboardSequence,
   mouseTrackingSequence,
   resizeSequence,
-  type SupportedPlatform,
 } from "./pty";
 
 import { checkPtyResult, runPtyScenario, type PtyScenarioResult } from "./pty-real";
 
-const platforms: readonly SupportedPlatform[] = ["win32", "darwin", "linux"];
-
 describe("T-23 platform capability matrix", () => {
-  for (const platform of platforms) {
-    test(`${platform} reports stable capability flags`, () => {
-      const cap = detectCapability({ platform, env: {}, nativeAvailable: true, ptyAvailable: true });
-      expect(cap.platform).toBe(platform);
-      expect(cap.nativeAvailable).toBe(true);
-      expect(cap.ptyAvailable).toBe(true);
-      expect(cap.skipNativeTests).toBe(false);
-      expect(cap.headlessSafe).toBe(true);
-    });
-  }
-
+  // 三平台 capability 断言已迁入 platform-matrix.spec.tsx 的唯一参数化判据；此处保留非矩阵场景。
   test("native/PTY absence only skips native tests, never the headless path", () => {
     const cap = detectCapability({
       platform: "win32",

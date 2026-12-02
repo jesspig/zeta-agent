@@ -1,18 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { VirtualList } from "./virtual-list";
 
-async function probeNative(): Promise<boolean> {
-  try {
-    const solid = await import("@opentui/solid");
-    return typeof solid.testRender === "function";
-  } catch {
-    return false;
-  }
-}
-
-const nativeAvailable = await probeNative();
-
-describe.skipIf(!nativeAvailable)("T-23 virtual list budget (native conditional)", () => {
+describe("T-23 virtual list budget (native frame assertions)", () => {
   test("10k entries render only the visible slice", async () => {
     const { testRender } = await import("@opentui/solid");
     const items = Array.from({ length: 10_000 }, (_, index) => `line-${index}`);

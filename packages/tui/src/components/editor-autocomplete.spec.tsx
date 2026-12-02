@@ -62,8 +62,7 @@ test("Esc 关闭候选且保留输入", async () => {
     await setup.renderOnce();
     setup.mockInput.typeText("/");
     await setup.waitForFrame((frame) => frame.includes("→ /model"));
-    setup.mockInput.pressEscape();
-    await Bun.sleep(120);
+    await setup.mockInput.pressKeys(["\x1b"], 30);
     await setup.waitForFrame((frame) => !frame.includes("/model"));
   } finally {
     setup.renderer.destroy();

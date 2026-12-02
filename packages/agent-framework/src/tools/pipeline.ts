@@ -1,10 +1,14 @@
 import type { ToolExecutionMode, ToolExecutionConfig, ToolDeclarationDelta } from "./types";
 export type { ToolExecutionMode, ToolExecutionConfig, ToolDeclarationDelta } from "./types";
 export { shouldTerminateToolBatch, createToolResultMessage } from "./types";
-export * from "./permission-guard";
-export * from "./tool-registry";
-export * from "./tool-leases";
-export * from "./termination";
+export { PERMISSION_BEHAVIORS, createPermissionGuard } from "./permission-guard";
+export type { PermissionBehavior, PermissionGuard, PermissionVerdict } from "./permission-guard";
+export { createToolRegistry } from "./tool-registry";
+export type { ToolDescriptor, ToolExecuteContext, ToolRegistry, ToolUpdate } from "./tool-registry";
+export { createToolLeaseManager } from "./tool-leases";
+export type { ToolLease, ToolLeaseManager, ToolLeaseOutcome } from "./tool-leases";
+export { createTerminationController } from "./termination";
+export type { TerminationController } from "./termination";
 export type {
   ToolCall,
   ToolResult,

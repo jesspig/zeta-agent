@@ -133,8 +133,7 @@ describe("T-03 选择器/对话框族", () => {
       );
       try {
         await setup.waitForFrame((frame) => frame.includes("Alpha One"));
-        setup.mockInput.pressEscape();
-        await Bun.sleep(30); // ESC 原始终端序列需短暂缓冲窗口
+        await setup.mockInput.pressKeys(["\x1b"], 30);
         await setup.waitForFrame(() => cancelled);
         expect(cancelled).toBe(true);
       } finally {

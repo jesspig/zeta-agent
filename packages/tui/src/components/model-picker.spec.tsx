@@ -56,7 +56,7 @@ test("右键调高思考强度先暂存显示，确认模型后才提交", async
     expect(effort()).toBe("medium");
     // Enter 确认后提交
     setup.mockInput.pressEnter();
-    await new Promise((r) => setTimeout(r, 30));
+    await setup.waitForFrame(() => effort() === "xhigh");
     expect(effort()).toBe("xhigh");
   } finally {
     setup.renderer.destroy();
@@ -92,7 +92,7 @@ test("列表超出可视行时可滚动并选中末尾模型", async () => {
     // 连续下移超过 12 个可视行，滚动窗口应跟随，末尾模型可见。
     for (let i = 0; i < 19; i += 1) {
       setup.mockInput.pressArrow("down");
-      await Bun.sleep(5);
+      await setup.renderOnce();
     }
     await setup.waitForFrame((frame) => frame.includes("Model 19"));
     const frame = setup.captureCharFrame();

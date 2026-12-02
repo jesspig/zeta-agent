@@ -212,4 +212,28 @@ describe("T-14 runLoop 11 步流水线", () => {
       "agent_end",
     ]);
   });
+
+  test("provider 抛错只发 run_error，不把 Error 文本写入助手消息", async () => {
+    const stream = createEventStream();
+    const events: AgentEvent[] = [];
+    stream.subscribe((event) => { events.push(event); });
+    const inbox = createInbox();
+    inbox.steer(userMessage);
+    const failure = Object.assign(new Error("boom"), { code: "provider_error" });
+
+    await runLoop({
+      inbox,
+      emit: (event) => stream.emit(event),
+      getState: () => stream.getState(),
+      streamAssistant: async () => { throw failure; },
+    });
+
+    const errors = events.filter((event) => event.type === "run_error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ error: { code: "provider_error", message: "boom" } });
+    const messages = events.flatMap((event) =>
+      event.type === "message_start" || event.type === "message_end" ? [event.message] : []);
+    expect(messages.some((message) => String(message.content).includes("Error:"))).toBe(false);
+    expect(events.at(-1)?.type).toBe("agent_end");
+  });
 });

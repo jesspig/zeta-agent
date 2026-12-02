@@ -108,7 +108,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.typeText("copy-me");
       await setup.waitForFrame((frame) => frame.includes("copy-me"));
       setup.mockInput.pressKey("c" as never, { ctrl: true, shift: true } as never);
-      await Bun.sleep(0);
+      await setup.waitForFrame(() => spy.copied.includes("copy-me"));
       expect(spy.copied).toContain("copy-me");
       // 复制不清空编辑器（与 Ctrl+C 的清空语义区分）。
       expect(setup.captureCharFrame()).toContain("copy-me");
@@ -133,7 +133,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.typeText("first-line");
       await setup.waitForFrame((frame) => frame.includes("first-line"));
       setup.mockInput.pressEnter({ shift: true });
-      await Bun.sleep(10);
+      await setup.waitForFrame(() => handle?.value().includes("\n") === true);
       expect(submitted).toBe(0);
       expect(handle?.value()).toContain("\n");
     } finally {
@@ -158,7 +158,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.typeText("keep-draft");
       await setup.waitForFrame((frame) => frame.includes("keep-draft"));
       setup.mockInput.pressEnter();
-      await Bun.sleep(0);
+      await setup.waitForFrame((frame) => frame.includes("keep-draft"));
       expect(handle?.value()).toBe("keep-draft");
       expect(errors).toEqual([]);
     } finally {
@@ -183,7 +183,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.typeText("/q");
       await setup.waitForFrame((frame) => frame.includes("/quit"));
       setup.mockInput.pressEnter({ shift: true });
-      await Bun.sleep(10);
+      await setup.waitForFrame(() => handle?.value().includes("\n") === true);
       expect(submitted).toBe(0);
       expect(handle?.value()).toContain("\n");
     } finally {
@@ -210,7 +210,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.typeText(" second");
       await setup.waitForFrame((frame) => frame.includes("second"));
       release?.();
-      await Bun.sleep(10);
+      await setup.waitForFrame(() => handle?.value() === "first second");
       expect(handle?.value()).toBe("first second");
     } finally {
       setup.renderer.destroy();
@@ -236,7 +236,7 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       await setup.waitForFrame((frame) => frame.includes("once-only"));
       setup.mockInput.pressEnter();
       setup.mockInput.pressEnter();
-      await Bun.sleep(0);
+      await setup.waitForFrame(() => calls === 1);
       expect(calls).toBe(1);
       release?.();
       await setup.waitForFrame((frame) => !frame.includes("once-only"));

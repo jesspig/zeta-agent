@@ -23,9 +23,9 @@ test("手输大写字符保留原始大小写", async () => {
     await setup.waitForFrame((f) => f.includes("HTTPS://Api"));
     setup.mockInput.pressTab();
     setup.mockInput.typeText("AbCdEf123");
-    await new Promise((r) => setTimeout(r, 30));
+    await setup.waitForFrame((f) => f.includes("*".repeat(9)));
     setup.mockInput.pressEnter();
-    await new Promise((r) => setTimeout(r, 30));
+    await setup.waitForFrame(() => submitted !== undefined);
     expect(submitted?.url).toBe("HTTPS://Api.Example.COM/V1");
     expect(submitted?.key).toBe("AbCdEf123");
   } finally {

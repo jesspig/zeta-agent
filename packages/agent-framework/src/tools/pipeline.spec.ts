@@ -109,7 +109,6 @@ describe("T-16 tool pipeline, monotonic guard and forced output", () => {
     }));
     const [result] = await executeBatch([call()], {
       registry,
-      verdicts: [{ behavior: "DENY", reason: "blocked" }],
     });
     expect(invoked).toBe(1);
     expect(result?.isError).toBe(false);

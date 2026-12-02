@@ -1,3 +1,4 @@
+import { AGENT_RUN_FAILED } from "../agent-error";
 import type {
   AgentEvent,
   AgentMessage,
@@ -156,6 +157,13 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function errorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") {
+    return error.code;
+  }
+  return AGENT_RUN_FAILED;
+}
+
 export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
   const { inbox, signal } = runtime;
   const initialMessageCount = runtime.getState().messages.length;
@@ -239,8 +247,10 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
           });
         }, signal);
       } catch (error) {
+        // 错误只走统一 run_error 事件与返回值，不再伪造一条带 "Error:" 的助手文本。
+        await emit({ type: "run_error", error: { code: errorCode(error), message: errorMessage(error) } });
         response = {
-          message: { role: "assistant", content: `Error: ${errorMessage(error)}` },
+          message: { role: "assistant", content: "" },
           toolCalls: [],
           stopReason: "error",
           error,

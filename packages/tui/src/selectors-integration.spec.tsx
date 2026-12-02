@@ -66,8 +66,7 @@ test("T-03 命令面板 theme 命令打开 ThemeSelector，Escape 取消", async
     setup.mockInput.pressEnter();
     await setup.waitForFrame((frame) => frame.includes("light"));
     expect(setup.captureCharFrame()).toContain("light");
-    setup.mockInput.pressEscape();
-    await Bun.sleep(30);
+    await setup.mockInput.pressKeys(["\x1b"], 30);
     await setup.waitForFrame((frame) => !frame.includes("system") || !frame.includes("light"));
   } finally {
     setup.renderer.destroy();

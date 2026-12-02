@@ -71,7 +71,8 @@ test("native/custom backend 共用同一完整 App 工厂", async () => {
       expect(frame).toContain(`SLOT_${String(name).toUpperCase()}`);
     }
     setBindings([{ combo: "ctrl+d", action: "hot-exit", layer: "user" } as never]);
-    await Bun.sleep(20);
+    await setup.waitForFrame(() => bindings().length === 1);
+    expect((bindings() as readonly { combo: string }[])[0]?.combo).toBe("ctrl+d");
   } finally {
     setup.renderer.destroy();
   }
