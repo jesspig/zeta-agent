@@ -187,7 +187,7 @@ describe("T-09 createAgent 接入 runLoop 的事件契约", () => {
     const releaseFirst = releases[0];
     if (releaseFirst !== undefined) releaseFirst();
 
-    const messages = await prompting;
+    const messages = (await prompting).messages;
     const contents = messages.map((message) => String(message.content));
     expect(contents).toContain("a");
     expect(contents).not.toContain("ab");

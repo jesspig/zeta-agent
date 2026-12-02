@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentMessage, AgentStreamChunk } from "./facade";
 import { createAgent } from "./facade";
+import type { ApprovalChannel } from "./plugins/permissions/approval";
 
 interface Call {
   readonly name: string;
@@ -23,6 +24,7 @@ interface EmissionDefaultHarness {
 function emissionDefaultHarness(options: {
   readonly calls: readonly Call[];
   readonly emissionPolicy?: "withhold" | "direct";
+  readonly approvalChannel?: ApprovalChannel;
 }): EmissionDefaultHarness {
   let turn = 0;
   let executions = 0;
@@ -32,6 +34,7 @@ function emissionDefaultHarness(options: {
   const agent = createAgent({
     includeBuiltins: false,
     emissionPolicy: options.emissionPolicy,
+    approvalChannel: options.approvalChannel,
     streamFn: async function* (): AsyncIterable<AgentStreamChunk> {
       turn += 1;
       if (turn === 1) {
@@ -81,6 +84,13 @@ function emissionDefaultHarness(options: {
   };
 }
 
+/** 默认发射工具现在走 ASK：测试宿主显式提供审批通道，验证批准后才派发。 */
+const approval: ApprovalChannel = {
+  async request(request) {
+    return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
+  },
+};
+
 describe("T-08 发射工具默认 withhold（AC-11）", () => {
   test("① 默认 withhold：commit 前无副作用，commit 后恰好派发一次", async () => {
     const args = { path: "/tmp/default-emission-a.txt", content: "a" };
@@ -89,6 +99,7 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
         { name: "write", args },
         { name: "probe", args: {} },
       ],
+      approvalChannel: approval,
     });
 
     // prompt 之前：既没有 enqueue 引起的执行，也没有回执。
@@ -120,6 +131,7 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
         { name: "write", args: { ...same } },
         { name: "write", args: { path: "/tmp/default-emission-other.txt", content: "other" } },
       ],
+      approvalChannel: approval,
     });
 
     await harness.agent.prompt("go");

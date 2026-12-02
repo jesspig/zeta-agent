@@ -32,7 +32,7 @@ describe("T-02 文件工具实际目标边界", () => {
       },
       allowTextToolMarkers: true,
     });
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     const toolResult = [...messages].reverse().find((m) => m.role === "toolResult");
     return toolResult?.content;
   }

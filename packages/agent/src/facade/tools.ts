@@ -13,6 +13,7 @@ import {
 import { stableHash } from "./egress";
 import { authorizeToolCall, type DecisionEnvelope } from "./permission";
 import { readGateDecision } from "./plugin-review";
+import { TOOL_DECISION_CODES } from "./types.stream";
 import type { AgentContext } from "./context";
 
 /** 兼容文本标记解析后，工具结果仅回传本地执行信息，不重新进入模型。 */
@@ -66,8 +67,9 @@ export function setupToolDomain(ctx: AgentContext): void {
           const key = `${tool.name}:${digest}`;
           const decision = ctx.decisionByDigest.get(key);
           ctx.decisionByDigest.delete(key);
-          if (decision === undefined || decision.verdict === "DENY" || decision.verdict === "ASK") {
-            throw new Error("DECISION_REQUIRED");
+          if (decision !== undefined) ctx.emissionDecisions.set(key, decision);
+          if (decision === undefined || (decision.verdict !== "ALLOW" && decision.verdict !== "PASSTHROUGH")) {
+            throw new Error(TOOL_DECISION_CODES.DENIED);
           }
           ctx.durableEffects.enqueue(tool.name, key, {
             tool: tool.name,
@@ -138,6 +140,7 @@ export function setupToolDomain(ctx: AgentContext): void {
     }
     if (!ctx.usesDefaultEffects) return result;
     const key = ctx.emissionSlots.get(result.callId);
+    if (key !== undefined) ctx.emissionDecisions.delete(key);
     const receipt = key === undefined ? undefined : ctx.committed.get(key);
     if (receipt === undefined) return result;
     const value = receipt.value;
@@ -177,15 +180,18 @@ export function setupToolDomain(ctx: AgentContext): void {
       args = { ...(args as Record<string, unknown>), ...hookDecision.args };
     }
     const argsDigest = stableHash(JSON.stringify(args));
-    const subject = { stage: ctx.permissionStage, tool: name, input: args };
+    const decisionKey = `${name}:${argsDigest}`;
+    const subject = { stage: ctx.permission.stage, tool: name, input: args };
     const quota = ctx.tenantScope?.quota;
     const quotaActive = quota !== undefined && ctx.isEmissionTool(name)
       && ctx.durableEffects !== undefined && !ctx.dispatchingEmission;
-    const decision = await authorizeToolCall({
+    // commit 派发阶段复用 enqueue 时的裁决包：同一工具调用只裁决/审批一次。
+    const cached = ctx.dispatchingEmission ? ctx.emissionDecisions.get(decisionKey) : undefined;
+    const decision = cached ?? await authorizeToolCall({
       subject,
       decisionId: ctx.nextDecisionId(),
-      policy: ctx.permissionPolicy,
-      gate: ctx.permissionGate === undefined ? undefined : (s) => ctx.permissionGate!.authorize(s.stage, s.tool, s.input),
+      policy: ctx.permission.policy,
+      gate: ctx.permission.gate,
       ...(hookDecision === undefined ? {} : { hookDecision }),
       egressPolicy: ctx.egressPolicy,
       ...(quotaActive && quota !== undefined
@@ -194,7 +200,7 @@ export function setupToolDomain(ctx: AgentContext): void {
             reserve: (request: { readonly tool: string; readonly tokens: number }) => quota.reserve(request),
           } }
         : {}),
-      bypass: ctx.permissionBypass,
+      bypass: ctx.permission.bypass,
       requestApproval: (request, signal) => ctx.resolveApproval(request, signal ?? toolSignal ?? ctx.activeSignal),
       signal: toolSignal ?? ctx.activeSignal,
     });
@@ -207,16 +213,20 @@ export function setupToolDomain(ctx: AgentContext): void {
       stableHash(JSON.stringify(decision.evidence)),
       decision.decisionId
     );
-    if (decision.verdict === "DENY" || decision.verdict === "ASK") {
-      const reason = decision.reasons.length > 0 ? decision.reasons.join("; ") : "PERMISSION_DENIED";
-      ctx.fiberLogger.warn(`PERMISSION_DENIED stage=${ctx.permissionStage} tool=${name} reason=${reason}`);
+    if (decision.verdict === "DENY") {
+      const code = decision.approval !== undefined && decision.approval.allowed !== true
+        ? TOOL_DECISION_CODES.ASK_REQUIRED
+        : TOOL_DECISION_CODES.DENIED;
+      const detail = decision.reasons.length > 0 ? decision.reasons.join("; ") : code;
+      const reason = `${code}: ${detail} [${decision.decisionId}]`;
+      ctx.fiberLogger.warn(`PERMISSION_DENIED stage=${ctx.permission.stage} tool=${name} reason=${reason}`);
       ctx.decisionByDigest.delete(`${name}:${argsDigest}`);
       if (decision.egress.status === "denied" && ctx.isEmissionTool(name)) {
         const key = `${name}:${argsDigest}`;
         ctx.failedEmissionReceipts.push({ kind: name, key, ok: false, value: { error: "EGRESS_DENIED" } });
       }
       if (decision.quota.status === "allowed") ctx.tenantScope?.quota.release(1);
-      return { block: true, reason: `PERMISSION_DENIED: ${reason} [${decision.decisionId}]` };
+      return { block: true, reason: `PERMISSION_DENIED: ${reason}` };
     }
     if (ctx.isEmissionTool(name) && ctx.durableEffects !== undefined && !ctx.dispatchingEmission) {
       ctx.emissionSlots.set(input.call.id, `${name}:${argsDigest}`);

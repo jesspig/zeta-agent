@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createPermissionGuard, type PermissionBehavior, type PermissionVerdict } from "@zeta-agent/agent-framework";
 import type { EgressPolicy } from "@zeta-agent/security";
 import type { ApprovalDecision, ApprovalRequest } from "../plugins/permissions/approval";
-import type { GateDecision } from "../plugins/permissions/guard";
+import type { PermissionGate } from "../plugins/permissions/guard";
 import { evaluatePermissionPolicy, type PermissionPolicy, type PermissionSubject } from "../plugins/permissions/policy";
 import { checkEgress, type EgressVerdict } from "./egress";
 
@@ -55,7 +55,8 @@ export interface DecisionInput {
   readonly subject: PermissionSubject;
   readonly decisionId?: string;
   readonly policy?: PermissionPolicy;
-  readonly gate?: (input: PermissionSubject) => GateDecision | Promise<GateDecision>;
+  /** 纯数据门禁；声明与钩子都在此处求值，不再有第二个裁决函数。 */
+  readonly gate?: PermissionGate;
   readonly hookDecision?: HookVerdict;
   readonly egressPolicy?: EgressPolicy;
   readonly quota?: QuotaProbe;
@@ -69,12 +70,6 @@ function evidenceOf(source: DecisionSource, behavior: PermissionBehavior, reason
   return reason === undefined ? { source, behavior } : { source, behavior, reason };
 }
 
-function normalizeGate(decision: GateDecision): PermissionVerdict {
-  return decision.reason === undefined
-    ? { behavior: decision.behavior }
-    : { behavior: decision.behavior, reason: decision.reason };
-}
-
 function normalizeHook(decision: HookVerdict | undefined): PermissionVerdict {
   if (decision === undefined) return { behavior: "PASSTHROUGH" };
   if (decision.block !== true && decision.terminate !== true) return { behavior: "PASSTHROUGH" };
@@ -83,28 +78,8 @@ function normalizeHook(decision: HookVerdict | undefined): PermissionVerdict {
     : { behavior: "DENY", reason: decision.reason };
 }
 
-/**
- * 工具裁决唯一入口：capability（gate + before 钩子）与 policy 经同一单调 guard 合并，
- * 再由审批/egress/quota 补齐证据。bypass 只跳过非免疫 ASK，DENY 永不短路。
- */
-export function authorizeToolCall(input: DecisionInput): Promise<DecisionEnvelope>;
-export function authorizeToolCall(
-  subject: PermissionSubject,
-  policy?: PermissionPolicy,
-  gate?: DecisionInput["gate"]
-): Promise<DecisionEnvelope>;
-export async function authorizeToolCall(
-  inputOrSubject: DecisionInput | PermissionSubject,
-  legacyPolicy?: PermissionPolicy,
-  legacyGate?: DecisionInput["gate"]
-): Promise<DecisionEnvelope> {
-  const input: DecisionInput = "subject" in inputOrSubject
-    ? inputOrSubject
-    : {
-        subject: inputOrSubject,
-        ...(legacyPolicy === undefined ? {} : { policy: legacyPolicy }),
-        ...(legacyGate === undefined ? {} : { gate: legacyGate }),
-      };
+/** 唯一的工具裁决入口：capability（声明 + 钩子）、policy、审批、egress、quota 全部在此合并。 */
+export async function authorizeToolCall(input: DecisionInput): Promise<DecisionEnvelope> {
   const { subject, decisionId = `decision-${randomUUID()}`, bypass = false } = input;
   const args = subject.input ?? {};
   const reasons: string[] = [];
@@ -113,13 +88,29 @@ export async function authorizeToolCall(
     reasons.push(reason);
   };
 
-  const gateVerdict: PermissionVerdict = input.gate === undefined
-    ? { behavior: "PASSTHROUGH" }
-    : normalizeGate(await input.gate(subject));
+  const gate = input.gate;
+  const gateDecisions: PermissionVerdict[] = [];
+  if (gate !== undefined) {
+    const declared = gate.declarations.some(
+      (item) => item.tool === subject.tool && item.stages.includes(subject.stage)
+    );
+    gateDecisions.push(declared
+      ? { behavior: "ALLOW" }
+      : { behavior: "DENY", reason: `STAGE_TOOL_UNDECLARED: ${subject.tool}@${subject.stage}` });
+    const context = { stage: subject.stage, tool: subject.tool, input: args };
+    for (const hook of [...gate.hooks]) {
+      let advanced = false;
+      await hook(context, (decision) => {
+        if (advanced) throw new Error("BEFORE_TOOL_CALL_NEXT_TWICE");
+        advanced = true;
+        gateDecisions.push(decision);
+      });
+    }
+  }
+  const capability = guard.evaluate([...gateDecisions, normalizeHook(input.hookDecision)], { bypass });
   const policyVerdict: PermissionVerdict = input.policy === undefined
     ? { behavior: "PASSTHROUGH" }
     : evaluatePermissionPolicy(input.policy, subject);
-  const capability = guard.evaluate([gateVerdict, normalizeHook(input.hookDecision)], { bypass });
   const merged = guard.evaluate([capability, policyVerdict], { bypass });
   const evidence: DecisionEvidence[] = [
     evidenceOf("capability", capability.behavior, capability.reason),

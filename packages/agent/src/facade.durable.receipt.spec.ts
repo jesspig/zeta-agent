@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { createAgent, type AgentStreamChunk } from "./facade";
+import type { ApprovalChannel } from "./plugins/permissions/approval";
+
+/** 默认发射工具需确认；显式注入批准通道，保持被测边界本身可观察。 */
+const approval: ApprovalChannel = {
+  async request(request) {
+    return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
+  },
+};
 
 describe("T-14 durable receipt 真实回填", () => {
   test("跨回合重复同参数发射：只执行一次，两回合都回填第一次的真实回执", async () => {
@@ -8,6 +16,7 @@ describe("T-14 durable receipt 真实回填", () => {
     const args = { path: "/tmp/facade-receipt.txt", content: "same" };
     const agent = createAgent({
       includeBuiltins: false,
+      approvalChannel: approval,
       streamFn: async function* (): AsyncIterable<AgentStreamChunk> {
         turn += 1;
         if (turn === 1 || turn === 2) {
@@ -27,7 +36,7 @@ describe("T-14 durable receipt 真实回填", () => {
       },
     } as never);
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     expect(executions).toBe(1);
 
     const receipts = agent.emissionReceipts();

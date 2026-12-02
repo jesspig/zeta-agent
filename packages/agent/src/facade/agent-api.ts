@@ -1,4 +1,4 @@
-import { createOtlpHttpExporter, redact, resolveLogSink } from "@zeta-agent/observability";
+import { createOtlpHttpExporter, DEFAULT_REDACT_RULES, redact, resolveLogSink } from "@zeta-agent/observability";
 import { createDnsGate, createOutboundClient, isCriticalLayerDegraded } from "@zeta-agent/security";
 import { projectCapabilities } from "../assembly/capability-probes";
 import { createProviderStreamFn } from "../providers/dispatch";
@@ -137,7 +137,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
               endpoint,
               egress: ctx.egressPolicy,
               ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
-              ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
               ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
               ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
             })
@@ -151,7 +150,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
               // 默认脱敏：redact 显式 false 才直出（opt-out 需显式）。
               const text = exportOptions.redact === false
                 ? message.message
-                : redact(message.message, [{ match: /(?:api[_-]?key|token|secret|password|authorization)s*[:=]s*S+/gi, replace: "<redacted>" }]);
+                : redact(message.message, DEFAULT_REDACT_RULES);
               ctx.logger.forFiber(message.fiberUid)[message.level](text);
             },
           },
@@ -266,8 +265,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
           egress: ctx.egressPolicy,
           fetch: fetchImpl ?? globalThis.fetch,
           ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
-          ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
-          ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
+            ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
           ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
         });
       return createProviderStreamFn(

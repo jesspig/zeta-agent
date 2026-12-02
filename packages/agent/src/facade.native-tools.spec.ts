@@ -40,7 +40,7 @@ describe("原生工具调用与推理流（provider tool_calls / reasoning）", 
       events.push(event);
     });
 
-    const messages = await agent.prompt("读取 a.txt");
+    const messages = (await agent.prompt("读取 a.txt")).messages;
     const assistantMessages = messages.filter((message) => message.role === "assistant");
     expect(assistantMessages.length).toBe(2);
     expect(assistantMessages[0]?.thinking).toBe("需要读取文件");

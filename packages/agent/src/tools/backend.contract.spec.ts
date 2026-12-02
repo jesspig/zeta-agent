@@ -38,7 +38,7 @@ describe("T-09 工具 backend 证据与失败关闭", () => {
         yield toolText(name, args);
       },
     });
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     const toolResult = [...messages].reverse().find((m) => m.role === "toolResult");
     return toolResult?.content;
   }

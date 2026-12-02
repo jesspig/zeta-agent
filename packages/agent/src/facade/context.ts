@@ -14,7 +14,7 @@ import { defaultSecurityBackend } from "./plugin-review";
 import { createContributionContext } from "./contribution-context";
 import { resolveStructuredBackend } from "@zeta-agent/security";
 import { replayCommittedTranscript, projectionMessages, type RestoredTranscript } from "./transcript";
-import { DEFAULT_EMISSION_TOOLS } from "./assembly";
+import { DEFAULT_EMISSION_TOOLS, defaultPermissionPolicy } from "./assembly";
 import type { AgentOptions } from "./types.agent";
 import type { AgentStreamFn } from "./types.stream";
 
@@ -83,7 +83,6 @@ export function createAgentContext(options: AgentOptions) {
     isEmissionTool: undefined as any,
     egressPolicy: undefined as any,
     egressResolver: undefined as import("@zeta-agent/security").DnsResolver | undefined,
-    egressEnforcers: [] as readonly import("@zeta-agent/security").EgressEnforcer[],
     egressTransport: undefined as import("@zeta-agent/security").EgressTransport | undefined,
     egressRequirePinnedAddress: false as boolean,
     socketSink: undefined as any,
@@ -98,10 +97,11 @@ export function createAgentContext(options: AgentOptions) {
     resolveApproval: undefined as unknown as (request: import("../plugins/permissions/approval").ApprovalRequest, signal?: AbortSignal) => Promise<import("../plugins/permissions/approval").ApprovalDecision>,
     decisions: new Map<string, DecisionEnvelope>(),
     decisionByDigest: new Map<string, DecisionEnvelope>(),
+    /** 发射意图的裁决在 enqueue 时保存，commit 派发直接复用，绝不二次审批。 */
+    emissionDecisions: new Map<string, DecisionEnvelope>(),
     decisionEnvelopes: undefined as unknown as () => readonly DecisionEnvelope[],
     decisionSeq: 0,
     nextDecisionId: undefined as unknown as () => string,
-    permissionBypass: options.permissionBypass === true,
     localFinalization: undefined as any,
     toolDefinitions: undefined as unknown as import('../tools/builtins').ToolDefinition[],
     contributions: undefined as unknown as readonly import('@zeta-agent/agent-framework').PluginContribution[],
@@ -183,11 +183,17 @@ export function createAgentContext(options: AgentOptions) {
     serviceSlotsOf: undefined as any,
     hotSwapPlugin: undefined as any,
     revertHotPlugin: undefined as any,
-    permissionGate: options.permissionGate,
+    /** 单一权限来源：gate/policy/stage/bypass 一并交给 authorizeToolCall，不再多注入分叉。 */
+    permission: {
+      gate: options.permissionGate,
+      policy: options.permissionPolicy ?? (options.emissionTools === undefined && emissionPolicy !== "direct"
+        ? defaultPermissionPolicy(baseEmissionTools)
+        : undefined),
+      stage: options.permissionStage ?? "plan",
+      bypass: options.permissionBypass === true,
+    },
     confirmChannel: options.confirmChannel,
     approvalBroker,
-    permissionPolicy: options.permissionPolicy,
-    permissionStage: options.permissionStage ?? "plan",
     approvalSeq: 0,
     runToolSeq: 0,
     emissionPolicy,

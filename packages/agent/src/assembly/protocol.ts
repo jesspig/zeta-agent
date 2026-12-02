@@ -195,12 +195,24 @@ export function createRuntimeProtocol(
           }
           const result = await agent.prompt(frame.text);
           await agent.waitForIdle();
-          return { type: "control.result", ok: result.ok, action, messages: result, ...(result.error === undefined ? {} : { error: result.error.message, errorCode: result.error.code }) };
+          return {
+            type: "control.result",
+            ok: result.ok,
+            action,
+            messages: result.messages,
+            ...(!result.ok ? { error: result.error.message, errorCode: result.error.code } : {}),
+          };
         }
         case "continue": {
           const result = await agent.continue();
           await agent.waitForIdle();
-          return { type: "control.result", ok: result.ok, action, messages: result, ...(result.error === undefined ? {} : { error: result.error.message, errorCode: result.error.code }) };
+          return {
+            type: "control.result",
+            ok: result.ok,
+            action,
+            messages: result.messages,
+            ...(!result.ok ? { error: result.error.message, errorCode: result.error.code } : {}),
+          };
         }
         case "steer": {
           if (frame.message === undefined) {

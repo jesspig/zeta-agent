@@ -42,7 +42,7 @@ describe("权限单一裁决：DecisionEnvelope", () => {
       subject,
       decisionId: "decision-allows-deny",
       policy,
-      gate: (input) => gateFor("ALLOW", "gate-allows").authorize(input.stage, input.tool, input.input),
+      gate: gateFor("ALLOW", "gate-allows"),
     });
     expect(envelope.capability.behavior).toBe("ALLOW");
     expect(envelope.policy.behavior).toBe("DENY");
@@ -79,7 +79,7 @@ describe("权限单一裁决：DecisionEnvelope", () => {
       subject: { stage: "plan", tool: "probe", input: {} },
       decisionId: "decision-immune",
       policy: immune,
-      gate: (input) => gateFor("ASK", "soft-ask").authorize(input.stage, input.tool, input.input),
+      gate: gateFor("ASK", "soft-ask"),
       bypass: true,
     });
     expect(denied.verdict).toBe("DENY");

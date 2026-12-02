@@ -34,22 +34,46 @@ export interface AgentToolSchema {
 
 /** provider 流式块：纯文本字符串为兼容形态；对象形态携带推理与工具调用。 */
 
+/** 三类运行失败：provider、tool、run；不使用文本作为判定依据。 */
+export const AGENT_ERROR_CODES = Object.freeze({
+  PROVIDER_FAILED: "AGENT_PROVIDER_FAILED",
+  TOOL_FAILED: "AGENT_TOOL_FAILED",
+  RUN_FAILED: "AGENT_RUN_FAILED",
+} as const);
+
+export type AgentRunErrorCode = (typeof AGENT_ERROR_CODES)[keyof typeof AGENT_ERROR_CODES];
+
+/** 工具裁决的可观察结果码：拒绝与需确认是两个不同状态。 */
+export const TOOL_DECISION_CODES = Object.freeze({
+  DENIED: "TOOL_DENIED",
+  ASK_REQUIRED: "TOOL_ASK_REQUIRED",
+} as const);
+
 export interface AgentRunError {
-  readonly code: string;
+  readonly code: AgentRunErrorCode;
   readonly message: string;
+  readonly retryable?: boolean;
+  /** provider 原始结构化码；仅作诊断，绝不参与判定。 */
+  readonly sourceCode?: string;
 }
 
-/** 运行结果：保留数组调用兼容性，同时提供判别字段，失败不再靠文本嗅探。 */
-export interface RunResult extends ReadonlyArray<AgentMessage> {
-  readonly ok: boolean;
-  readonly error?: AgentRunError;
-}
+/** 严格判别联合：失败分支必带结构化 error，成功分支没有 error 字段。 */
+export type RunResult =
+  | { readonly ok: true; readonly messages: readonly AgentMessage[] }
+  | { readonly ok: false; readonly messages: readonly AgentMessage[]; readonly error: AgentRunError };
 
 export function createRunResult(messages: readonly AgentMessage[], error?: AgentRunError): RunResult {
-  const result = [...messages] as AgentMessage[] & { ok?: boolean; error?: AgentRunError };
-  result.ok = error === undefined;
-  if (error !== undefined) result.error = error;
-  return result as RunResult;
+  return error === undefined ? { ok: true, messages } : { ok: false, messages, error };
+}
+
+/** provider 失败时 assistant 消息上带结构化错误码，供 usage 汇总等非文本消费者读取。 */
+export interface AgentErrorMessage extends AgentMessage {
+  readonly errorCode: AgentRunErrorCode;
+  readonly retryable?: boolean;
+}
+
+export function isAgentErrorMessage(message: AgentMessage): message is AgentErrorMessage {
+  return message.role === "assistant" && "errorCode" in message;
 }
 export type AgentStopReason = "stop" | "length" | "error" | "aborted";
 

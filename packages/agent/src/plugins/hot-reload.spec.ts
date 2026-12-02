@@ -197,7 +197,7 @@ describe("T-10 HMR 真实替换 AgentPlugin 贡献", () => {
     expect(agent.pluginWraps.map((item) => item.name)).toContain("wrap-v1");
     const firstGeneration = agent.hotPluginGenerations[0]!;
     expect(firstGeneration.status).toBe("ACTIVE");
-    const firstRun = await agent.prompt("go");
+    const firstRun = (await agent.prompt("go")).messages;
     expect(String(firstRun.filter((item) => item.role === "toolResult").at(-1)?.content)).toContain("v1");
     expect(log).toContain("hook:v1");
     expect(log).toContain("wrap:v1");
@@ -210,7 +210,7 @@ describe("T-10 HMR 真实替换 AgentPlugin 贡献", () => {
     expect(agent.pluginSections.map((item) => item.text)).not.toContain("SECTION:v1");
     expect(agent.pluginWraps.map((item) => item.name)).toContain("wrap-v2");
     expect(agent.pluginWraps.map((item) => item.name)).not.toContain("wrap-v1");
-    const secondRun = await agent.prompt("again");
+    const secondRun = (await agent.prompt("again")).messages;
     expect(String(secondRun.filter((item) => item.role === "toolResult").at(-1)?.content)).toContain("v2");
     expect(log).toContain("hook:v2");
 
@@ -247,13 +247,13 @@ describe("T-10 HMR 真实替换 AgentPlugin 贡献", () => {
     expect(disposals.count).toBe(0);
 
     release();
-    const firstRun = await running;
+    const firstRun = (await running).messages;
     expect(String(firstRun.filter((item) => item.role === "toolResult").at(-1)?.content)).toContain("old-result");
     await waitUntil(() => oldGeneration.status === "DISPOSED");
     expect(oldGeneration.disposeCount).toBe(1);
     expect(disposals.count).toBe(1);
 
-    const secondRun = await agent.prompt("again");
+    const secondRun = (await agent.prompt("again")).messages;
     expect(String(secondRun.filter((item) => item.role === "toolResult").at(-1)?.content)).toContain("new-result");
     await reloader.close();
     await agent.dispose();

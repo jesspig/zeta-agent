@@ -31,7 +31,6 @@ import type {
   CredentialBoundaryRef,
   CredentialVault,
   DnsResolver,
-  EgressEnforcer,
   EgressPolicy,
   EgressTarget,
   EgressTransport,
@@ -127,8 +126,8 @@ export interface AgentOptions {
    */
   readonly allowTextToolMarkers?: boolean;
   /**
-   * 可选权限门禁。仅显式注入时，工具执行前才调用 authorize 做按次判定；
-   * 不注入时整条路径保持基线行为，与发射策略相互独立。
+   * 可选纯数据门禁（声明 + before 钩子）；不产出裁决，由唯一入口 authorizeToolCall 消费。
+   * 不注入时只保留默认发射类工具的 ASK 策略。
    */
   readonly permissionGate?: PermissionGate;
   /** 门禁 authorize 使用的阶段名；缺省 "plan"。 */
@@ -155,8 +154,6 @@ export interface AgentOptions {
   readonly egressPolicy?: EgressPolicy;
   /** 生产装配显式注入的 DNS resolver：解析结果会绑定到实际连接，不接受恒等默认。 */
   readonly egressResolver?: DnsResolver;
-  /** 生产装配显式注入的平台强制层；缺省由策略 enforcer 兜底。 */
-  readonly egressEnforcers?: readonly EgressEnforcer[];
   /** 生产装配显式注入的受控传输层，按已解析 IP 建连并保留原 SNI/Host。 */
   readonly egressTransport?: EgressTransport;
   /** 开启后 resolver 必须返回 IP 字面量，否则数据面失败关闭。 */
@@ -183,7 +180,7 @@ export interface AgentOptions {
   readonly credentialBoundary?: CredentialBoundaryRef;
   /** 可选审计链：仅注入时为拒绝/发射/工具执行写 AuditRecord。 */
   readonly auditSink?: AuditSink;
-  /** 权限策略 AST：与 gate 叠加，restrict 单调收紧，override 不可提升 bypass-immune 拒绝。 */
+  /** 权限策略 AST：缺省对默认发射类工具 ASK；显式注入时完全接管默认策略。 */
   readonly permissionPolicy?: PermissionPolicy;
   /** 四态审批通道；未注入 approvalBroker 时由 control-plane 工厂据此创建 broker。 */
   readonly approvalChannel?: ApprovalChannel;

@@ -64,7 +64,7 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
     const stop = agent.api.registerTool(PING);
     expect(agent.toolNames).toContain("ping");
 
-    const messages = await agent.prompt("go");
+    const messages = (await agent.prompt("go")).messages;
     const result = messages.find((message) => message.role === "toolResult");
     expect(String(result?.content)).toContain("pong");
 
@@ -73,7 +73,7 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
     const after = markerAgent(async function* () {
       yield '@@TOOL:ping:{}@@';
     });
-    const missing = await after.prompt("go");
+    const missing = (await after.prompt("go")).messages;
     const failed = after.state.messages.find((message) => message.role === "toolResult");
     expect(String(failed?.content)).toContain("TOOL_NOT_FOUND");
   });
@@ -200,12 +200,12 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
     const agent = newRequestAgent();
     const stop = agent.api.addPrepareRequest((request) => ({ ...isRecord(request) ? request : {}, prepared: 1 }));
 
-    const messages = await agent.prompt("x");
+    const messages = (await agent.prompt("x")).messages;
     const assistant = messages.find((message) => message.role === "assistant");
     expect(String(assistant?.content)).toContain('"prepared":1');
 
     stop();
-    const later = await agent.continue();
+    const later = (await agent.continue()).messages;
     const after = [...later].reverse().find((message) => message.role === "assistant");
     expect(String(after?.content)).not.toContain('"prepared":1');
   });
@@ -242,7 +242,7 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
       next: () => ({ role: "user", content: "steered" }),
     });
 
-    const messages = await agent.prompt("x");
+    const messages = (await agent.prompt("x")).messages;
     expect(messages.some((message) => message.role === "user" && message.content === "steered")).toBe(true);
 
     stop();
@@ -267,7 +267,7 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
       next: () => ({ role: "user", content: "followed" }),
     });
 
-    const messages = await agent.prompt("x");
+    const messages = (await agent.prompt("x")).messages;
     expect(messages.some((message) => message.content === "followed")).toBe(true);
 
     stop();
@@ -292,11 +292,11 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
       })();
     });
 
-    const first = await agent.prompt("x");
+    const first = (await agent.prompt("x")).messages;
     expect(first.some((message) => String(message.content) === "from-plugin")).toBe(true);
 
     stop();
-    const second = await agent.continue();
+    const second = (await agent.continue()).messages;
     expect(second.some((message) => String(message.content) === "fallback")).toBe(true);
   });
 
@@ -398,7 +398,7 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
       },
       allowTextToolMarkers: true,
     });
-    const messages = await agent.prompt("x");
+    const messages = (await agent.prompt("x")).messages;
     expect(agent.toolNames).toContain("ping");
     expect(agent.toolNames).toContain("durable-tool");
     expect(messages.some((message) => message.role === "toolResult")).toBe(true);

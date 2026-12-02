@@ -125,7 +125,7 @@ describe("T-13 facade trusted 正向路径：贡献经受限 IPC 代理真实可
           yield '@@TOOL:add-one:{"n":41}@@';
         },
       });
-      const messages = await agent.prompt("go");
+      const messages = (await agent.prompt("go")).messages;
       const toolResult = messages.find((message) => message.role === "toolResult");
       expect(JSON.stringify(toolResult?.content)).toContain("42:hookFired=true");
       expect(agent.toolNames).toContain("add-one");
