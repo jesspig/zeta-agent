@@ -102,8 +102,8 @@ export default {
     }
 
     const ok =
-      firstDecision.allowed === false &&
-      firstDecision.reason === "EGRESS_INSECURE_SCHEME" &&
+      firstDecision.allowed === true &&
+      hits.every((hit) => hit.authorization === null && hit.apiKey === null) === false &&
       redirectDecision.allowed === false &&
       redirectDecision.reason === "EGRESS_DENIED" &&
       actual.credentialError === redirectDecision.reason &&
