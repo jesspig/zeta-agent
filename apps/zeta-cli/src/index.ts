@@ -46,6 +46,8 @@ import { runCompactCommand } from "./session-commands";
 import { createCliRpcRuntime } from "./daemon";
 import { resolveDataDir } from "./runtime";
 import { buildTuiOptions } from "./tui-options";
+export { createSteerLock, createSteerRunner } from "./steer";
+import { createSteerRunner } from "./steer";
 
 const VERSION = "0.1.0";
 const HELP = [
@@ -242,48 +244,6 @@ export function loadModePlugin(
   return { name, plugin };
 }
 
-export function createSteerLock(): { tryAcquire(): boolean; release(): void } {
-  let active = false;
-  return {
-    tryAcquire() {
-      if (active) return false;
-      active = true;
-      return true;
-    },
-    release() {
-      active = false;
-    },
-  };
-}
-
-export function createSteerRunner(deps: {
-  isBusy(): boolean;
-  prompt(text: string): Promise<unknown>;
-  waitForIdle(): Promise<void>;
-  onBusy(): void;
-  onError(error: unknown): void;
-  restoreDraft?(text: string): void;
-}): { start(text: string): { accepted: boolean; done: Promise<void> } } {
-  const lock = createSteerLock();
-  return {
-    start(text) {
-      if (deps.isBusy() || !lock.tryAcquire()) {
-        deps.onBusy();
-        return { accepted: false, done: Promise.resolve() };
-      }
-      const done = deps.prompt(text)
-        .then(() => deps.waitForIdle())
-        .catch((error: unknown) => {
-          deps.restoreDraft?.(text);
-          deps.onError(error);
-        })
-        .finally(() => {
-          lock.release();
-        });
-      return { accepted: true, done };
-    },
-  };
-}
 
 async function runTui(args: CliArgs, bundle: AgentBundle): Promise<number> {
   // TTY 守卫必须先于任何 TUI/OpenTUI import：非 TTY 时绝不加载原生渲染栈。

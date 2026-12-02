@@ -140,24 +140,7 @@ interface IpcClient {
   readonly decoder: TextDecoder;
 }
 
-function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-function bearerToken(header: string | null): string | undefined {
-  if (header === null) return undefined;
-  const match = /^Bearer\s+(.+)$/.exec(header);
-  return match?.[1];
-}
-
-/**
- * 真实 HTTP + IPC 控制面 daemon：token 哈希与常数时间校验、租约定时续期、
- * 聚合 readiness（未 ready 返回 503）、故障自动重启、非 loopback 强制 mTLS。
- * 所有 RPC 都经 T-10/T-14 的同一 dispatcher。
- */
+import { bearerToken, json } from "./daemon-http";
 export function startDaemon(options: DaemonOptions): DaemonHandle {
   if (
     options.tokenVerifier === undefined &&

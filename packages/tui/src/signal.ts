@@ -137,6 +137,8 @@ export function createAgentSignals(source: EventSource): AgentSignals {
         }
         break;
       }
+    case "run_error":
+      break;
       case "tool_execution_end": {
         const nextPending = new Set(pendingTools());
         nextPending.delete(event.toolCallId);

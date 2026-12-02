@@ -353,6 +353,8 @@ export function applyTimelineEvent(state: TimelineState, event: AgentEvent): Tim
       };
     }
 
+    case "run_error":
+      return state;
     case "tool_execution_end": {
       const index = runningToolIndex(state.entries, event.toolCallId);
       if (index < 0) {
