@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { createDurableEffects, type DurableIntent } from "../plugins/effects/durable";
 import type { AgentContext } from "./context";
 
 /** 发射工具集合与 withhold/durable 路径装配；插件可在装配后声明发射工具。 */
 export function setupEmission(ctx: AgentContext): void {
   ctx.nextApprovalId = (): string => `approval-${++ctx.approvalSeq}`;
+  ctx.nextDecisionId = (): string => `decision-${randomUUID()}`;
   ctx.recomputeEmissionTools = (): void => {
     ctx.emissionTools = new Set([...ctx.baseEmissionTools, ...ctx.pluginEmissionRefs.keys()]);
   };

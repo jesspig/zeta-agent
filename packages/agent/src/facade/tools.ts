@@ -10,13 +10,24 @@ import {
   type ToolPublisher,
   type ToolRegistry,
 } from "@zeta-agent/agent-framework";
-import { checkEgress, stableHash } from "./egress";
-import { authorizeToolCall } from "./permission";
+import { stableHash } from "./egress";
+import { authorizeToolCall, type DecisionEnvelope } from "./permission";
 import { readGateDecision } from "./plugin-review";
 import type { AgentContext } from "./context";
 
 /** 兼容文本标记解析后，工具结果仅回传本地执行信息，不重新进入模型。 */
 export const NO_TOOL_RESULT = "";
+
+function decisionAuditName(decision: DecisionEnvelope): string {
+  if (decision.verdict === "DENY") {
+    if (decision.quota.status === "denied") return "QUOTA_DENIED";
+    if (decision.egress.status === "denied") return "EGRESS_DENIED";
+    if (decision.approval !== undefined && decision.approval.allowed !== true) return "PERMISSION_CANCELLED";
+    return "PERMISSION_DENIED";
+  }
+  if (decision.approval?.allowed === true) return "ASK_APPROVED";
+  return `DECISION_${decision.verdict}`;
+}
 
 /** 统一工具域：模型工具与 runTool 共用 registry/hooks/审计/effects/leases。 */
 export function setupToolDomain(ctx: AgentContext): void {
@@ -25,6 +36,7 @@ export function setupToolDomain(ctx: AgentContext): void {
   ctx.emissionSlots = new Map<string, string>();
   ctx.commitPromise = undefined;
   ctx.committed = undefined;
+  ctx.decisionEnvelopes = (): readonly DecisionEnvelope[] => Object.freeze([...ctx.decisions.values()]);
 
   ctx.auditTool = (event: ToolAuditEvent): void => {
     const decision = event.reason.includes("TOOL_INPUT_")
@@ -52,21 +64,17 @@ export function setupToolDomain(ctx: AgentContext): void {
         exec.onUpdate(`executing ${tool.name}`);
         if (ctx.isEmissionTool(tool.name) && ctx.durableEffects !== undefined && !ctx.dispatchingEmission) {
           const key = `${tool.name}:${digest}`;
-          const quota = ctx.tenantScope?.quota;
-          if (quota !== undefined) {
-            const request = { tool: tool.name, tokens: 1 };
-            if (!quota.check(request) || !quota.reserve(request)) {
-              ctx.recordAudit(tool.name, digest, "QUOTA_DENIED", "QUOTA_EXHAUSTED", key);
-              throw new Error("QUOTA_EXHAUSTED");
-            }
+          const decision = ctx.decisionByDigest.get(key);
+          ctx.decisionByDigest.delete(key);
+          if (decision === undefined || decision.verdict === "DENY" || decision.verdict === "ASK") {
+            throw new Error("DECISION_REQUIRED");
           }
-          const verdict = checkEgress(args, ctx.egressPolicy);
           ctx.durableEffects.enqueue(tool.name, key, {
             tool: tool.name,
             args,
-            ...(verdict.status === "allowed" ? { target: verdict.target } : {}),
+            ...(decision.egress.status === "allowed" ? { target: decision.egress.target } : {}),
           });
-          ctx.recordAudit(tool.name, digest, "EMISSION_WITHHELD", key, "pending");
+          ctx.recordAudit(tool.name, digest, "EMISSION_WITHHELD", key, decision.decisionId);
           return { ok: true, withheld: true, tool: tool.name, key };
         }
         return (tool.execute as (input: never, signal?: AbortSignal) => unknown)(args as never, exec.signal);
@@ -155,59 +163,63 @@ export function setupToolDomain(ctx: AgentContext): void {
   const before: BeforeToolCallHook = async (input, toolSignal) => {
     let name = input.tool;
     let args = input.args;
-    const argsDigest = stableHash(JSON.stringify(args));
     if (toolSignal?.aborted === true || ctx.activeSignal?.aborted === true) {
       return { block: true, reason: "ABORTED" };
-    }
-    const subject = { stage: ctx.permissionStage, tool: name, input: args };
-    const decision = await authorizeToolCall(
-      subject,
-      ctx.permissionPolicy,
-      ctx.permissionGate === undefined ? undefined : (s) => ctx.permissionGate!.authorize(s.stage, s.tool, s.input)
-    );
-    if (decision.behavior !== "ALLOW") {
-      const reason = decision.reason ?? "PERMISSION_DENIED";
-      const approved = decision.behavior === "ASK"
-        ? (await ctx.resolveApproval(ctx.permissionStage, name, args, reason, toolSignal)).approved
-        : false;
-      if (!approved) {
-        const decisionName = decision.behavior === "ASK" ? "PERMISSION_CANCELLED" : "PERMISSION_DENIED";
-        ctx.recordAudit(name, argsDigest, decisionName, reason, input.call.id);
-        ctx.fiberLogger.warn(`${decisionName} stage=${ctx.permissionStage} tool=${name} reason=${reason}`);
-        return { block: true, reason: `PERMISSION_DENIED: ${reason}` };
-      }
-      ctx.recordAudit(name, argsDigest, "ASK_APPROVED", reason, input.call.id);
-    }
-    const egress = checkEgress(args, ctx.egressPolicy);
-    if (egress.status === "denied") {
-      const key = `${name}:${argsDigest}`;
-      ctx.recordAudit(name, argsDigest, "EGRESS_DENIED", "EGRESS_DENIED", input.call.id);
-      if (ctx.isEmissionTool(name)) {
-        ctx.failedEmissionReceipts.push({ kind: name, key, ok: false, value: { error: "EGRESS_DENIED" } });
-      }
-      return { block: true, reason: "EGRESS_DENIED" };
-    }
-    if (ctx.isEmissionTool(name) && ctx.durableEffects !== undefined && !ctx.dispatchingEmission) {
-      ctx.emissionSlots.set(input.call.id, `${name}:${argsDigest}`);
     }
     const startEvent = {
       type: "tool_execution_start" as const, toolCallId: input.call.id, toolName: name, args,
     };
     await ctx.hookRun("beforeToolCall", startEvent, toolSignal ?? ctx.activeSignal, { failClosed: true });
     await ctx.hookRun("wrap", startEvent, toolSignal ?? ctx.activeSignal, { failClosed: true });
-    // T-23：beforeToolCall 链返回的 GateDecision 在此统一裁决——
-    // block/terminate 拒绝执行（无工具调用 → turn 自然终止，即 terminate 语义）；
-    // args 覆盖后续管线（egress/emission）的参数视图。
-    const gate = readGateDecision(startEvent);
-    if (gate !== undefined) {
-      if (gate.args !== null && typeof gate.args === "object") {
-        args = { ...(args as Record<string, unknown>), ...gate.args };
+    // before 钩子只提供 capability 证据与 args 覆盖；是否放行由唯一裁决包决定。
+    const hookDecision = readGateDecision(startEvent);
+    if (hookDecision !== undefined && hookDecision.args !== null && typeof hookDecision.args === "object") {
+      args = { ...(args as Record<string, unknown>), ...hookDecision.args };
+    }
+    const argsDigest = stableHash(JSON.stringify(args));
+    const subject = { stage: ctx.permissionStage, tool: name, input: args };
+    const quota = ctx.tenantScope?.quota;
+    const quotaActive = quota !== undefined && ctx.isEmissionTool(name)
+      && ctx.durableEffects !== undefined && !ctx.dispatchingEmission;
+    const decision = await authorizeToolCall({
+      subject,
+      decisionId: ctx.nextDecisionId(),
+      policy: ctx.permissionPolicy,
+      gate: ctx.permissionGate === undefined ? undefined : (s) => ctx.permissionGate!.authorize(s.stage, s.tool, s.input),
+      ...(hookDecision === undefined ? {} : { hookDecision }),
+      egressPolicy: ctx.egressPolicy,
+      ...(quotaActive && quota !== undefined
+        ? { quota: {
+            check: (request: { readonly tool: string; readonly tokens: number }) => quota.check(request),
+            reserve: (request: { readonly tool: string; readonly tokens: number }) => quota.reserve(request),
+          } }
+        : {}),
+      bypass: ctx.permissionBypass,
+      requestApproval: (request, signal) => ctx.resolveApproval(request, signal ?? toolSignal ?? ctx.activeSignal),
+      signal: toolSignal ?? ctx.activeSignal,
+    });
+    ctx.decisions.set(input.call.id, decision);
+    ctx.decisionByDigest.set(`${name}:${argsDigest}`, decision);
+    ctx.recordAudit(
+      name,
+      argsDigest,
+      decisionAuditName(decision),
+      stableHash(JSON.stringify(decision.evidence)),
+      decision.decisionId
+    );
+    if (decision.verdict === "DENY" || decision.verdict === "ASK") {
+      const reason = decision.reasons.length > 0 ? decision.reasons.join("; ") : "PERMISSION_DENIED";
+      ctx.fiberLogger.warn(`PERMISSION_DENIED stage=${ctx.permissionStage} tool=${name} reason=${reason}`);
+      ctx.decisionByDigest.delete(`${name}:${argsDigest}`);
+      if (decision.egress.status === "denied" && ctx.isEmissionTool(name)) {
+        const key = `${name}:${argsDigest}`;
+        ctx.failedEmissionReceipts.push({ kind: name, key, ok: false, value: { error: "EGRESS_DENIED" } });
       }
-      if (gate.block === true || gate.terminate === true) {
-        const reason = gate.reason ?? "GATE_DECISION";
-        ctx.recordAudit(name, stableHash(JSON.stringify(args)), "GATE_DENIED", reason, input.call.id);
-        return { block: true, reason };
-      }
+      if (decision.quota.status === "allowed") ctx.tenantScope?.quota.release(1);
+      return { block: true, reason: `PERMISSION_DENIED: ${reason} [${decision.decisionId}]` };
+    }
+    if (ctx.isEmissionTool(name) && ctx.durableEffects !== undefined && !ctx.dispatchingEmission) {
+      ctx.emissionSlots.set(input.call.id, `${name}:${argsDigest}`);
     }
     return {};
   };

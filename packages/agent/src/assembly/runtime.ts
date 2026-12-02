@@ -61,6 +61,8 @@ import {
   createStoreSessionControl,
   type RuntimeProtocol,
 } from "./protocol";
+import { createSharedApproval } from "./control-plane";
+import type { ApprovalBroker } from "../plugins/permissions/approval";
 
 export interface DefaultRuntimeOptions {
   readonly streamFn?: AgentStreamFn;
@@ -135,6 +137,8 @@ export interface DefaultRuntime {
   readonly governance: TenantGovernance | undefined;
   readonly hotReload: PluginHotReloader | undefined;
   readonly providerBroker: ProviderBroker;
+  /** 与 facade 共用、供 RPC approve 复用的唯一审批 broker。 */
+  readonly approval: ApprovalBroker;
   /** 真实安全后端；暴露供 profile conformance 与 shell 真实验收使用。 */
   readonly backend: StructuredExecutionBackend;
   /** 按 profile 安装的真实资源 coeffect + watcher；local-safe 不安装。 */
@@ -282,8 +286,10 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
         ...(options.compactionMaxOutputBytes === undefined ? {} : { maxOutputBytes: options.compactionMaxOutputBytes }),
       }
     : undefined;
+  const approval = createSharedApproval(options.approvalChannel);
   const agent = createAgent({
     tenantScope,
+    approvalBroker: approval,
     streamFn: options.streamFn,
     providerBroker,
     ...(compaction === undefined ? {} : { compaction }),
@@ -391,6 +397,7 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
 
   return {
     agent,
+    approval,
     manifest,
     protocol,
     profile,

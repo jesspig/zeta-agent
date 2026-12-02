@@ -38,9 +38,10 @@ import type {
   StructuredExecutionBackend,
 } from "@zeta-agent/security";
 import type { PermissionGate } from "../plugins/permissions/guard";
-import type { ApprovalChannel } from "../plugins/permissions/approval";
+import type { ApprovalBroker, ApprovalChannel } from "../plugins/permissions/approval";
 import type { PermissionPolicy } from "../plugins/permissions/policy";
 import type { DurableEffects, Receipt } from "../plugins/effects/durable";
+import type { DecisionEnvelope } from "./permission";
 import type { ToolDefinition, ToolResourceLimits } from "../tools/builtins";
 import type { ProviderBroker, ProviderRegistrationOptions } from "../providers/broker";
 import type { AssemblyProfile } from "../assembly/builtins";
@@ -67,7 +68,7 @@ export interface ConfirmRequest {
   readonly reason?: string;
 }
 
-/** 注入式确认通道：返回 true 表示批准 ASK；false 或抛错维持 fail-closed。 */
+/** 兼容确认通道：由 control-plane 显式转换成 broker 的一个 ApprovalChannel，不再形成独立裁决分支。 */
 export interface ConfirmChannel {
   confirm(request: ConfirmRequest): Promise<boolean>;
 }
@@ -168,8 +169,12 @@ export interface AgentOptions {
   readonly auditSink?: AuditSink;
   /** 权限策略 AST：与 gate 叠加，restrict 单调收紧，override 不可提升 bypass-immune 拒绝。 */
   readonly permissionPolicy?: PermissionPolicy;
-  /** 四态审批通道；未注入时 ASK 保持 fail-closed（confirmChannel 作为兼容适配器）。 */
+  /** 四态审批通道；未注入 approvalBroker 时由 control-plane 工厂据此创建 broker。 */
   readonly approvalChannel?: ApprovalChannel;
+  /** control-plane 创建的单一 broker；与 RPC approve 共用同一实例。 */
+  readonly approvalBroker?: ApprovalBroker;
+  /** ASK 时跳过非免疫 ASK 的 bypass 开关；DENY 不受影响。 */
+  readonly permissionBypass?: boolean;
   /** 单次 run 的 provider 回合上限。 */
   readonly turnBudget?: number;
   /** 工具调用缺省超时（毫秒）；工具自身 timeoutMs 优先。 */
@@ -251,6 +256,8 @@ export interface Agent extends PluginApiSurface {
   readonly disposed: boolean;
   /** 与 waitForIdle 相同的 lease 视图：run + tool lease 计数。 */
   readonly activeLeaseCount: number;
+  /** 本 agent 已产出的裁决包快照（按调用顺序）；审计 causalId 即 decisionId。 */
+  decisionEnvelopes(): readonly DecisionEnvelope[];
   /** 安装或替换一个热重载插件世代；失败时旧世代保持 ACTIVE。 */
   hotSwapPlugin(id: string, plugin: AgentPlugin): HotPluginGeneration;
   /** 回滚到该世代被替换前的插件；用于 HMR 分区补偿。 */
