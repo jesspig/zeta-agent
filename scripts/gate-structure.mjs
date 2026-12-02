@@ -46,6 +46,22 @@ gates.push(
   })
 );
 
+
+const roots = run("bun", ["scripts/check-architecture-roots.mjs"]);
+gates.push(
+  makeGate({
+    id: "structure:architecture-roots",
+    category: "structure",
+    name: "架构根因守护（单一出口/能力探针/直接 fetch）",
+    status: roots.code === 0 ? "pass" : "fail",
+    scope: "local",
+    detail: roots.code === 0 ? "无直接 fetch、声明式 active 或多裁决点回归" : "出现架构根因回归",
+    exitCode: roots.code,
+    durationMs: roots.durationMs,
+    evidence: [{ kind: "command", ref: "bun scripts/check-architecture-roots.mjs" }],
+  })
+);
+
 writeGates("structure", gates);
 for (const item of gates) console.log(`${item.status.toUpperCase()} ${item.id}: ${item.detail}`);
 if (gates.some((item) => item.status === "fail")) process.exit(1);
