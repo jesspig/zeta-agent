@@ -94,7 +94,7 @@ describe("T-02 facade 审计传输接线", () => {
   test("默认 memory 链路可用且不落任何文件", async () => {
     const dir = mkdtempSync(join(tmpdir(), "zeta-facade-audit-default-"));
     try {
-      const agent = createAgent({ auditDir: dir });
+    const agent = createAgent();
       expect(agent.finalizeAudit(0)).toEqual({
         configured: false,
         finalized: "not-configured",

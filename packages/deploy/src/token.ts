@@ -1,6 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-export const TOKEN_DIGEST_HEX_LENGTH = 64;
 
 export interface TokenVerifierDeps {
   /** 可注入的常数时间比较实现，用于直接断言 daemon 不会使用 `===` 比较 token。 */

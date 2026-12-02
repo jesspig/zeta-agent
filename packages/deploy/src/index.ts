@@ -8,7 +8,6 @@ export * from "./target-evidence";
 export * from "./runtime-probes";
 export * from "./lifecycle";
 export * from "./budget";
-export * from "./fitness";
 export * from "./control-lease";
 export * from "./rpc";
 export * from "./stdout";

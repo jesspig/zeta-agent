@@ -91,7 +91,3 @@ export function evaluatePermissionPolicy(
   }
 }
 
-/** 把多条策略合并为单调 restrict 节点，便于组合插件贡献。 */
-export function combinePermissionPolicies(policies: readonly PermissionPolicy[]): PermissionPolicy {
-  return { kind: "restrict", of: [...policies] };
-}

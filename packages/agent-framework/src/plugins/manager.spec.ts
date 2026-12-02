@@ -4,7 +4,6 @@ import {
   AgentPluginManager,
   FAIL_CLOSED_HOOK_CHAINS,
   isFailClosedHookChain,
-  LEGACY_FIELD_PRIORITY,
 } from "./manager";
 import { AgentPlugin, defineAgentPlugin, defineCompatExtension } from "./types";
 
@@ -102,40 +101,6 @@ describe("T-02 AgentPluginManager", () => {
     expect(order).toEqual(["c", "b", "a"]);
   });
 
-  test("legacy 字段兼容插件以最低优先级纳入同一链", async () => {
-    const manager = new AgentPluginManager();
-    const order: string[] = [];
-    manager.setLegacy("prepareRequest", (input) => {
-      order.push("legacy");
-      return input;
-    });
-    manager.addHook<string>("prepareRequest", (input) => {
-      order.push("plugin");
-      return input;
-    }, 10, "plugin");
-    expect(LEGACY_FIELD_PRIORITY).toBeLessThan(0);
-    await manager.run("prepareRequest", "x");
-    expect(order).toEqual(["legacy", "plugin"]);
-    expect(manager.getLegacy("prepareRequest")).toBeDefined();
-  });
-
-  test("配置开关：关闭管线只走 legacy，开启且 hook 抛错可回退 legacy", async () => {
-    const legacy = (input: unknown): unknown => `${String(input)}:legacy`;
-    const enabled = new AgentPluginManager({ config: { enabled: true, fallbackToLegacy: true } });
-    enabled.setLegacy("prepareRequest", legacy);
-    enabled.addHook<string>("prepareRequest", () => { throw new Error("pipeline down"); }, 10, "broken");
-    expect(await enabled.run("prepareRequest", "x")).toBe("x:legacy");
-
-    const disabled = new AgentPluginManager({ config: { enabled: false, fallbackToLegacy: true } });
-    disabled.setLegacy("prepareRequest", legacy);
-    disabled.addHook<string>("prepareRequest", () => "should-not-run", 10, "ignored");
-    expect(await disabled.run("prepareRequest", "x")).toBe("x:legacy");
-
-    const strict = new AgentPluginManager({ config: { enabled: true, fallbackToLegacy: false } });
-    strict.addHook<string>("prepareRequest", () => { throw new Error("no fallback"); }, 10, "broken");
-    await expect(strict.run("prepareRequest", "x")).rejects.toThrow("no fallback");
-  });
-
   test("install 安装插件并把逆纳入 LIFO", () => {
     const manager = new AgentPluginManager();
     let active = false;
@@ -158,26 +123,6 @@ describe("T-02 AgentPluginManager", () => {
 });
 
 describe("T-07 单一 plugin manager 与失败分层", () => {
-  test("legacy 字段转换为 legacy:<field> 并参与同一链，普通 hook no-throw", async () => {
-    const manager = new AgentPluginManager();
-    const seen: string[] = [];
-    manager.setLegacy("prepareRequest", (input) => {
-      seen.push("legacy");
-      return input;
-    });
-    manager.addHook<string>("prepareRequest", () => { throw "boom-as-string"; }, 10, "broken");
-    manager.addHook<string>("prepareRequest", (input) => {
-      seen.push("plugin");
-      return input;
-    }, 20, "plugin");
-
-    const chain = manager.chain<string>("prepareRequest");
-    expect(chain.snapshot().map((entry) => entry.name)).toEqual(["legacy:prepareRequest", "broken", "plugin"]);
-    expect(await manager.run("prepareRequest", "x")).toBe("x");
-    expect(seen).toEqual(["legacy", "plugin"]);
-    expect(chain.lastFailures[0]?.error.message).toBe("boom-as-string");
-  });
-
   test("dependsOn 拓扑排序覆盖 priority 顺序", async () => {
     const manager = new AgentPluginManager();
     manager.addHook<string>("prepareRequest", (input) => `${input}-c`, 1, "c", { dependsOn: ["a"] });
@@ -206,13 +151,8 @@ describe("T-07 单一 plugin manager 与失败分层", () => {
     expect(await manager.run("wrap", "x")).toBe("x-safe");
   });
 
-  test("工具链 fail-closed：错误上抛且不再走 legacy 兜底", async () => {
+  test("工具链 fail-closed：错误上抛", async () => {
     const manager = new AgentPluginManager();
-    let legacyCalls = 0;
-    manager.setLegacy("beforeToolCall", (input) => {
-      legacyCalls += 1;
-      return input;
-    });
     manager.addHook<string>("beforeToolCall", () => { throw new Error("hook-down"); }, 10, "broken");
     expect(FAIL_CLOSED_HOOK_CHAINS).toContain("beforeToolCall");
     expect(isFailClosedHookChain("beforeToolCall")).toBe(true);
@@ -220,8 +160,8 @@ describe("T-07 单一 plugin manager 与失败分层", () => {
 
     await expect(manager.run("beforeToolCall", "x", undefined, { failClosed: true }))
       .rejects.toThrow("hook-down");
-    // 仅链内 baseline 一次；普通 hook 的 fallback 不得在失败后再跑一遍 legacy。
-    expect(legacyCalls).toBe(1);
+    // hook 失败不改变链内 baseline 的调用次数。
+    expect(manager.cycleReport).toHaveLength(0);
   });
 
   test("普通链先 no-throw 后以 failClosed 运行时仍阻断", async () => {

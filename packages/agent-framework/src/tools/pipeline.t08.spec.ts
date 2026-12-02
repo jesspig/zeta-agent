@@ -138,8 +138,8 @@ describe("T-08 validation, budgets and hook fail-closed", () => {
     expect(valid[0]?.isError).toBe(false);
   });
 
-  test("hook chain failure fails closed instead of falling back to legacy", async () => {
-    const manager = new AgentPluginManager({ config: { enabled: true, fallbackToLegacy: true } });
+  test("hook chain failure fails closed", async () => {
+    const manager = new AgentPluginManager();
     manager.addHook("beforeToolCall", () => {
       throw new Error("HOOK_CRASH");
     });

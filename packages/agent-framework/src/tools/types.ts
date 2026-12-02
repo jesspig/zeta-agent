@@ -28,7 +28,6 @@ export type PipelineToolCall = ToolCall & {
 export type LoopToolCall = ToolCall & { readonly name: string; readonly args: unknown };
 
 /** 旧类型别名：等价于统一调用形状。 */
-export type LegacyToolCall = ToolCall;
 
 export interface ToolExecutionUpdate {
   readonly partialResult: unknown;
@@ -118,7 +117,6 @@ export type PipelineToolResult = ToolResult & {
 export type LoopToolResult = ToolResult & { readonly message: AgentMessage };
 
 /** 旧类型别名：等价于统一结果形状。 */
-export type LegacyToolResult = ToolResult;
 
 export interface ToolDeclarationDelta {
   readonly toolsAdded: readonly string[];

@@ -9,7 +9,6 @@ import type {
   RedactRule,
   StreamFn,
 } from "../types";
-import { AgentPluginManager, type PluginPipelineConfig } from "../plugins/manager";
 import { createContributionHost, type ContributionHost } from "../plugins/contribution-host";
 import { DEFAULT_PLUGIN_REALM } from "../plugins/registry";
 import type { AgentPlugin } from "../plugins/types";
@@ -134,14 +133,6 @@ function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], a
   return [input as AgentMessage];
 }
 
-
-/** 核心 loop 钩子契约：由 facade 侧的编排注入。 */
-export interface CoreLoopHooks {
-  readonly prepareNextTurn?: (context: unknown, signal?: AbortSignal) => unknown | Promise<unknown>;
-  readonly prepareRequest?: (request: unknown, signal?: AbortSignal) => unknown | Promise<unknown>;
-  readonly finishTurn?: LoopRuntime["finishTurn"];
-  readonly pollFollowUp?: LoopRuntime["pollFollowUp"];
-}
 
 function createSharedEventBus(): EventBus {
   const listeners = new Map<string, Set<(event: AgentEvent) => void>>();

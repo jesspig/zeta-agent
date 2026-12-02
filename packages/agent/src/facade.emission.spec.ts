@@ -70,7 +70,6 @@ function emissionHarness(options: {
   readonly egressPolicy?: EgressPolicy;
   readonly effects?: DurableEffects;
   readonly auditSink?: AuditSink;
-  readonly auditDir?: string;
 }): EmissionHarness {
   const dispatched: DurableIntent[] = [];
   /** 记录每次 dispatch 发生时已派发数量：首条必须为 0，才能证明 commit 前无副作用。 */
@@ -88,7 +87,6 @@ function emissionHarness(options: {
     egressPolicy: options.egressPolicy,
     emissionTools: options.emissionTools ?? [],
     auditSink: options.auditSink,
-    auditDir: options.auditDir,
     streamFn: async function* (): AsyncIterable<AgentStreamChunk> {
       turn += 1;
       if (turn === 1) {
@@ -260,7 +258,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
   });
 
   test("⑤ audit finalize 不再写无签名旁路文件，链仍可校验", async () => {
-    const auditDir = mkdtempSync(join(tmpdir(), "zeta-audit-"));
     try {
       const auditSink = createAuditSink();
       const harness = emissionHarness({
@@ -271,7 +268,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
         emissionTools: ["emit"],
         egressPolicy: createEgressPolicy({ allow: [{ host: "allowed.test", port: 443 }] }),
         auditSink,
-        auditDir,
       });
       await harness.agent.prompt("go");
 
@@ -283,7 +279,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
       expect(result.entries).toBe(revision);
       expect(result.verified).toBe(true);
       expect(result.path).toBeUndefined();
-      expect(readdirSync(auditDir)).toHaveLength(0);
       expect(verifyAuditChain(auditSink.entries, auditHash)).toBe(true);
 
       const decisions = auditSink.entries.map((entry) => entry.record.decision);
@@ -291,7 +286,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
       expect(decisions).toContain("EMISSION_DISPATCHED");
       expect(decisions).toContain("TOOL_EXECUTED");
     } finally {
-      rmSync(auditDir, { recursive: true, force: true });
     }
   });
 

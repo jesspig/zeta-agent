@@ -1,5 +1,5 @@
-export * from "./types";
 export * from "./agent-error";
+export * from "./types";
 export * from "./runtime/agent";
 export * from "./runtime/inbox";
 export * from "./runtime/loop";
@@ -86,8 +86,6 @@ export type {
   PipelineToolResult,
   LoopToolCall,
   LoopToolResult,
-  LegacyToolCall,
-  LegacyToolResult,
 } from "./tools/types";
 export { executeConditionalBatch } from "./tools/parallel";
 export type { ConditionalCall, ParallelContext } from "./tools/parallel";
