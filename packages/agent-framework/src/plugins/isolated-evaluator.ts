@@ -245,7 +245,7 @@ function reconciliation(reason: string): string {
   return `PLUGIN_EVAL_TERMINATION_UNKNOWN:${reason};DO_NOT_RETRY`;
 }
 
-interface ResultMessage {
+export interface ResultMessage {
   readonly t: "result";
   readonly ok: boolean;
   readonly code?: string;
@@ -257,7 +257,7 @@ interface ResultMessage {
   readonly digest?: string;
 }
 
-interface InvokeMessage {
+export interface InvokeMessage {
   readonly t: "invokeResult";
   readonly id: string;
   readonly ok: boolean;
@@ -265,27 +265,7 @@ interface InvokeMessage {
   readonly error?: string;
 }
 
-function isResultMessage(value: unknown): value is ResultMessage {
-  return typeof value === "object" && value !== null && (value as { t?: unknown }).t === "result";
-}
-
-function isInvokeMessage(value: unknown): value is InvokeMessage {
-  return typeof value === "object" && value !== null && (value as { t?: unknown }).t === "invokeResult";
-}
-
-function safeInput(value: unknown): unknown {
-  if (value === undefined) return null;
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return String(value);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 受限宿主代理：可溶性贡献 → PluginContribution；可执行项全部走 IPC。
-// ---------------------------------------------------------------------------
-
+import { isInvokeMessage, isResultMessage, safeInput } from "./isolated-protocol";
 function metaOf(item: SerializedMeta) {
   return {
     ...(item.order === undefined ? {} : { order: item.order }),
