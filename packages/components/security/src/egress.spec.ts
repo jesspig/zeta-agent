@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   assertEgressAllowed,
   createEgressPolicy,
+  decideEgress,
   isEgressAllowed,
 } from "./egress";
 
@@ -24,6 +25,16 @@ describe("T-21 egress", () => {
       denyAlways: [{ host: "169.254.169.254", port: 80 }],
     });
     expect(isEgressAllowed(policy, { host: "169.254.169.254", port: 80 })).toBe(false);
+  });
+
+  test("共享裁决拒绝携带凭据的非安全 scheme，https 才放行", () => {
+    const policy = createEgressPolicy({ allow: [{ host: "api.example.com", port: 80 }, { host: "api.example.com", port: 443 }] });
+    expect(decideEgress(policy, { host: "api.example.com", port: 80 }, { scheme: "http:", carriesCredential: true }))
+      .toEqual({ allowed: false, reason: "EGRESS_INSECURE_SCHEME" });
+    expect(decideEgress(policy, { host: "api.example.com", port: 443 }, { scheme: "https:", carriesCredential: true }))
+      .toEqual({ allowed: true });
+    expect(decideEgress(policy, { host: "api.example.com", port: 80 }, { scheme: "http:", carriesCredential: true, resolvedAddress: "127.0.0.1" }).reason)
+      .toBe("EGRESS_INSECURE_SCHEME");
   });
 
   test("assertEgressAllowed 拒绝时抛 EGRESS_DENIED", () => {

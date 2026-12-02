@@ -213,24 +213,15 @@ export function withCredentialFetch(
     if (init?.headers !== undefined) {
       for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
     }
-    const querySecret = Object.entries(secrets).find(([name]) => {
-      const lower = name.toLowerCase();
-      return lower === "key" || lower === "x-goog-api-key";
-    });
+    // 凭据只进 header：查询串会进入 URL、日志、重定向引用与缓存，一律禁止。
     for (const [name, value] of Object.entries(secrets)) {
       const lower = name.toLowerCase();
-      if (lower !== "key" && lower !== "x-goog-api-key") headers.set(name, value);
+      headers.set(lower === "key" ? "x-goog-api-key" : name, value);
     }
-    let nextUrl = url;
-    if (querySecret !== undefined) {
-      const parsed = new URL(url);
-      parsed.searchParams.set("key", querySecret[1]);
-      nextUrl = parsed.toString();
-    }
-    if (request === undefined) return fetchImpl(nextUrl, { ...init, headers });
+    if (request === undefined) return fetchImpl(url, { ...init, headers });
 
     // Request 输入重建为 Request：保留 method/body/signal，同时把合并后的头注入权威副本。
-    let nextRequest = new Request(nextUrl, request);
+    let nextRequest = new Request(url, request);
     for (const [name, value] of headers) nextRequest.headers.set(name, value);
     if (init !== undefined && Object.keys(init).length > 0) {
       nextRequest = new Request(nextRequest, { ...init, headers });

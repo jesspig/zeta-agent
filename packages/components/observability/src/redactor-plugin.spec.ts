@@ -58,6 +58,15 @@ describe("T-28 默认脱敏与 RedactorPlugin", () => {
     expect(plugin.redact("password=hunter2")).not.toContain("hunter2");
   });
 
+  test("请求摘要脱敏：URL 中的 key 与 Authorization 头都不留明文", () => {
+    const secret = "sk-request-summary-secret";
+    const summary = `POST https://api.example.com/v1/chat?key=${secret} Authorization=Bearer ${secret}`;
+    const redacted = redactSensitive(summary);
+    expect(redacted.includes(secret)).toBe(false);
+    expect(redacted).toContain("<redacted>");
+    expect(redacted).toContain("[REDACTED]");
+  });
+
   test("凭证不进 label：assertNoCredentialInLabels 检测并拒绝", () => {
     const plugin = createRedactorPlugin();
     expect(() => plugin.assertNoCredentialInLabels({ host: "api.example.com", stage: "call" })).not.toThrow();

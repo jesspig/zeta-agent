@@ -9,7 +9,6 @@ import {
   type CredentialBinding,
   type CredentialBoundaryRef,
   type DnsGate,
-  type EgressEnforcer,
   type EgressGateway,
   type EgressPolicy,
   type EgressPolicyOptions,
@@ -296,7 +295,6 @@ export interface RemoteSidecarOptions {
   readonly generation?: number;
   readonly fetch?: typeof fetch;
   readonly dns?: DnsGate;
-  readonly enforcers?: readonly EgressEnforcer[];
 }
 
 export interface RemoteSidecar {
@@ -322,7 +320,6 @@ export function createRemoteSidecar(options: RemoteSidecarOptions): RemoteSideca
     egress: createEgressPolicy(options.egress),
     fetch: options.fetch ?? globalThis.fetch,
     ...(options.dns === undefined ? {} : { dns: options.dns }),
-    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
     credential,
   });
   const gateway = outbound.gateway;

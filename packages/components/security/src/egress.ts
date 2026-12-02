@@ -91,21 +91,28 @@ export function isForbiddenAddress(address: string): boolean {
 /** 参数级门禁与数据面共用的裁决结果；reason 只在拒绝时给出。 */
 export interface EgressDecision {
   readonly allowed: boolean;
-  readonly reason?: "EGRESS_DENIED" | "EGRESS_PRIVATE_ADDRESS";
+  readonly reason?: "EGRESS_DENIED" | "EGRESS_PRIVATE_ADDRESS" | "EGRESS_INSECURE_SCHEME";
 }
 
 export interface EgressDecisionContext {
   /** DNS 解析出的 IP；数据面用它做二次裁决并把连接绑定到该地址。 */
   readonly resolvedAddress?: string;
+  /** 当前跳的 URL scheme；携带凭据时只有 https 才是安全传输。 */
+  readonly scheme?: string;
+  /** 请求头或查询串是否携带凭据；由唯一网关从每个请求计算后传入。 */
+  readonly carriesCredential?: boolean;
 }
 
-/** 唯一策略裁决函数：denyAlways 优先，allow 显式放行，解析到私网则拒绝。 */
+/** 唯一策略裁决函数：凭据明文传输优先拒绝，随后 denyAlways、allow 与解析地址裁决。 */
 export function decideEgress(
   policy: EgressPolicy,
   target: EgressTarget,
   context: EgressDecisionContext = {}
 ): EgressDecision {
   const denied = (reason: NonNullable<EgressDecision["reason"]>): EgressDecision => ({ allowed: false, reason });
+  if (context.carriesCredential === true && context.scheme !== "https:") {
+    return denied("EGRESS_INSECURE_SCHEME");
+  }
   if (policy.denyAlways.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");
   if (!policy.allow.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");
   const resolved = context.resolvedAddress;
@@ -117,40 +124,12 @@ export function decideEgress(
   return { allowed: true };
 }
 
-/** 平台强制层：把同一裁决对象应用到连接目标，生产装配显式注入。 */
-export function createPolicyEnforcer(policy: EgressPolicy, name = "policy"): EgressEnforcer {
-  return {
-    name,
-    enforce(target) {
-      const decision = decideEgress(policy, target);
-      if (!decision.allowed) throw new Error(decision.reason ?? "EGRESS_DENIED");
-    },
-  };
-}
-
-/** 携带凭据的 http 目标必须是 loopback 且显式允许；否则拒绝明文外发。 */
-function assertCredentialTransport(url: string, headers: Headers): void {
-  if (new URL(url).protocol !== "http:") return;
-  const credentialHeader = /^(authorization|proxy-authorization|cookie|x-api-key|api-key|token)$/i;
-  const carriesCredential = [...headers.keys()].some((k) => credentialHeader.test(k));
-  if (!carriesCredential) return;
-  const host = new URL(url).hostname.toLowerCase();
-  if (host === "127.0.0.1" || host === "localhost" || host === "::1") return;
-  throw new Error("EGRESS_INSECURE_SCHEME");
-}
-
 export type DnsResolver = (host: string) => string | Promise<string>;
 
 export interface DnsGate {
   readonly policy: EgressPolicy;
   /** 未放行的主机在调用 resolver 之前就被拒绝（DNS 默认拒绝）。 */
   lookup(host: string): Promise<string>;
-}
-
-/** sidecar / nftables 等平台强制层：只接受已通过策略的目标，任一层抛错即整条链路失败。 */
-export interface EgressEnforcer {
-  readonly name: string;
-  enforce(target: EgressTarget): void;
 }
 
 export function createDnsGate(policy: EgressPolicy, resolver: DnsResolver = (host) => host): DnsGate {
@@ -203,6 +182,27 @@ export function stripCredentialQueryParams(url: URL): void {
       url.searchParams.delete(name);
     }
   }
+}
+
+type HeaderInput = ConstructorParameters<typeof Headers>[0];
+
+/** 凭据可能藏在请求头或查询串；统一供共享裁决判定，不让任何一条路径单独放行。 */
+function carriesCredentialMaterial(url: string, headers?: HeaderInput): boolean {
+  const parsed = new URL(url);
+  const queryCredential = [...parsed.searchParams.keys()].some((name) =>
+    CREDENTIAL_QUERY_PARAMS.includes(name.toLowerCase()) ||
+    /^(x-.+-(key|token)|.*(secret|credential))$/i.test(name.toLowerCase())
+  );
+  if (queryCredential) return true;
+  const candidate = headers instanceof Headers ? headers : new Headers(headers);
+  return [...candidate.keys()].some((name) => CREDENTIAL_HEADER_PATTERN.test(name));
+}
+
+function credentialContext(url: string, headers: HeaderInput | undefined, credentialBound: boolean): EgressDecisionContext {
+  return {
+    scheme: new URL(url).protocol,
+    carriesCredential: credentialBound || carriesCredentialMaterial(url, headers),
+  };
 }
 
 interface OutboundRequest {
@@ -264,7 +264,8 @@ export interface EgressGatewayOptions {
   readonly policy: EgressPolicy;
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
-  readonly enforcers?: readonly EgressEnforcer[];
+  /** 凭据由边界在网关之后注入时也必须按非安全 scheme 失败关闭。 */
+  readonly credentialBound?: boolean;
   readonly transport?: EgressTransport;
   /** 生产装配开启：resolver 未返回可连接的 IP 字面量即失败关闭。 */
   readonly requirePinnedAddress?: boolean;
@@ -274,45 +275,35 @@ export interface EgressGatewayOptions {
 
 export interface EgressGateway {
   readonly policy: EgressPolicy;
-  /** 唯一出站入口：每一跳都重新解析目标并过所有门禁，失败在底层 fetch 之前抛错。 */
+  /** 唯一出站入口：每一跳都重新解析目标并过共享裁决与 DNS，失败在底层 fetch 之前抛错。 */
   fetch(input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response>;
-  assert(url: string): void;
+  assert(url: string, headers?: HeaderInput): void;
 }
 
 /**
  * 数据面单一门禁：返回的 gateway 不持有底层 fetch 引用，调用方无法从对象上取得逃生口；
- * 重定向改为手动跟随，30x 的每一跳都重新走 resolve → policy → enforcers → DNS。
+ * 重定向改为手动跟随，30x 的每一跳都重新走 resolve → decideEgress → DNS 绑定。
  * DNS 解析默认走 createDnsGate，因此没有显式 allow 规则时连解析都不会发生。
  */
 export function createEgressGateway(options: EgressGatewayOptions): EgressGateway {
   if (typeof options.fetch !== "function") throw new Error("INVALID_EGRESS_FETCH");
   const policy = options.policy;
   const dns = options.dns ?? createDnsGate(policy);
-  const enforcers = options.enforcers ?? [];
   const onHop = options.onHop;
 
-  function assert(url: string): void {
+  function assert(url: string, headers?: HeaderInput): void {
     const target = resolveEgressTarget(url);
-    assertEgressAllowed(policy, target);
-    for (const enforcer of enforcers) enforcer.enforce(target);
+    const decision = decideEgress(policy, target, credentialContext(url, headers, options.credentialBound === true));
+    if (!decision.allowed) throw new Error(decision.reason ?? "EGRESS_DENIED");
     onHop?.({ ts: Date.now(), hop: 0, host: target.host, port: target.port, decision: "allowed" });
   }
 
-  function checkHop(url: string, hop: number): void {
+  function checkHop(url: string, headers: Headers, hop: number): void {
     const target = resolveEgressTarget(url);
-    const decision = decideEgress(policy, target);
+    const decision = decideEgress(policy, target, credentialContext(url, headers, options.credentialBound === true));
     if (!decision.allowed) {
       onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "denied", reason: decision.reason });
       throw new Error(decision.reason ?? "EGRESS_DENIED");
-    }
-    try {
-      for (const enforcer of enforcers) enforcer.enforce(target);
-    } catch (error) {
-      onHop?.({
-        ts: Date.now(), hop, host: target.host, port: target.port,
-        decision: "denied", reason: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
     }
     onHop?.({ ts: Date.now(), hop, host: target.host, port: target.port, decision: "allowed" });
   }
@@ -328,7 +319,7 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
       let origin = new URL(url).origin;
 
       for (let hop = 0; hop <= MAX_EGRESS_REDIRECTS; hop += 1) {
-        checkHop(url, hop);
+        checkHop(url, outbound.headers, hop);
         const hopTarget = resolveEgressTarget(url);
         let address: string;
         try {

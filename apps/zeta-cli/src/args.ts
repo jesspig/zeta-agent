@@ -32,6 +32,19 @@ const MODE_FLAGS: Readonly<Record<string, CliMode>> = {
   "--remote": "remote",
 };
 
+const INFO_FLAGS: Readonly<Record<string, string>> = Object.freeze({
+  "--help": "help",
+  "-h": "help",
+  "--version": "version",
+  "-v": "version",
+  "--capabilities": "capabilities",
+  "--dump-config": "dump-config",
+});
+
+function rejectCombination(first: string, second: string, kind: string): never {
+  throw new Error(`MUTUALLY_EXCLUSIVE_FLAGS: ${first} 与 ${second} 不能同时使用（${kind}）`);
+}
+
 export function parseArgs(argv: readonly string[]): CliArgs {
   let mode: CliMode = "tui";
   let help = false;
@@ -43,24 +56,20 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   const watchDirs: string[] = [];
   const patchLayer: string[] = [];
   let dumpConfig = false;
+  let modeFlag: string | undefined;
+  let infoFlag: string | undefined;
   const promptParts: string[] = [];
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] as string;
-    if (arg === "--help" || arg === "-h") {
-      help = true;
-      continue;
-    }
-    if (arg === "--version" || arg === "-v") {
-      version = true;
-      continue;
-    }
-    if (arg === "--capabilities") {
-      capabilities = true;
-      continue;
-    }
-    if (arg === "--dump-config") {
-      dumpConfig = true;
+    const info = INFO_FLAGS[arg];
+    if (info !== undefined) {
+      if (infoFlag !== undefined) rejectCombination(infoFlag, arg, "只能选择一个退出动作标志");
+      infoFlag = arg;
+      if (info === "help") help = true;
+      else if (info === "version") version = true;
+      else if (info === "capabilities") capabilities = true;
+      else dumpConfig = true;
       continue;
     }
     if (arg === "--patch") {
@@ -96,6 +105,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
       continue;
     }
     if (Object.prototype.hasOwnProperty.call(MODE_FLAGS, arg)) {
+      if (modeFlag !== undefined) rejectCombination(modeFlag, arg, "每次调用只能选择一个运行模式");
+      modeFlag = arg;
       mode = MODE_FLAGS[arg] as CliMode;
       continue;
     }

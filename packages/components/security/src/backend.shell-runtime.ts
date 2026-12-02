@@ -50,11 +50,10 @@ import { assertNofollow, confinedPath, countOccurrences, isInside, matchesExpect
 export function buildShellEnv(
   base: Readonly<Record<string, string | undefined>>,
   options: {
-    readonly denyEnv?: readonly string[];
     readonly fakeCredentials?: Readonly<Record<string, string>>;
   } = {}
 ): Record<string, string> {
-  const env = filterProcessEnv(base, { deny: options.denyEnv });
+  const env = filterProcessEnv(base);
   for (const [key, value] of Object.entries(options.fakeCredentials ?? {})) {
     env[key] = value;
   }

@@ -1,29 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { filterProcessEnv, DEFAULT_DENIED_ENV_KEYS, MINIMAL_ENV_ALLOWLIST } from "./env";
+import { filterProcessEnv, MINIMAL_ENV_ALLOWLIST } from "./env";
 import { createNodeProcessLauncher } from "./launcher";
 
 describe("统一进程 seam", () => {
-  test("deny 模式剥离敏感键并保留普通键", () => {
+  test("默认最小 allow-list：只保留白名单键，凭据与 NODE_OPTIONS 不可能透传", () => {
     const env = filterProcessEnv({
       PATH: "/usr/bin",
+      SystemRoot: "C:\\Windows",
       GITHUB_TOKEN: "secret",
+      ZETA_API_KEY: "secret",
+      NODE_OPTIONS: "--require evil",
       CUSTOM: "keep",
     });
-    expect(env.PATH).toBe("/usr/bin");
-    expect(env.CUSTOM).toBe("keep");
-    expect(env.GITHUB_TOKEN).toBeUndefined();
-    expect(DEFAULT_DENIED_ENV_KEYS).toContain("GITHUB_TOKEN");
+    expect(env).toEqual({ PATH: "/usr/bin", SystemRoot: "C:\\Windows" });
+    expect(MINIMAL_ENV_ALLOWLIST).toContain("PATH");
   });
 
-  test("allowlist 模式只保留白名单键，且不继承 NODE_OPTIONS", () => {
+  test("显式 allowlist 也只能缩小范围，未列名键一律剥离", () => {
     const env = filterProcessEnv(
-      { PATH: "/usr/bin", NODE_OPTIONS: "--require evil", SECRET: "x", SystemRoot: "C:\\Windows" },
-      { allowlist: MINIMAL_ENV_ALLOWLIST },
+      { PATH: "/usr/bin", HOME: "/home/user", LANG: "C" },
+      { allowlist: ["LANG"] },
     );
-    expect(env.PATH).toBe("/usr/bin");
-    expect(env.SystemRoot).toBe("C:\\Windows");
-    expect(env.NODE_OPTIONS).toBeUndefined();
-    expect(env.SECRET).toBeUndefined();
+    expect(env).toEqual({ LANG: "C" });
   });
 
   test("默认 node launcher 执行真实 argv 并收集 stdout", async () => {

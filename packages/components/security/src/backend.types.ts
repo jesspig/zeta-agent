@@ -153,7 +153,6 @@ export interface ShellRequest {
   /** 工作目录被约束在 allowedDirectories 内（workspace confine）。 */
   readonly cwd: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly denyEnv?: readonly string[];
   readonly fakeCredentials?: Readonly<Record<string, string>>;
   readonly maxOutputBytes?: number;
   /** CPU 时间上限（毫秒）；平台无法强制时必须如实降级，不能声明 active。 */

@@ -108,7 +108,7 @@ describe("多 provider 流式接口（T-12）", () => {
     expect(body.messages).toEqual([{ role: "user", content: "hi" }]);
   });
 
-  test("google：:streamGenerateContent?alt=sse&key，解析 candidates text", async () => {
+  test("google：:streamGenerateContent?alt=sse + 头注入密钥，解析 candidates text", async () => {
     let captured: { url?: string; init?: RequestInit } = {};
     const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
       captured = { url: String(url), init };
@@ -126,7 +126,8 @@ describe("多 provider 流式接口（T-12）", () => {
     expect(out).toEqual(["gem", "ini"]);
     expect(captured.url).toContain("/models/gemini-2.5-flash:streamGenerateContent");
     expect(captured.url).toContain("alt=sse");
-    expect(captured.url).toContain("key=dummy");
+    expect(captured.url).not.toContain("key=dummy");
+    expect(new Headers(captured.init?.headers).get("x-goog-api-key")).toBe("dummy");
     const body = JSON.parse(String(captured.init?.body));
     expect(body.contents[0]).toEqual({ role: "user", parts: [{ text: "hi" }] });
     expect(body.system_instruction).toEqual({ parts: [{ text: "sys" }] });

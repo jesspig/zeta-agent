@@ -118,6 +118,23 @@ describe("T-14 IF-11 CredentialBroker", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("URL 不含密钥：查询式凭据名也只注入 header，URL 原样透传", async () => {
+    const secret = "sk-url-bound-secret";
+    const broker = createCredentialBroker({ now: () => 0, headerName: "key" });
+    const handle = broker.issue({ name: "k", binding, secret });
+    const calls: Array<{ url: string; headers: Headers }> = [];
+    const baseFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      calls.push({ url: String(input), headers: new Headers(init?.headers) });
+      return new Response("ok");
+    }) as unknown as typeof fetch;
+    const url = "https://api.example.com/v1/chat?keep=1";
+    await withCredentialFetch(broker, handle, baseFetch)(url, { method: "POST" });
+    expect(calls[0]!.url).toBe(url);
+    expect(calls[0]!.url.includes(secret)).toBe(false);
+    expect(calls[0]!.headers.get("x-goog-api-key")).toBe(secret);
+    expect(calls[0]!.headers.get("key")).toBeNull();
+  });
+
   test("withCredentialFetch 正确处理 Request 输入的 method/headers/url", async () => {
     const broker = createCredentialBroker({ now: () => 0 });
     const handle = broker.issue({ name: "k", binding, secret: "request-secret" });
