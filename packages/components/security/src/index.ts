@@ -4,6 +4,7 @@ export * from "./vault";
 export * from "./credentials";
 export * from "./egress";
 export * from "./outbound";
+export * from "./pinned-transport";
 export * from "./audit";
 export * from "./audit.socket";
 export * from "./emission";

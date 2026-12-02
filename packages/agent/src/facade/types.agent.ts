@@ -30,8 +30,11 @@ import type {
   BackendProfile,
   CredentialBoundaryRef,
   CredentialVault,
+  DnsResolver,
+  EgressEnforcer,
   EgressPolicy,
   EgressTarget,
+  EgressTransport,
   ExecutionBackend,
   FinalizedState,
   SecretBroker,
@@ -146,6 +149,16 @@ export interface AgentOptions {
    * 对所有工具调用生效，非发射工具的外联目标同样受控。
    */
   readonly egressPolicy?: EgressPolicy;
+  /** 生产装配显式注入的 DNS resolver：解析结果会绑定到实际连接，不接受恒等默认。 */
+  readonly egressResolver?: DnsResolver;
+  /** 生产装配显式注入的平台强制层；缺省由策略 enforcer 兜底。 */
+  readonly egressEnforcers?: readonly EgressEnforcer[];
+  /** 生产装配显式注入的受控传输层，按已解析 IP 建连并保留原 SNI/Host。 */
+  readonly egressTransport?: EgressTransport;
+  /** 开启后 resolver 必须返回 IP 字面量，否则数据面失败关闭。 */
+  readonly egressRequirePinnedAddress?: boolean;
+  /** 生产开关：显式装配系统 DNS resolver、pinned transport 与严格解析模式。 */
+  readonly egressProduction?: boolean;
   /** shell 命令的显式出站目标；未提供时结构化 shell 不声明网络目标（默认拒绝）。 */
   readonly egressTarget?: EgressTarget;
   /** read/grep/find 的字节、条目、深度与运行时间上限；超限显式截断或失败。 */

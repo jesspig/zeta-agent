@@ -9,6 +9,7 @@ import {
   createTelemetryPipeline,
 } from "@zeta-agent/observability";
 import type { OtlpSpan } from "@zeta-agent/observability";
+import { createDnsGate } from "@zeta-agent/security";
 import type { AgentContext } from "./context";
 import { defaultLoggerOptions } from "./plugin-review";
 
@@ -26,11 +27,19 @@ export function setupTelemetry(ctx: AgentContext): void {
     options.observabilitySpans === true
       ? createContext({ uid: `agent:${logger.runId}`, observer: effectBridge })
       : undefined;
+  const otlpWireOptions = (endpoint: string) => ({
+    endpoint,
+    egress: ctx.egressPolicy,
+    ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
+    ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
+    ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
+    ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
+  });
   const spanExporter =
     options.spanExporter ??
     (options.otlpTracesEndpoint === undefined
       ? undefined
-      : createOtlpSpanExporter({ endpoint: options.otlpTracesEndpoint }));
+      : createOtlpSpanExporter(otlpWireOptions(options.otlpTracesEndpoint)));
   const spanSpool = options.telemetrySpoolPath === undefined
     ? undefined
     : createFileTelemetrySpool<OtlpSpan>({ path: options.telemetrySpoolPath });

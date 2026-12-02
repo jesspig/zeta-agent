@@ -1,5 +1,5 @@
 import { createOtlpHttpExporter, redact, resolveLogSink } from "@zeta-agent/observability";
-import { createOutboundClient, isCriticalLayerDegraded } from "@zeta-agent/security";
+import { createDnsGate, createOutboundClient, isCriticalLayerDegraded } from "@zeta-agent/security";
 import { createProviderStreamFn } from "../providers/dispatch";
 import { drainLeases, toSnapshots } from "./lifecycle";
 import { hotSwapPlugin, revertHotPlugin } from "./hot-swap";
@@ -131,7 +131,14 @@ export function createAgentApi(ctx: AgentContext): Agent {
         ctx.observabilityExported = true;
         const endpoint = exportOptions.endpoint ?? "";
         const exporter = endpoint.length > 0
-          ? createOtlpHttpExporter({ endpoint })
+          ? createOtlpHttpExporter({
+              endpoint,
+              egress: ctx.egressPolicy,
+              ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
+              ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
+              ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
+              ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
+            })
           : undefined;
         // format=file 走本地 spool 投影；format=otlp 需 endpoint（缺失即降级 file，如实报告）。
         const resolution = resolveLogSink({
@@ -252,7 +259,14 @@ export function createAgentApi(ctx: AgentContext): Agent {
     createProviderStreamFn(config, fetchImpl) {
       // 注入 fetch 只能作为底层 transport；无论是否注入，都强制构造受策略约束的 OutboundClient。
       const outbound = config.outbound
-        ?? createOutboundClient({ egress: ctx.egressPolicy, fetch: fetchImpl ?? globalThis.fetch });
+        ?? createOutboundClient({
+          egress: ctx.egressPolicy,
+          fetch: fetchImpl ?? globalThis.fetch,
+          ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
+          ...(ctx.egressEnforcers.length === 0 ? {} : { enforcers: ctx.egressEnforcers }),
+          ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
+          ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
+        });
       return createProviderStreamFn(
         {
           ...config,

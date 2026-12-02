@@ -1,4 +1,16 @@
 import { randomBytes } from "node:crypto";
+import {
+  createEgressPolicy,
+  egressRuleFromUrl,
+  resolveOutboundFetch,
+  type DnsGate,
+  type EgressEnforcer,
+  type EgressHopRecord,
+  type EgressPolicy,
+  type EgressPolicyOptions,
+  type EgressTransport,
+  type OutboundClient,
+} from "@zeta-agent/security";
 import type { AsyncOtlpExporter, ExportResult, LogMessage } from "./index";
 
 // ── 真实 OTLP/HTTP wire ────────────────────────────────────────────────────
@@ -7,8 +19,17 @@ import type { AsyncOtlpExporter, ExportResult, LogMessage } from "./index";
 
 export interface OtlpWireOptions {
   readonly endpoint: string;
-  /** 可注入的 fetch；缺省用全局 fetch，便于本地 fixture 验证真实字节。 */
+  /** 已受 egress gateway 约束的客户端；所有遥测 POST 只经它的 fetch 发出。 */
+  readonly outbound?: OutboundClient;
+  /** 底层 transport：仅作为 resolveOutboundFetch 的入参，绝不直接用于遥测请求。 */
   readonly fetchImpl?: typeof fetch;
+  /** 未注入 outbound 时的策略；缺省只放行 endpoint 自身。 */
+  readonly egress?: EgressPolicy | EgressPolicyOptions;
+  readonly dns?: DnsGate;
+  readonly enforcers?: readonly EgressEnforcer[];
+  readonly transport?: EgressTransport;
+  readonly requirePinnedAddress?: boolean;
+  readonly onHop?: (record: EgressHopRecord) => void;
   readonly serviceName?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
@@ -91,13 +112,27 @@ function reportAsyncFailure(options: OtlpWireOptions, error: Error): void {
   }
 }
 
+/** 遥测出口只有两条受控路径：注入的 OutboundClient，或由 endpoint 推导策略后包装的 fetch。 */
+function resolveOtlpFetch(endpoint: string, options: OtlpWireOptions): typeof fetch {
+  if (options.outbound !== undefined) return options.outbound.fetch;
+  return resolveOutboundFetch({
+    egress: options.egress ?? createEgressPolicy({ allow: [egressRuleFromUrl(endpoint)] }),
+    fetch: options.fetchImpl ?? fetch,
+    ...(options.dns === undefined ? {} : { dns: options.dns }),
+    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
+    ...(options.onHop === undefined ? {} : { onHop: options.onHop }),
+  });
+}
+
 async function postOtlp(
   endpoint: string,
   body: unknown,
   options: OtlpWireOptions,
   failureCode: "OTLP_EXPORT_FAILED" | "OTLP_SPAN_EXPORT_FAILED",
 ): Promise<ExportResult> {
-  const send = options.fetchImpl ?? fetch;
+  const send = resolveOtlpFetch(endpoint, options);
   const timeoutMs = options.timeoutMs ?? 10_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new RangeError("OTLP timeoutMs must be a positive finite number");

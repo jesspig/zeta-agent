@@ -10,6 +10,8 @@ import {
   type EgressPolicy,
   type EgressPolicyOptions,
   type EgressRule,
+  type EgressTransport,
+  type EgressHopRecord,
 } from "./egress";
 
 /** 从用户显式配置的端点推导唯一 allow 规则；端点缺失/非法直接抛错，不静默放行。 */
@@ -23,6 +25,9 @@ export interface OutboundClientOptions {
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
   readonly enforcers?: readonly EgressEnforcer[];
+  readonly transport?: EgressTransport;
+  readonly requirePinnedAddress?: boolean;
+  readonly onHop?: (record: EgressHopRecord) => void;
   readonly credential?: CredentialBoundaryRef;
 }
 
@@ -51,6 +56,9 @@ export function createOutboundClient(options: OutboundClientOptions): OutboundCl
     fetch: options.fetch,
     dns,
     ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
+    ...(options.onHop === undefined ? {} : { onHop: options.onHop }),
   });
   const credentialFetch = options.credential === undefined
     ? gateway.fetch
@@ -69,6 +77,11 @@ export interface ResolveOutboundOptions {
   readonly egress?: EgressPolicy | EgressPolicyOptions;
   /** 仅作为底层 transport；未显式提供 outbound 时由默认拒绝策略包装后才能使用。 */
   readonly fetch: typeof fetch;
+  readonly dns?: DnsGate;
+  readonly enforcers?: readonly EgressEnforcer[];
+  readonly transport?: EgressTransport;
+  readonly requirePinnedAddress?: boolean;
+  readonly onHop?: (record: EgressHopRecord) => void;
 }
 
 /**
@@ -82,5 +95,10 @@ export function resolveOutboundFetch(options: ResolveOutboundOptions): typeof fe
   return createOutboundClient({
     egress: options.egress ?? createEgressPolicy(),
     fetch: options.fetch,
+    ...(options.dns === undefined ? {} : { dns: options.dns }),
+    ...(options.enforcers === undefined ? {} : { enforcers: options.enforcers }),
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.requirePinnedAddress === undefined ? {} : { requirePinnedAddress: options.requirePinnedAddress }),
+    ...(options.onHop === undefined ? {} : { onHop: options.onHop }),
   }).fetch;
 }

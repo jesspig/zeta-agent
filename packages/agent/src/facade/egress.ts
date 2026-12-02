@@ -1,4 +1,4 @@
-import { isEgressAllowed, resolveEgressTarget, type EgressPolicy, type EgressTarget } from "@zeta-agent/security";
+import { decideEgress, resolveEgressTarget, type EgressPolicy, type EgressTarget } from "@zeta-agent/security";
 
 export function stableHash(input: string): string {
   let value = 2166136261;
@@ -37,13 +37,14 @@ export function deriveEgressTarget(args: Readonly<Record<string, unknown>>): Egr
 export type EgressVerdict =
   | { readonly status: "none" }
   | { readonly status: "allowed"; readonly target: EgressTarget }
-  | { readonly status: "denied" };
+  | { readonly status: "denied"; readonly reason?: string };
 
 /** 对所有工具调用统一做 egress 判定，携带网络参数但未放行即拒绝。 */
 export function checkEgress(args: Readonly<Record<string, unknown>>, policy: EgressPolicy): EgressVerdict {
   const hasNetworkArg = typeof args.url === "string" || (typeof args.target === "object" && args.target !== null);
   if (!hasNetworkArg) return { status: "none" };
   const target = deriveEgressTarget(args);
-  if (target === undefined || !isEgressAllowed(policy, target)) return { status: "denied" };
-  return { status: "allowed", target };
+  if (target === undefined) return { status: "denied" };
+  const decision = decideEgress(policy, target);
+  return decision.allowed ? { status: "allowed", target } : { status: "denied", reason: decision.reason };
 }
