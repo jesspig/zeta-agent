@@ -2748,6 +2748,7 @@ export function createAgent(options: AgentOptions = {}): Agent {
       export(exportOptions) {
         // opt-in：仅显式调用才装配真实 sink；重复调用幂等（保留首次 disposer）。
         if (observabilityExported) return () => {};
+        if ((exportOptions.endpoint ?? "").length === 0) return () => {};
         observabilityExported = true;
         const endpoint = exportOptions.endpoint ?? "";
         const exporter = endpoint.length > 0

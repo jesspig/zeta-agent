@@ -422,6 +422,7 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
           clients.set(raw, client);
         }
         client.buffer += client.decoder.decode(data, { stream: true });
+        if (client.buffer.length > 1024 * 1024) { raw.end(); return; }
         let index = client.buffer.indexOf("\n");
         while (index >= 0) {
           const line = client.buffer.slice(0, index);

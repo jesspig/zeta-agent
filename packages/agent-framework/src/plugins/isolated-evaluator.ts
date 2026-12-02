@@ -195,25 +195,18 @@ function buildPluginWorkerEnv(overrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv 
 }
 
 function workerPath(): string {
-  const candidates = [
-    (() => {
-      try {
-        return fileURLToPath(new URL("./eval-worker.mjs", import.meta.url));
-      } catch {
-        return "";
-      }
-    })(),
-    resolve(process.cwd(), "packages/agent-framework/src/plugins/eval-worker.mjs"),
-  ];
-  const found = candidates.find((candidate) => candidate.length > 0 && existsSync(candidate));
-  if (found === undefined) throw new Error("PLUGIN_WORKER_NOT_FOUND");
-  return found;
+  const candidate = fileURLToPath(new URL("./eval-worker.mjs", import.meta.url));
+  if (!existsSync(candidate)) throw new Error("PLUGIN_WORKER_NOT_FOUND");
+  return candidate;
 }
+
+const MAX_WORKER_LINE_BYTES = 1024 * 1024;
 
 async function* linesFrom(stream: AsyncIterable<string | Uint8Array>): AsyncGenerator<string> {
   let buffer = "";
   for await (const chunk of stream) {
     buffer += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    if (Buffer.byteLength(buffer, "utf8") > MAX_WORKER_LINE_BYTES) throw new Error("PLUGIN_OUTPUT_LIMIT");
     let index = buffer.indexOf("\n");
     while (index >= 0) {
       const line = buffer.slice(0, index);
