@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createJsonlSessionStore, migrateSessionJsonl } from "./jsonl-store";
+import { createJsonlSessionStore } from "./jsonl-store";
+import { parseJsonl, splitJsonlLines } from "./jsonl-parse";
 import type { AgentMessage } from "@zeta-agent/agent-framework";
 import { runSessionStoreConformance, type ConformanceFactoryOptions } from "./store.conformance.spec";
 import { SESSION_STORE_FORMAT, SESSION_STORE_VERSION } from "./store";
@@ -92,48 +93,42 @@ describe("T-11 JSONL SessionStore 专项", () => {
     reopened.close();
   });
 
-  test("v0 旧格式自动迁移到 v1，追加与重开均可用", async () => {
+  test("v0 旧格式与裸 frame 不迁移：保持只读、原字节不被改写", async () => {
     const path = tempPath();
-    writeFileSync(
-      path,
-      [
-        JSON.stringify({
-          type: "header",
-          header: { format: SESSION_STORE_FORMAT, version: 0, sessionId: "legacy", createdAt: "old" },
-        }),
-        JSON.stringify({
-          id: "legacy-1",
-          parentId: null,
-          kind: "message",
-          message: { role: "user", content: "legacy-message" },
-        }),
-      ].join("\n") + "\n"
-    );
+    const legacy = [
+      JSON.stringify({
+        type: "header",
+        header: { format: SESSION_STORE_FORMAT, version: 0, sessionId: "legacy", createdAt: "old" },
+      }),
+      JSON.stringify({
+        id: "legacy-1",
+        parentId: null,
+        kind: "message",
+        message: { role: "user", content: "legacy-message" },
+      }),
+    ].join("\n") + "\n";
+    writeFileSync(path, legacy);
+
     const store = createJsonlSessionStore({ path });
-    expect(store.version).toBe(SESSION_STORE_VERSION);
-    expect(store.migrate().from).toBe(0);
-    expect(store.projection().messages.map((item) => item.content)).toEqual(["legacy-message"]);
-    const appended = await store.append({ role: "assistant", content: "new" });
-    expect(appended.seq).toBe(2);
-    const reopened = createJsonlSessionStore({ path });
-    expect(reopened.projection().messages.map((item) => item.content)).toEqual([
-      "legacy-message",
-      "new",
-    ]);
+    expect(store.version).toBe(0);
+    expect(store.state).toBe("readonly");
+    expect(store.projection().badLines).toBe(1);
+    expect(store.projection().messages).toEqual([]);
+    expect(() => store.migrate()).toThrow("坏 frame");
+    await expect(store.append({ role: "assistant", content: "new" })).rejects.toMatchObject({
+      code: "SESSION_READONLY",
+    });
+    expect(readFileSync(path, "utf8")).toBe(legacy);
     store.close();
-    reopened.close();
   });
 
-  test("migrateSessionJsonl 纯函数补齐 header 与 frame 字段", () => {
-    const legacy = [
-      JSON.stringify({ id: "a", parentId: null, kind: "message", message: { role: "user", content: "x" } }),
-      "",
-    ].join("\n");
-    const migrated = migrateSessionJsonl(legacy, "migrated-session");
-    expect(migrated.header.version).toBe(SESSION_STORE_VERSION);
-    expect(migrated.header.sessionId).toBe("migrated-session");
-    expect(migrated.frames[0]?.seq).toBe(1);
-    expect(typeof migrated.frames[0]?.createdAt).toBe("string");
+  test("JSONL 行切分只有一份实现，裸 frame 计入坏行而非被迁移", () => {
+    expect(splitJsonlLines("\n\n")).toEqual([]);
+    const snapshot = parseJsonl(
+      JSON.stringify({ id: "a", parentId: null, kind: "message", message: { role: "user", content: "x" } })
+    );
+    expect(snapshot.badLines).toBe(1);
+    expect(snapshot.frames).toEqual([]);
   });
 
   test("未来版本保持只读且不改写文件", async () => {

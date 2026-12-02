@@ -1,11 +1,12 @@
 import type { ProcessLauncher } from "@zeta-agent/process";
 import { verifyPluginSourceDigest, DEFAULT_EVALUATE_LIMITS } from "./plugin-source";
 import { isResultMessage } from "./isolated-protocol";
-import { defaultPluginProcessLauncher, buildPluginWorkerEnv, workerPath, linesFrom, drain, PluginEvaluationError, reconciliation } from "./isolated-evaluator-child";
-import { IsolatedPluginImpl } from "./isolated-evaluator-plugin";
+import { defaultPluginProcessLauncher, linesFrom, drain, PluginEvaluationError, reconciliation } from "./isolated-evaluator-worker-process";
+import { buildPluginWorkerEnv } from "./isolated-evaluator-worker-env";
+import { workerPath } from "./isolated-evaluator-worker-path";
+import { IsolatedPluginImpl } from "./isolated-evaluator-plugin-runtime";
 import type { PluginSource } from "./plugin-source";
 import type { InvocationGate, IsolatedPlugin, PluginProcessLauncher, EvalSpawn } from "./isolated-evaluator-types";
-import type { PluginContribution } from "./types";
 
 export interface EvaluateOptions {
   readonly signal?: AbortSignal;
@@ -82,7 +83,7 @@ export async function evaluatePluginSource(
     env: buildPluginWorkerEnv(options.env),
   });
   void drain(child.stderr);
-  const lines = linesFrom(child.stdout);
+  const lines = linesFrom(child.stdout, sourceLimits.maxOutputBytes ?? DEFAULT_EVALUATE_LIMITS.maxOutputBytes!);
   const pluginHolder: { current?: IsolatedPluginImpl } = {};
   let aborted = false;
   const onAbort = (): void => {
@@ -133,7 +134,18 @@ export async function evaluatePluginSource(
           if (next.done === true) throw new Error("PLUGIN_EVAL_EOF");
           done(next.value);
         } catch (error) {
-          reject(error);
+          if (error instanceof Error && error.message === "PLUGIN_OUTPUT_LIMIT") {
+            reject(
+              new PluginEvaluationError(
+                "PLUGIN_OUTPUT_LIMIT",
+                "worker output exceeded byte limit",
+                "unknown",
+                reconciliation("output-limit")
+              )
+            );
+          } else {
+            reject(error);
+          }
         } finally {
           if (timer !== undefined) clearTimeout(timer);
           options.signal?.removeEventListener("abort", abortListener);
@@ -172,24 +184,22 @@ export async function evaluatePluginSource(
   } catch (error) {
     child.kill();
     if (error instanceof PluginEvaluationError) throw error;
-    const code = aborted ? "PLUGIN_EVAL_ABORTED" : (error as Error)?.message === "PLUGIN_EVAL_TIMEOUT"
-      ? "PLUGIN_EVAL_TIMEOUT"
-      : "PLUGIN_EVAL_FAILED";
+    const reason = (error as Error)?.message;
+    const code = aborted
+      ? "PLUGIN_EVAL_ABORTED"
+      : reason === "PLUGIN_EVAL_TIMEOUT"
+        ? "PLUGIN_EVAL_TIMEOUT"
+        : reason === "PLUGIN_OUTPUT_LIMIT"
+          ? "PLUGIN_OUTPUT_LIMIT"
+          : "PLUGIN_EVAL_FAILED";
     throw new PluginEvaluationError(
       code,
       error instanceof Error ? error.message : String(error),
       "unknown",
-      reconciliation(aborted ? "cancel" : "eval")
+      reconciliation(aborted ? "cancel" : reason === "PLUGIN_OUTPUT_LIMIT" ? "output-limit" : "eval")
     );
   } finally {
     options.signal?.removeEventListener("abort", onAbort);
   }
 }
 
-/**
- * 宿主侧受限翻译：把隔离插件的贡献转成 PluginContribution。
- * 可执行项的 handler 已由 IsolatedPluginImpl 包装为 IPC 代理；调用方仍须按 trusted 收口。
- */
-export function translateIsolatedContributions(plugin: IsolatedPlugin): readonly PluginContribution[] {
-  return plugin.contributions;
-}

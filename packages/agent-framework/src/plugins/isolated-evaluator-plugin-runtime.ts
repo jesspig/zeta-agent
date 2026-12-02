@@ -1,78 +1,20 @@
 import type { Disposer } from "@zeta-agent/framework";
-import { pluginSystemSandbox } from "./sandbox-support";
 import { isInvokeMessage, safeInput } from "./isolated-protocol";
-import { reconciliation } from "./isolated-evaluator-child";
+import { reconciliation } from "./isolated-evaluator-worker-process";
+import { makeReport, translateContribution } from "./isolated-evaluator-contributions";
 import type { AgentEvent } from "../runtime/agent";
 import type { AgentPlugin, PluginContribution } from "./types";
 import type { PluginSource } from "./plugin-source";
 import type {
-  SerializedContribution,
-  SerializedMeta,
   InvocationGate,
   InvokeResult,
   IsolationReport,
   IsolatedPlugin,
-  CapabilityRecord,
   EvalChild,
   ResultMessage,
   InvokeMessage,
+  SerializedContribution,
 } from "./isolated-evaluator-types";
-
-function metaOf(item: SerializedMeta) {
-  return {
-    ...(item.order === undefined ? {} : { order: item.order }),
-    ...(item.priority === undefined ? {} : { priority: item.priority }),
-    ...(item.dependsOn === undefined ? {} : { dependsOn: item.dependsOn }),
-    ...(item.replaceable === undefined ? {} : { replaceable: item.replaceable }),
-    ...(item.required === undefined ? {} : { required: item.required }),
-    ...(item.source === undefined ? {} : { source: item.source }),
-    ...(item.digest === undefined ? {} : { digest: item.digest }),
-  };
-}
-
-function makeReport(
-  trusted: boolean,
-  contributions: readonly SerializedContribution[],
-  installRegistered: boolean,
-  termination: "confirmed" | "unknown",
-  reconciliationValue?: string
-): IsolationReport {
-  const capabilities: CapabilityRecord[] = [];
-  for (const item of contributions) {
-    const executable = item.kind !== "section" && item.kind !== "service";
-    const allowed = trusted && executable;
-    const descriptorHandlerId = item.kind === "tool" ? item.tool.handlerId : "handlerId" in item ? item.handlerId : undefined;
-    capabilities.push({
-      kind: item.kind,
-      ...("name" in item ? { name: item.name } : {}),
-      ...("event" in item ? { event: item.event } : {}),
-      ...(descriptorHandlerId === undefined ? {} : { handlerId: descriptorHandlerId }),
-      executionPath: allowed ? "child-vm-ipc" : "host-data",
-      executableInHost: allowed,
-      reason: allowed
-        ? "TRUSTED_IPC_PROXY"
-        : executable
-          ? "UNTRUSTED_HOST_EXECUTION_BLOCKED"
-          : "DATA_ONLY_CONTRIBUTION",
-    });
-  }
-  if (installRegistered) {
-    capabilities.push({
-      kind: "install",
-      executionPath: trusted ? "child-vm-ipc" : "host-data",
-      executableInHost: trusted,
-      reason: trusted ? "TRUSTED_IPC_PROXY" : "UNTRUSTED_HOST_EXECUTION_BLOCKED",
-    });
-  }
-  return {
-    topLevelExecution: "child-vm",
-    digestVerified: true,
-    termination,
-    ...(reconciliationValue === undefined ? {} : { reconciliation: reconciliationValue }),
-    capabilities,
-    systemSandbox: pluginSystemSandbox(),
-  };
-}
 
 class IsolatedPluginImpl implements IsolatedPlugin {
   readonly kind = "AgentPlugin" as const;
@@ -122,14 +64,15 @@ class IsolatedPluginImpl implements IsolatedPlugin {
     this.invokeTimeoutMs = options.invokeTimeoutMs;
     this.terminateGraceMs = options.terminateGraceMs;
     this.serialized = options.result.contributions ?? [];
-    this.contributions = this.serialized.map((item) => this.translate(item));
+    this.contributions = this.serialized.map((item) =>
+      translateContribution(item, (handlerId, event, signal) => this.invoke(handlerId, event, signal))
+    );
   }
 
   get closed(): boolean {
     return this._closed;
   }
 
-  /** 报告随终止状态动态更新，始终与实际执行路径一致。 */
   get report(): IsolationReport {
     return makeReport(
       this.trusted,
@@ -138,61 +81,6 @@ class IsolatedPluginImpl implements IsolatedPlugin {
       this.termination,
       this.reconciliationValue
     );
-  }
-
-  private translate(item: SerializedContribution): PluginContribution {
-    const meta = metaOf(item);
-    switch (item.kind) {
-      case "section":
-        return { kind: "section", text: item.text, ...meta } as PluginContribution;
-      case "service":
-        return {
-          kind: "service",
-          name: item.name,
-          ...(item.value === undefined ? {} : { value: item.value }),
-          ...meta,
-        } as PluginContribution;
-      case "tool":
-        return {
-          kind: "tool",
-          ...meta,
-          tool: {
-            name: item.tool.name,
-            ...(item.tool.description === undefined ? {} : { description: item.tool.description }),
-            parameters: item.tool.parameters,
-            execute: (input: unknown, signal?: AbortSignal) =>
-              this.invoke(item.tool.handlerId, input, signal).then((result) => {
-                if (!result.ok) throw new Error(result.error ?? "PLUGIN_TOOL_INVOKE_FAILED");
-                return result.value;
-              }),
-          },
-        } as PluginContribution;
-      case "hook":
-        return {
-          kind: "hook",
-          event: item.event,
-          ...meta,
-          // hook 链要求同步 handler；IPC 结果只做失败日志，不回灌宿主返回值。
-          handler: (event: AgentEvent) => {
-            void this.invoke(item.handlerId, safeInput(event)).catch(() => undefined);
-          },
-        } as PluginContribution;
-      case "wrap":
-        return {
-          kind: "wrap",
-          name: item.name,
-          ...meta,
-          handler: (event: AgentEvent, signal?: AbortSignal) =>
-            this.invoke(item.handlerId, safeInput(event), signal).then(() => undefined),
-        } as PluginContribution;
-      case "task":
-        return {
-          kind: "task",
-          name: item.name,
-          ...meta,
-          handler: () => this.invoke(item.handlerId, undefined).then(() => undefined),
-        } as PluginContribution;
-    }
   }
 
   setInvocationGate(gate: InvocationGate | undefined): void {
@@ -252,7 +140,6 @@ class IsolatedPluginImpl implements IsolatedPlugin {
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const state = await this.terminate();
-      // 超时/取消无法确认 handler 是否已完成副作用：按 T-12 记 unknown，禁止普通重试。
       if (reason === "PLUGIN_INVOKE_TIMEOUT" || reason === "PLUGIN_INVOKE_ABORTED") {
         this.setTermination("unknown", reason === "PLUGIN_INVOKE_ABORTED" ? "cancel" : "timeout");
       }
@@ -300,42 +187,43 @@ class IsolatedPluginImpl implements IsolatedPlugin {
       this.termination = "unknown";
       this.reconciliationValue = reconciliation("cancel");
     }
-    for (const done of [...this.pending.values()]) {
-      done({ t: "invokeResult", id: "", ok: false, error: "PLUGIN_EVAL_CLOSED" });
-    }
-    this.pending.clear();
+    this.failPending("PLUGIN_EVAL_CLOSED");
     return {
       termination: this.termination,
       ...(this.reconciliationValue === undefined ? {} : { reconciliation: this.reconciliationValue }),
     };
   }
 
-  /** 启动后台行读取；由 evaluatePluginSource 在构造后调用。 */
   startReading(): void {
     if (this.reading) return;
     this.reading = true;
     void (async () => {
-      for await (const line of this.lines) {
-        let message: unknown;
-        try {
-          message = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (isInvokeMessage(message)) {
-          const done = this.pending.get(message.id);
-          if (done !== undefined) {
-            this.pending.delete(message.id);
-            done(message);
+      try {
+        for await (const line of this.lines) {
+          let message: unknown;
+          try {
+            message = JSON.parse(line);
+          } catch {
             continue;
           }
+          if (isInvokeMessage(message)) {
+            const done = this.pending.get(message.id);
+            if (done !== undefined) {
+              this.pending.delete(message.id);
+              done(message);
+              continue;
+            }
+          }
         }
+      } catch (error) {
+        this.setTermination("unknown", "output-limit");
+        this.child.kill();
+        this.failPending(error instanceof Error ? error.message : "PLUGIN_OUTPUT_LIMIT");
+        this._closed = true;
+        return;
       }
       this._closed = true;
-      for (const done of [...this.pending.values()]) {
-        done({ t: "invokeResult", id: "", ok: false, error: "PLUGIN_EVAL_CLOSED" });
-      }
-      this.pending.clear();
+      this.failPending("PLUGIN_EVAL_CLOSED");
     })();
   }
 
@@ -346,6 +234,12 @@ class IsolatedPluginImpl implements IsolatedPlugin {
     }
   }
 
+  private failPending(error: string): void {
+    for (const done of [...this.pending.values()]) {
+      done({ t: "invokeResult", id: "", ok: false, error });
+    }
+    this.pending.clear();
+  }
 }
 
 export { IsolatedPluginImpl };

@@ -99,7 +99,8 @@ export type SessionStoreErrorCode =
   | "SESSION_LEASE_BUSY"
   | "SESSION_FRAME_NOT_FOUND"
   | "SESSION_INVALID_FRAME"
-  | "SESSION_CLOSED";
+  | "SESSION_CLOSED"
+  | "SESSION_INVALID_PRAGMA";
 
 export class SessionStoreError extends Error {
   readonly code: SessionStoreErrorCode;

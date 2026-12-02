@@ -12,6 +12,7 @@ export type {
   InvocationGate, CapabilityRecord, IsolationReport, IsolatedPlugin, EvalChild, EvalSpawn,
   PluginProcessLauncher, ResultMessage, InvokeMessage,
 } from "./isolated-evaluator-types";
-export { PluginEvaluationError } from "./isolated-evaluator-child";
-export { evaluatePluginSource, translateIsolatedContributions } from "./isolated-evaluator-evaluate";
+export { PluginEvaluationError } from "./isolated-evaluator-worker-process";
+export { evaluatePluginSource } from "./isolated-evaluator-evaluate";
+export { translateIsolatedContributions } from "./isolated-evaluator-contributions";
 export type { EvaluateOptions } from "./isolated-evaluator-evaluate";

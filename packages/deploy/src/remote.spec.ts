@@ -43,7 +43,7 @@ function makeRuntime(): RpcRuntime {
 
 function options(partial: Partial<DaemonOptions> = {}): DaemonOptions {
   return {
-    token: "test-token",
+    token: "test-token-for-daemon-control-plane-000001",
     config: { target: "linux-x64" },
     runtime: makeRuntime(),
     port: 0,
@@ -57,7 +57,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     const daemon = startDaemon(options());
     const client = createRemoteClient({
       url: daemon.url,
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
     expect((await client.readiness()).result).toBe(true);
@@ -85,7 +85,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     const daemon = startDaemon(options());
     const stale = createRemoteClient({
       url: daemon.url,
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       generation: daemon.generation - 1,
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
@@ -146,7 +146,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     const denied = createOutboundClient({ egress: { allow: [] }, fetch: fakeFetch });
     await expect(createRemoteClient({
       url: "http://127.0.0.1:4200",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       outbound: denied,
     }).readiness()).rejects.toThrow("EGRESS_ALLOW_REQUIRED");
     expect(calls).toEqual([]);
@@ -157,7 +157,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     });
     expect((await createRemoteClient({
       url: "http://127.0.0.1:4200",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       outbound: allowed,
     }).readiness()).result).toBe(true);
     expect(calls).toEqual(["http://127.0.0.1:4200/rpc"]);
@@ -172,7 +172,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     });
     await expect(createRemoteClient({
       url: "http://127.0.0.1:4200",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       outbound: redirectOutbound,
     }).readiness()).rejects.toThrow("EGRESS_DENIED");
     expect(calls).toHaveLength(2);
@@ -187,7 +187,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
 
     await expect(createRemoteClient({
       url: "http://127.0.0.1:4300",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       fetch: bareFetch,
     }).readiness()).rejects.toThrow(/EGRESS_ALLOW_REQUIRED|EGRESS_DENIED/);
     expect(calls).toEqual([]);
@@ -204,7 +204,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     const allow = { allow: [{ host: "127.0.0.1", port: 4300 }] };
     await expect(createRemoteClient({
       url: "http://127.0.0.1:4300",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: allow,
       fetch: redirectFetch,
     }).readiness()).rejects.toThrow("EGRESS_DENIED");
@@ -212,7 +212,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
 
     expect((await createRemoteClient({
       url: "http://127.0.0.1:4300",
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: allow,
       fetch: bareFetch,
     }).readiness()).result).toBe(true);
@@ -223,7 +223,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     const daemon = startDaemon(options());
     const client = createRemoteClient({
       url: daemon.url,
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
     // 只有收到真实远端能力证明后才允许把隔离层标成 active 并执行。
@@ -253,7 +253,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     }));
     const client = createRemoteClient({
       url: daemon.url,
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
     const backend = createRemoteBackend({ client, name: "remote-unproven" });
@@ -277,7 +277,7 @@ describe("T-21 remote SDK / gRPC 语义", () => {
     }));
     const client = createRemoteClient({
       url: daemon.url,
-      token: "test-token",
+      token: "test-token-for-daemon-control-plane-000001",
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
     await expect(probeRemoteCapabilities(client)).rejects.toThrow("REMOTE_CAPABILITY_PROOF_INVALID");

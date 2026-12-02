@@ -1,149 +1,57 @@
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeSync,
-} from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { atomicWriteFileSync } from "@zeta-agent/security";
 import type { CompactionLineage, SemanticRecap } from "@zeta-agent/agent-framework";
 import {
   assertSessionFrame,
   createFrameId,
   createHeader,
   describeUnknownOutcome,
-  DURABLE_UNKNOWN_VOCABULARY,
-  isSessionFrame,
-  isSupportedSchemaVersion,
   leaseLockKey,
   projectSessionFrames,
   SESSION_STORE_VERSION,
   SessionStoreError,
   withPathLock,
   type AppendReceipt,
-  type CasSessionLease,
   type MigrationResult,
-  type PendingIntent,
   type RecapOptions,
   type RecoveryResult,
   type SessionFrame,
-  type SessionHeader,
-  type SessionLease,
   type SessionProjection,
   type SessionStore,
   type SessionStoreOptions,
-  type SessionStoreState,
 } from "./store";
-
-interface JsonlSnapshot {
-  header: SessionHeader | undefined;
-  frames: SessionFrame[];
-  pending: PendingIntent[];
-  acks: Set<string>;
-  cancelled: Set<string>;
-  badLines: number;
-  legacy: boolean;
-}
-
-import { emptySnapshot, parseJsonl, serializeRecords } from "./jsonl-parse";
-import { appendRecord, atomicWrite, migrateSessionJsonl, type MigrateSessionJsonlResult } from "./jsonl-io";
-export { migrateSessionJsonl, type MigrateSessionJsonlResult } from "./jsonl-io";
+import { parseJsonl, serializeRecords } from "./jsonl-parse";
+import { createJsonlCommit } from "./jsonl-commit";
+import { createJsonlLease } from "./jsonl-lease";
+import { createJsonlView } from "./jsonl-view";
 
 export interface JsonlSessionStoreOptions extends SessionStoreOptions {
   readonly rootFrameId?: string;
 }
 
-interface LoadedJsonl {
-  readonly header: SessionHeader;
-  readonly snapshot: JsonlSnapshot;
-  readonly state: SessionStoreState;
-}
-
 export function createJsonlSessionStore(options: JsonlSessionStoreOptions): SessionStore {
   const path = resolve(options.path);
-  const leasePath = `${path}.lease`;
-  const leaseOwner = options.leaseOwner ?? `${process.pid}:${createFrameId()}`;
-  const leaseTtlMs = options.leaseTtlMs ?? 2_000;
-  const retryMs = options.retryMs ?? 500;
   const now = options.now ?? Date.now;
   const idFactory = options.idFactory ?? createFrameId;
   const createdAt = (): string => new Date(now()).toISOString();
   const defaultSessionId = options.sessionId ?? "zeta-session";
-  let currentLease: CasSessionLease | undefined;
+  const view = createJsonlView({ path, sessionId: defaultSessionId, now, rootFrameId: options.rootFrameId });
+  const lease = createJsonlLease({
+    path,
+    leaseOwner: options.leaseOwner ?? `${process.pid}:${createFrameId()}`,
+    leaseTtlMs: options.leaseTtlMs ?? 2_000,
+    retryMs: options.retryMs ?? 500,
+    now,
+    faults: options.faults,
+  });
+  const commit = createJsonlCommit({ path, faults: options.faults, idFactory });
+  const versionAtOpen = existsSync(path) ? (parseJsonl(readFileSync(path, "utf8")).header?.version ?? 0) : 0;
   let closed = false;
-  let leafId: string | null = options.rootFrameId ?? null;
-
-  function readSnapshot(): JsonlSnapshot {
-    return existsSync(path) ? parseJsonl(readFileSync(path, "utf8")) : emptySnapshot();
-  }
-
-  function classify(snapshot: JsonlSnapshot, fallbackHeader: SessionHeader): LoadedJsonl {
-    const header = snapshot.header ?? fallbackHeader;
-    if (header.version > SESSION_STORE_VERSION) return { header, snapshot, state: "readonly" };
-    // 坏行/截断行/未知 schemaVersion 不再静默跳过：失败关闭为只读，等待显式迁移或对账。
-    if (snapshot.badLines > 0) return { header, snapshot, state: "readonly" };
-    const unresolved = snapshot.pending.some(
-      (intent) => !snapshot.acks.has(intent.id) && !snapshot.cancelled.has(intent.id)
-    );
-    return {
-      header,
-      snapshot,
-      state: unresolved ? DURABLE_UNKNOWN_VOCABULARY.sessionUnknown : "ready",
-    };
-  }
-
-  function writeMigrated(sessionId: string): SessionHeader {
-    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-    const migrated = migrateSessionJsonl(text, sessionId);
-    const original = parseJsonl(text);
-    atomicWrite(
-      path,
-      serializeRecords([
-        { type: "header", header: migrated.header },
-        ...migrated.frames.map((frame) => ({ type: "frame" as const, frame })),
-        ...original.pending.map((intent) => ({ type: "pending" as const, id: intent.id, frame: intent.frame })),
-        ...[...original.acks].map((id) => ({ type: "ack" as const, id })),
-        ...[...original.cancelled].map((id) => ({ type: "cancel" as const, id })),
-      ])
-    );
-    return migrated.header;
-  }
-
-  function load(): LoadedJsonl {
-    const snapshot = readSnapshot();
-    const fallback = createHeader(defaultSessionId, createdAt());
-    if (snapshot.header !== undefined && snapshot.header.version > SESSION_STORE_VERSION) {
-      return { header: snapshot.header, snapshot, state: "readonly" };
-    }
-    // 有坏 frame 时禁止自动迁移静默丢弃数据；保持只读并由调用方显式处理。
-    if (snapshot.badLines > 0) return classify(snapshot, fallback);
-    if (snapshot.header === undefined || snapshot.header.version < SESSION_STORE_VERSION || snapshot.legacy) {
-      return classify(readSnapshot(), writeMigrated(defaultSessionId));
-    }
-    return classify(snapshot, snapshot.header);
-  }
-
-  const versionAtOpen = readSnapshot().header?.version ?? 0;
-  let loaded = load();
-
-  function refresh(): void {
-    if (closed) return;
-    loaded = classify(readSnapshot(), loaded.header);
-  }
-
-  function currentState(): SessionStoreState {
-    refresh();
-    return loaded.state;
-  }
 
   function assertWritable(): void {
     if (closed) throw new SessionStoreError("SESSION_CLOSED", "SessionStore 已关闭");
-    const current = currentState();
+    const current = view.state();
     if (current === "readonly") {
       throw new SessionStoreError("SESSION_READONLY", "存储版本不受支持，保持只读");
     }
@@ -155,130 +63,8 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
     }
   }
 
-  const leaseClaimPrefix = `${basename(leasePath)}.`;
-
-  function leaseClaimPath(generation: number): string {
-    return `${leasePath}.${generation}`;
-  }
-
-  function readLeaseFile(file: string): CasSessionLease | undefined {
-    try {
-      const value = JSON.parse(readFileSync(file, "utf8")) as CasSessionLease;
-      return typeof value?.owner === "string" && typeof value.expiresAt === "number" ? value : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /** 代次文件是 CAS 的权威状态；稳定指针文件只是当前代次的快照。 */
-  function currentClaim(): CasSessionLease | undefined {
-    let latest: CasSessionLease | undefined;
-    for (const name of readdirSync(dirname(leasePath))) {
-      if (!name.startsWith(leaseClaimPrefix)) continue;
-      const generation = Number(name.slice(leaseClaimPrefix.length));
-      if (!Number.isInteger(generation)) continue;
-      const claim = readLeaseFile(join(dirname(leasePath), name));
-      if (claim === undefined || claim.generation !== generation) continue;
-      if (latest === undefined || generation > latest.generation!) latest = claim;
-    }
-    return latest;
-  }
-
-  async function acquireLease(): Promise<CasSessionLease> {
-    // 重试截止时间用真实时钟：now() 只决定租约过期语义，冻结时钟时也必须能结束 BUSY 等待。
-    const deadline = Date.now() + retryMs;
-    for (;;) {
-      const latest = currentClaim() ?? readLeaseFile(leasePath);
-      if (latest !== undefined && now() <= latest.expiresAt) {
-        if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-        await new Promise<void>((resolve) => setTimeout(resolve, 2));
-        continue;
-      }
-      const generation = (latest?.generation ?? 0) + 1;
-      const lease: CasSessionLease = {
-        owner: leaseOwner,
-        expiresAt: now() + leaseTtlMs,
-        generation,
-        token: createFrameId(),
-      };
-      try {
-        // wx 是文件系统级 CAS：同一代次只能有一个 writer 成功创建。
-        const fd = openSync(leaseClaimPath(generation), "wx");
-        try {
-          writeSync(fd, JSON.stringify(lease));
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-          if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-          await new Promise<void>((resolve) => setTimeout(resolve, 2));
-          continue;
-        }
-        throw new SessionStoreError("SESSION_RETRYABLE", `租约获取失败：${String(error)}`);
-      }
-      if ((currentClaim()?.generation ?? -1) > generation) {
-        // 更高代次已接管：本 writer 的 CAS 失败，不得继续写入。
-        if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
-        continue;
-      }
-      atomicWrite(leasePath, JSON.stringify(lease));
-      currentLease = lease;
-      return lease;
-    }
-  }
-
-  async function acquireLeaseWithFault(): Promise<CasSessionLease> {
-    const lease = await acquireLease();
-    try {
-      await options.faults?.afterLeaseAcquire?.(lease);
-    } catch (error) {
-      releaseLease();
-      throw new SessionStoreError("SESSION_RETRYABLE", `租约切点失败：${String(error)}`);
-    }
-    return lease;
-  }
-
-  function releaseLease(): void {
-    const held = currentLease;
-    if (held === undefined) return;
-    // 只有 token 与代次都仍属于本 writer 才释放；迟到的 release 不得删掉接管者的租约。
-    const claim = readLeaseFile(leaseClaimPath(held.generation));
-    if (claim?.token === held.token && claim.owner === held.owner) {
-      rmSync(leaseClaimPath(held.generation), { force: true });
-    }
-    if (readLeaseFile(leasePath)?.token === held.token) rmSync(leasePath, { force: true });
-    currentLease = undefined;
-  }
-
-  async function commit(batch: readonly SessionFrame[]): Promise<void> {
-    const pendingId = idFactory();
-    try {
-      appendRecord(path, { type: "pending", id: pendingId, frame: batch[0]! });
-    } catch (error) {
-      throw new SessionStoreError("SESSION_RETRYABLE", `pending 写入失败：${String(error)}`);
-    }
-    try {
-      await options.faults?.beforeCommit?.(batch);
-    } catch (error) {
-      // frame 尚未写入：确定性 retryable，记录 cancel 供恢复统计。
-      appendRecord(path, { type: "cancel", id: pendingId });
-      throw new SessionStoreError("SESSION_RETRYABLE", `提交前失败：${String(error)}`);
-    }
-    try {
-      await options.faults?.duringCommit?.(batch);
-      for (const frame of batch) appendRecord(path, { type: "frame", frame });
-      await options.faults?.afterCommit?.(batch);
-      appendRecord(path, { type: "ack", id: pendingId });
-    } catch (error) {
-      if (error instanceof SessionStoreError) throw error;
-      throw new SessionStoreError("SESSION_UNKNOWN_OUTCOME", `提交结果未知：${String(error)}`);
-    }
-  }
-
   function nextSeq(): number {
-    return loaded.snapshot.frames.reduce((max, frame) => Math.max(max, frame.seq), 0) + 1;
+    return view.snapshot().frames.reduce((max, frame) => Math.max(max, frame.seq), 0) + 1;
   }
 
   function buildFrame(kind: SessionFrame["kind"], parentId: string | null, extras: Record<string, unknown>): SessionFrame {
@@ -287,34 +73,28 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
     return frame;
   }
 
-  function rootId(): string | null {
-    return leafId ?? loaded.snapshot.frames.at(-1)?.id ?? null;
-  }
-
   async function appendFrame(frame: SessionFrame, advanceLeaf = true): Promise<AppendReceipt> {
     let committedFrame = frame;
     await withPathLock(leaseLockKey(path, options.writerId), async () => {
       assertWritable();
-      await acquireLeaseWithFault();
+      await lease.acquireLeaseWithFault();
       try {
-        refresh();
-        // seq 与 parentId 必须在锁内解析，否则并发 append 会共用同一序号或父节点。
+        view.refresh();
         committedFrame = {
           ...frame,
           seq: nextSeq(),
-          parentId: advanceLeaf ? rootId() : frame.parentId,
+          parentId: advanceLeaf ? view.rootId() : frame.parentId,
         };
-        await commit([committedFrame]);
-        if (advanceLeaf) leafId = committedFrame.id;
+        await commit.commit([committedFrame]);
+        if (advanceLeaf) view.advance(committedFrame);
       } finally {
-        releaseLease();
-        refresh();
-        // 提交后未收到 ack 的 frame 已在盘上，投影应能看到它。
+        lease.releaseLease();
+        view.refresh();
         if (
           advanceLeaf &&
-          loaded.snapshot.frames.some((item) => item.id === committedFrame.id)
+          view.snapshot().frames.some((item) => item.id === committedFrame.id)
         ) {
-          leafId = committedFrame.id;
+          view.advance(committedFrame);
         }
       }
     });
@@ -326,72 +106,65 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
     return receipt.frameId;
   }
 
-  function view(rootFrameId: string): SessionStore {
-    return createJsonlSessionStore({ ...options, rootFrameId, idFactory, leaseOwner });
-  }
-
   const store: SessionStore = {
     get header() {
-      refresh();
-      return loaded.header;
+      return view.header();
     },
     get version() {
-      return this.header.version;
+      return view.header().version;
     },
     get state() {
-      return currentState();
+      return view.state();
     },
     get sessionId() {
-      return this.header.sessionId;
+      return view.header().sessionId;
     },
     append(message) {
-      return appendFrame(buildFrame("message", rootId(), { message }));
+      return appendFrame(buildFrame("message", view.rootId(), { message }));
     },
-    appendRecap(recap, uris, recapOptions?: RecapOptions) {
+    appendRecap(recap: SemanticRecap, uris: readonly string[], recapOptions?: RecapOptions) {
       const lineage: CompactionLineage = {
         threshold: recapOptions?.threshold ?? 0,
         recap,
         uris: [...uris],
         preTokenCount: recapOptions?.preTokenCount ?? 0,
       };
-      return appendFrame(buildFrame("recap", rootId(), { recap, uris: [...uris], lineage }));
+      return appendFrame(buildFrame("recap", view.rootId(), { recap, uris: [...uris], lineage }));
     },
     projection(projOptions?: { readonly fromId?: string }): SessionProjection {
-      refresh();
-      const fromId = projOptions?.fromId ?? leafId ?? undefined;
-      return projectSessionFrames(loaded.snapshot.frames, {
+      view.refresh();
+      const snapshot = view.snapshot();
+      const fromId = projOptions?.fromId ?? view.rootId() ?? undefined;
+      return projectSessionFrames(snapshot.frames, {
         ...(fromId === undefined ? {} : { fromId }),
-        badLines: loaded.snapshot.badLines,
+        badLines: snapshot.badLines,
       });
     },
     resume(frameId) {
-      refresh();
-      if (!loaded.snapshot.frames.some((frame) => frame.id === frameId)) {
+      if (!view.snapshot().frames.some((frame) => frame.id === frameId)) {
         throw new SessionStoreError("SESSION_FRAME_NOT_FOUND", `frame 不存在：${frameId}`);
       }
-      return view(frameId);
+      return createJsonlSessionStore({ ...options, rootFrameId: frameId, idFactory });
     },
     async fork(fromId) {
-      refresh();
-      const parentId = fromId ?? rootId();
+      view.refresh();
+      const parentId = fromId ?? view.rootId();
       const markerId = await appendMarker("fork", parentId ?? "", parentId);
-      return view(markerId);
+      return createJsonlSessionStore({ ...options, rootFrameId: markerId, idFactory });
     },
     async truncate(frameId) {
-      refresh();
-      if (!loaded.snapshot.frames.some((frame) => frame.id === frameId)) {
+      if (!view.snapshot().frames.some((frame) => frame.id === frameId)) {
         throw new SessionStoreError("SESSION_FRAME_NOT_FOUND", `frame 不存在：${frameId}`);
       }
       const markerId = await appendMarker("truncate", frameId, frameId);
-      return view(markerId);
+      return createJsonlSessionStore({ ...options, rootFrameId: markerId, idFactory });
     },
     clone(destination) {
-      refresh();
+      const snapshot = view.snapshot();
       const target = resolve(destination);
       if (target === path) throw new SessionStoreError("SESSION_INVALID_FRAME", "clone 目的地不能与源相同");
-      const idMap = new Map<string, string>();
-      for (const frame of loaded.snapshot.frames) idMap.set(frame.id, idFactory());
-      const clonedFrames = loaded.snapshot.frames.map((frame, index) => {
+      const idMap = new Map(snapshot.frames.map((frame) => [frame.id, idFactory()]));
+      const clonedFrames = snapshot.frames.map((frame, index) => {
         const base = {
           id: idMap.get(frame.id)!,
           seq: index + 1,
@@ -404,8 +177,8 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
         }
         return { ...base, kind: frame.kind, fromId: frame.fromId } as SessionFrame;
       });
-      const header = createHeader(loaded.header.sessionId, createdAt());
-      atomicWrite(
+      const header = createHeader(view.header().sessionId, createdAt());
+      atomicWriteFileSync(
         target,
         serializeRecords([
           { type: "header", header },
@@ -417,9 +190,9 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
     async recover(): Promise<RecoveryResult> {
       if (closed) throw new SessionStoreError("SESSION_CLOSED", "SessionStore 已关闭");
       return withPathLock(leaseLockKey(path, options.writerId), async () => {
-        await acquireLeaseWithFault();
+        await lease.acquireLeaseWithFault();
         try {
-          const snapshot = readSnapshot();
+          const snapshot = view.snapshot();
           const committed: string[] = [];
           const retryable: string[] = [];
           const frameIds = new Set(snapshot.frames.map((frame) => frame.id));
@@ -430,44 +203,40 @@ export function createJsonlSessionStore(options: JsonlSessionStoreOptions): Sess
             }
             if (frameIds.has(intent.frame.id)) committed.push(intent.frame.id);
             else retryable.push(intent.frame.id);
-            appendRecord(path, { type: "ack", id: intent.id });
+            commit.appendRecord({ type: "ack", id: intent.id });
           }
-          // 坏 frame 不能被 recover 静默重写掉：保留原始字节，状态保持 readonly，
-          // 交给显式 migrate()/人工对账处理；recover 只解析 pending 的 unknown 结果。
-          refresh();
-          return { state: loaded.state, committed, retryable, badLines: snapshot.badLines };
+          view.refresh();
+          return { state: view.state(), committed, retryable, badLines: snapshot.badLines };
         } finally {
-          releaseLease();
-          refresh();
+          lease.releaseLease();
+          view.refresh();
         }
       });
     },
     lease() {
-      return currentLease;
+      return lease.current();
     },
     pendingIntents() {
-      refresh();
-      return loaded.snapshot.pending
-        .filter(
-          (intent) => !loaded.snapshot.acks.has(intent.id) && !loaded.snapshot.cancelled.has(intent.id)
-        )
+      view.refresh();
+      const snapshot = view.snapshot();
+      return snapshot.pending
+        .filter((intent) => !snapshot.acks.has(intent.id) && !snapshot.cancelled.has(intent.id))
         .map((intent) => ({ ...intent }));
     },
     migrate(): MigrationResult {
       const from = versionAtOpen;
-      if (readSnapshot().badLines > 0) {
+      const snapshot = view.snapshot();
+      if (snapshot.badLines > 0) {
         throw new SessionStoreError("SESSION_INVALID_FRAME", "存在坏 frame，拒绝隐式迁移丢弃数据，须先显式对账");
       }
-      if (from > SESSION_STORE_VERSION) return { from, to: from, migrated: false };
-      if (from === SESSION_STORE_VERSION && !loaded.snapshot.legacy) {
+      if (snapshot.header !== undefined && snapshot.header.version > SESSION_STORE_VERSION) {
         return { from, to: from, migrated: false };
       }
-      const header = writeMigrated(loaded.header.sessionId);
-      loaded = classify(readSnapshot(), header);
-      return { from, to: loaded.header.version, migrated: from < loaded.header.version };
+      return { from, to: from, migrated: false };
     },
     close() {
       closed = true;
+      view.close();
     },
   };
 

@@ -74,6 +74,10 @@ export interface DaemonOptions {
   readonly rollout?: RolloutController;
   readonly writer?: StdoutWriter;
   readonly echoResponses?: boolean;
+  readonly maxRpcBodyBytes?: number;
+  readonly maxIpcClients?: number;
+  readonly maxAuthFailures?: number;
+  readonly maxIpcBufferBytes?: number;
   /** 可注入时钟：租约 TTL 与续租判定都用这个时钟，便于假时钟测试。 */
   readonly now?: () => number;
   readonly leaseTtlMs?: number;
@@ -117,5 +121,7 @@ export interface IpcClient {
   readonly generation: number;
   lastSeen: number;
   buffer: string;
+  bufferedBytes: number;
+  authFailures: number;
   readonly decoder: TextDecoder;
 }

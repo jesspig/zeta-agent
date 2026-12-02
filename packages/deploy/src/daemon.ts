@@ -1,16 +1,66 @@
 import { createRollout, type RolloutController } from "@zeta-agent/framework";
-import { createControlFence, createLeaseRenewer, type ControlLease, type LeaseRenewer } from "./control-lease";
+import { createControlFence } from "./control-lease";
 import { computeDaemonConfigDigest } from "./config-digest";
-import { bearerToken, json } from "./daemon-http";
-import { createEventHub, type IpcClient, type IpcSocket } from "./daemon-types";
+import { bearerToken, json, readBoundedText } from "./daemon-http";
+import { createIpcGateway } from "./daemon-ipc";
+import { createDaemonLifecycle } from "./daemon-lifecycle";
+import { createEventHub, type IpcSocket } from "./daemon-types";
 import { start, type DeployHandle } from "./deployment";
-import { createRpcDispatcher, encodeRpcResponse, RPC_ERROR_CODES, type RpcDispatcher, type RpcRequest, type RpcResponse } from "./rpc";
+import {
+  createRpcDispatcher,
+  encodeRpcResponse,
+  RPC_ERROR_CODES,
+  RPC_METHODS,
+  type RpcDispatcher,
+  type RpcRequest,
+  type RpcResponse,
+} from "./rpc";
 import { createTokenVerifier, createTokenVerifierFromHash } from "./token";
 import { assertTransportAllowed, resolveBunTls, transportScheme } from "./transport";
 import type { DaemonHandle, DaemonOptions } from "./daemon-types";
 
 export type { DaemonEvent, EventHub, DaemonOptions, DaemonHandle } from "./daemon-types";
 export { createEventHub } from "./daemon-types";
+
+const FORBIDDEN_RPC_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const DEFAULT_MAX_RPC_BODY_BYTES = 64 * 1024;
+const DEFAULT_MAX_IPC_CLIENTS = 64;
+const DEFAULT_MAX_AUTH_FAILURES = 3;
+const DEFAULT_MAX_IPC_BUFFER_BYTES = 1024 * 1024;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasForbiddenKey(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_RPC_KEYS.has(key)) return true;
+  }
+  return false;
+}
+
+function isMethodAllowed(request: unknown, methods: RpcRuntimeMethodMap | undefined): request is RpcRequest {
+  if (!isRecord(request) || typeof request.method !== "string" || hasForbiddenKey(request)) return false;
+  if (hasForbiddenKey(request.params)) return false;
+  const method = request.method;
+  if ((RPC_METHODS as readonly string[]).includes(method)) return true;
+  return (
+    methods !== undefined &&
+    Object.prototype.hasOwnProperty.call(methods, method) &&
+    typeof methods[method] === "function"
+  );
+}
+
+type RpcRuntimeMethodMap = NonNullable<DaemonOptions["runtime"]["methods"]>;
+
+function methodNotFound(id: number): RpcResponse {
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: RPC_ERROR_CODES.METHOD_NOT_FOUND, message: "METHOD_NOT_FOUND" },
+  };
+}
 
 export function startDaemon(options: DaemonOptions): DaemonHandle {
   if (
@@ -29,8 +79,12 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
   const owner = options.owner ?? "daemon";
   const now = options.now ?? (() => Date.now());
   const leaseTtlMs = options.leaseTtlMs ?? 30_000;
+  const leaseRenewMs = options.leaseRenewMs ?? Math.max(1, Math.floor(leaseTtlMs / 3));
+  const maxRpcBodyBytes = options.maxRpcBodyBytes ?? DEFAULT_MAX_RPC_BODY_BYTES;
+  const maxIpcClients = options.maxIpcClients ?? DEFAULT_MAX_IPC_CLIENTS;
+  const maxAuthFailures = options.maxAuthFailures ?? DEFAULT_MAX_AUTH_FAILURES;
+  const maxIpcBufferBytes = options.maxIpcBufferBytes ?? DEFAULT_MAX_IPC_BUFFER_BYTES;
 
-  // 传输门禁在任何监听之前执行：不满足时根本没有明文 socket 可连接。
   assertTransportAllowed({ host, tls: options.tls, allowPlainLoopback: options.allowPlainLoopback });
   const bunTls = resolveBunTls(options.tls);
 
@@ -41,163 +95,92 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
 
   let runtime = options.runtime;
   let dispatcher: RpcDispatcher = createRpcDispatcher(runtime);
-  let activeLease: ControlLease | undefined = options.force === true ? fence.replace(owner) : fence.tryAcquire(owner);
-  let ownedGeneration = activeLease?.generation ?? fence.generation;
   let rollout: RolloutController =
     options.rollout ?? createRollout({ hosts: [owner], initialGeneration: fence.generation });
-  let faulted = false;
-  let closed = false;
-  let draining = false;
-  let restarting: Promise<void> | undefined;
-  let restartCount = 0;
-  let handoverCount = 0;
-  let inFlight = 0;
-  const drainWaiters = new Set<() => void>();
-  const clients = new Map<IpcSocket, IpcClient>();
 
-  function installRenewer(lease: ControlLease): LeaseRenewer {
-    return createLeaseRenewer({
-      lease,
-      ttlMs: leaseTtlMs,
-      now,
-      reacquire: options.leaseAutoRecover === false ? undefined : () => fence.tryAcquire(owner) ?? undefined,
-      onPhaseChange(phase, reason) {
-        if (phase === "expired") {
-          hub.emit({ type: "daemon.lease.expired", reason, generation: ownedGeneration });
-          return;
-        }
-        if (phase === "active" && reason === "RECOVERED") {
-          const recovered = renewer?.lease;
-          if (recovered !== undefined) {
-            activeLease = recovered;
-            ownedGeneration = recovered.generation;
-            for (const [socket, client] of clients) {
-              if (client.generation !== ownedGeneration) {
-                writeFrame(socket, { kind: "restart", generation: ownedGeneration });
-                clients.delete(socket);
-              }
-            }
-            hub.emit({ type: "daemon.lease.recovered", generation: ownedGeneration });
-          }
-        }
-      },
-    });
-  }
+  const ipc = createIpcGateway({
+    verifier,
+    generation: () => lifecycle.generation,
+    owner,
+    maxClients: maxIpcClients,
+    maxAuthFailures,
+    maxBufferBytes: maxIpcBufferBytes,
+    onRpc: (request) => handleRpc(request),
+  });
 
-  let renewer: LeaseRenewer | undefined = activeLease === undefined ? undefined : installRenewer(activeLease);
-
-  function leaseActive(): boolean {
-    return renewer !== undefined && renewer.active && activeLease !== undefined && activeLease.active;
-  }
+  const lifecycle = createDaemonLifecycle({
+    fence,
+    hub,
+    owner,
+    now,
+    heartbeatMs,
+    leaseTtlMs,
+    leaseRenewMs,
+    leaseAutoRecover: options.leaseAutoRecover !== false,
+    autoRestart: options.autoRestart === true,
+    force: options.force === true,
+    onLeaseRecovered(generation) {
+      ipc.sendWhere((client) => client.generation !== generation, { kind: "restart", generation });
+    },
+    onHeartbeat(stamped) {
+      ipc.sweep(stamped, heartbeatMs * 4);
+    },
+    async onBeforeRestart() {
+      if (options.runtimeFactory === undefined) throw new Error("RUNTIME_FACTORY_REQUIRED");
+      runtime = options.runtimeFactory();
+      dispatcher = createRpcDispatcher(runtime);
+    },
+    async onAfterRestart(generation) {
+      await rollout.beginCanary([owner], generation);
+      await rollout.promote();
+      ipc.sendWhere((client) => client.generation !== generation, { kind: "restart", generation });
+    },
+  });
 
   function authorized(headerValue: string | null, tokenHeader: string | null): boolean {
-    // 两个候选都走哈希 + 常数时间比较，不因短路泄露信息。
     const byBearer = verifier.verify(bearerToken(headerValue));
     const byHeader = verifier.verify(tokenHeader);
     return byBearer || byHeader;
   }
 
   function liveness(): boolean {
-    return !closed && !faulted && deploy.liveness() && runtime.probes.liveness();
+    return !lifecycle.closed && !lifecycle.faulted && deploy.liveness() && runtime.probes.liveness();
   }
 
-  /** readiness 聚合关键依赖 + 控制租约 active；任一失败立即 false。 */
   function readiness(): boolean {
-    return liveness() && deploy.readiness() && runtime.probes.readiness() && leaseActive();
+    return liveness() && deploy.readiness() && runtime.probes.readiness() && lifecycle.leaseActive;
   }
 
   function configDigest(): string {
     return computeDaemonConfigDigest(options.config, runtime.probes.configDigest());
   }
 
-  function beginRpc(): void {
-    inFlight += 1;
-  }
-
-  function endRpc(): void {
-    inFlight = Math.max(0, inFlight - 1);
-    if (inFlight === 0) {
-      for (const resolve of [...drainWaiters]) resolve();
-      drainWaiters.clear();
-    }
-  }
-
-  function drainInFlight(): Promise<void> {
-    if (inFlight === 0) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      drainWaiters.add(resolve);
-    });
-  }
-
   async function handleRpc(request: RpcRequest): Promise<RpcResponse> {
-    const id = typeof request?.id === "number" ? request.id : 0;
-    if (draining || !leaseActive()) {
+    const id = isRecord(request) && typeof request.id === "number" ? request.id : 0;
+    if (!isMethodAllowed(request, runtime.methods)) return methodNotFound(id);
+    if (lifecycle.draining || !lifecycle.leaseActive) {
       return {
         jsonrpc: "2.0",
         id,
-        error: { code: RPC_ERROR_CODES.NOT_LEADER, message: draining ? "DRAINING" : "NOT_LEADER" },
+        error: { code: RPC_ERROR_CODES.NOT_LEADER, message: lifecycle.draining ? "DRAINING" : "NOT_LEADER" },
       };
     }
-    beginRpc();
+    lifecycle.beginRpc();
     const work = rollout.acquireWork(owner);
     try {
-      const response = await dispatcher.handle(request);
+      const dispatched = await dispatcher.handle(request);
+      // health RPC 与 /health 使用同一披露策略：digest 只能经显式 configDigest/digest 获取。
+      const response =
+        request.method === "health" && isRecord(dispatched.result)
+          ? { ...dispatched, result: Object.fromEntries(Object.entries(dispatched.result).filter(([key]) => key !== "digest")) }
+          : dispatched;
       if (options.echoResponses === true && options.writer !== undefined) {
         options.writer.write(`${encodeRpcResponse(response)}\n`);
       }
       return response;
     } finally {
       work.release();
-      endRpc();
-    }
-  }
-
-  function writeFrame(socket: IpcSocket, frame: Record<string, unknown>): void {
-    try {
-      socket.write(`${JSON.stringify(frame)}\n`);
-    } catch {
-      // 对端可能已消失；心跳循环负责清理。
-    }
-  }
-
-  function handleIpcFrame(socket: IpcSocket, client: IpcClient, raw: string): void {
-    let frame: Record<string, unknown>;
-    try {
-      frame = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    if (frame.kind === "hello") {
-      if (!verifier.verify(frame.token)) {
-        writeFrame(socket, { kind: "error", error: "UNAUTHORIZED" });
-        return;
-      }
-      client.lastSeen = Date.now();
-      writeFrame(socket, { kind: "hello.ack", generation: ownedGeneration, owner });
-      return;
-    }
-    if (!verifier.verify(frame.token)) {
-      writeFrame(socket, { kind: "error", error: "UNAUTHORIZED" });
-      return;
-    }
-    if (frame.generation !== ownedGeneration) {
-      writeFrame(socket, {
-        kind: "error",
-        error: "STALE_GENERATION",
-        generation: ownedGeneration,
-        received: frame.generation,
-      });
-      return;
-    }
-    client.lastSeen = Date.now();
-    if (frame.kind === "heartbeat") {
-      writeFrame(socket, { kind: "heartbeat.ack", generation: ownedGeneration, seq: frame.seq, at: client.lastSeen });
-      return;
-    }
-    if (frame.kind === "rpc") {
-      void handleRpc(frame.request as RpcRequest).then((response) => {
-        writeFrame(socket, { kind: "rpc.result", id: frame.id, response });
-      });
+      lifecycle.endRpc();
     }
   }
 
@@ -210,14 +193,7 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
       if (request.method === "GET") {
         if (url.pathname === "/health") {
           const ready = readiness();
-          return json(
-            {
-              ready,
-              live: liveness(),
-              digest: configDigest(),
-            },
-            ready ? 200 : 503
-          );
+          return json({ ready, live: liveness() }, ready ? 200 : 503);
         }
         if (url.pathname === "/ready") {
           const ready = readiness();
@@ -227,7 +203,12 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
           const live = liveness();
           return json({ live }, live ? 200 : 503);
         }
-        if (url.pathname === "/digest") return json({ digest: configDigest() });
+        if (url.pathname === "/digest") {
+          if (!authorized(request.headers.get("authorization"), request.headers.get("x-zeta-token"))) {
+            return json({ error: "UNAUTHORIZED" }, 401);
+          }
+          return json({ digest: configDigest() });
+        }
         return new Response("NOT_FOUND", { status: 404 });
       }
       if (url.pathname !== "/rpc" || request.method !== "POST") {
@@ -237,7 +218,7 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
         return json({ error: "UNAUTHORIZED" }, 401);
       }
       const generationHeader = request.headers.get("x-zeta-generation");
-      if (generationHeader !== null && Number(generationHeader) !== ownedGeneration) {
+      if (generationHeader !== null && Number(generationHeader) !== lifecycle.generation) {
         return json(
           {
             jsonrpc: "2.0",
@@ -247,12 +228,15 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
           409
         );
       }
+      const body = await readBoundedText(request, maxRpcBodyBytes);
+      if (body === undefined) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
       let payload: RpcRequest;
       try {
-        payload = JSON.parse(await request.text()) as RpcRequest;
+        payload = JSON.parse(body) as RpcRequest;
       } catch {
         return json({ jsonrpc: "2.0", id: 0, error: { code: RPC_ERROR_CODES.INVALID_REQUEST, message: "INVALID_JSON" } });
       }
+      if (!isMethodAllowed(payload, runtime.methods)) return json(methodNotFound(0));
       return json(await handleRpc(payload));
     },
   } as unknown as Parameters<typeof Bun.serve>[0];
@@ -264,103 +248,20 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
     ...(bunTls !== undefined ? { tls: bunTls } : {}),
     socket: {
       data(socket: IpcSocket, data: Uint8Array) {
-        const raw = socket as unknown as IpcSocket;
-        let client = clients.get(raw);
-        if (client === undefined) {
-          client = { generation: ownedGeneration, lastSeen: Date.now(), buffer: "", decoder: new TextDecoder() };
-          clients.set(raw, client);
-        }
-        client.buffer += client.decoder.decode(data, { stream: true });
-        if (client.buffer.length > 1024 * 1024) { raw.end(); return; }
-        let index = client.buffer.indexOf("\n");
-        while (index >= 0) {
-          const line = client.buffer.slice(0, index);
-          client.buffer = client.buffer.slice(index + 1);
-          index = client.buffer.indexOf("\n");
-          if (line.length === 0) continue;
-          handleIpcFrame(raw, client, line);
-        }
+        ipc.data(socket, data);
       },
       close(socket: IpcSocket) {
-        clients.delete(socket as unknown as IpcSocket);
+        ipc.close(socket);
       },
       error(socket: IpcSocket) {
-        clients.delete(socket as unknown as IpcSocket);
+        ipc.close(socket);
       },
     },
   } as unknown as Parameters<typeof Bun.listen>[0]);
 
-  const timer = setInterval(() => {
-    if (closed) return;
-    const stamped = Date.now();
-    for (const [socket, client] of clients) {
-      if (stamped - client.lastSeen > heartbeatMs * 4) {
-        clients.delete(socket);
-        try {
-          socket.end();
-        } catch {
-          // 对端已消失。
-        }
-      }
-    }
-    if (faulted && options.autoRestart === true && options.runtimeFactory !== undefined) {
-      void restart();
-    }
-  }, heartbeatMs);
-  timer.unref?.();
-
-  // 独立租约续期定时器：跨多个 TTL 周期持续续租；失败立即进入 EXPIRED 并停止新 RPC。
-  const leaseRenewMs = options.leaseRenewMs ?? Math.max(1, Math.floor(leaseTtlMs / 3));
-  const leaseTimer =
-    leaseRenewMs > 0
-      ? setInterval(() => {
-          // 过期后仍要 tick：由状态机判定失败/恢复，不能因 active=false 跳过而卡在 ACTIVE。
-          if (closed || renewer === undefined || renewer.phase === "released") return;
-          renewer.tick(now());
-        }, leaseRenewMs)
-      : undefined;
-  leaseTimer?.unref?.();
-
-  async function restart(): Promise<void> {
-    if (closed) throw new Error("DAEMON_CLOSED");
-    if (restarting !== undefined) return restarting;
-    restarting = (async () => {
-      // 排空在途 RPC 之后才切换 runtime / 租约，绝不在调用途中硬切。
-      draining = true;
-      try {
-        await drainInFlight();
-        if (closed) return;
-        if (options.runtimeFactory === undefined) throw new Error("RUNTIME_FACTORY_REQUIRED");
-        runtime = options.runtimeFactory();
-        dispatcher = createRpcDispatcher(runtime);
-        const next = fence.replace(owner);
-        activeLease = next;
-        if (renewer === undefined) renewer = installRenewer(next);
-        else renewer.reset(next);
-        ownedGeneration = next.generation;
-        faulted = false;
-        restartCount += 1;
-        await rollout.beginCanary([owner], next.generation);
-        await rollout.promote();
-        for (const [socket, client] of clients) {
-          if (client.generation !== next.generation) {
-            writeFrame(socket, { kind: "restart", generation: next.generation });
-            clients.delete(socket);
-          }
-        }
-        hub.emit({ type: "daemon.restart", generation: next.generation });
-      } finally {
-        draining = false;
-        restarting = undefined;
-      }
-    })();
-    return restarting;
-  }
-
   async function replace(next: Partial<DaemonOptions> = {}): Promise<DaemonHandle> {
-    if (closed) throw new Error("DAEMON_CLOSED");
-    // 排空旧代次的在途 RPC，再让后继强制接管控制租约；期间不会有双主。
-    await drainInFlight();
+    if (lifecycle.closed) throw new Error("DAEMON_CLOSED");
+    await lifecycle.drain();
     await rollout.beginCanary([owner], fence.generation + 1);
     await rollout.rollback();
     await rollout.drain(owner);
@@ -388,35 +289,24 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
       writer: next.writer ?? options.writer,
       echoResponses: next.echoResponses ?? options.echoResponses,
       force: true,
+      maxRpcBodyBytes: next.maxRpcBodyBytes ?? maxRpcBodyBytes,
+      maxIpcClients: next.maxIpcClients ?? maxIpcClients,
+      maxAuthFailures: next.maxAuthFailures ?? maxAuthFailures,
+      maxIpcBufferBytes: next.maxIpcBufferBytes ?? maxIpcBufferBytes,
     });
-    handoverCount += 1;
-    for (const [socket] of clients) {
-      writeFrame(socket, { kind: "handover", url: successor.url, generation: successor.generation });
-    }
+    lifecycle.markHandover();
+    ipc.sendAll({ kind: "handover", url: successor.url, generation: successor.generation });
     await stop();
     return successor;
   }
 
   async function stop(): Promise<void> {
-    if (closed) return;
-    closed = true;
-    clearInterval(timer);
-    if (leaseTimer !== undefined) clearInterval(leaseTimer);
+    if (lifecycle.closed) return;
+    lifecycle.stop();
     httpServer.stop(true);
     ipcServer.stop(true);
-    for (const [socket] of clients) {
-      try {
-        socket.end();
-      } catch {
-        // 已断开。
-      }
-    }
-    clients.clear();
-    renewer?.release();
-    activeLease = undefined;
+    ipc.clear();
     deploy.stop();
-    for (const resolve of [...drainWaiters]) resolve();
-    drainWaiters.clear();
     await rollout.close();
   }
 
@@ -432,20 +322,20 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
     },
     owner,
     get generation() {
-      return ownedGeneration;
+      return lifecycle.generation;
     },
     get clients() {
-      return clients.size;
+      return ipc.count;
     },
     fence,
     get lease() {
-      return leaseActive() ? activeLease : undefined;
+      return lifecycle.lease;
     },
     get restartCount() {
-      return restartCount;
+      return lifecycle.restartCount;
     },
     get handoverCount() {
-      return handoverCount;
+      return lifecycle.handoverCount;
     },
     readiness,
     liveness,
@@ -454,40 +344,37 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
       return {
         ready: readiness(),
         live: liveness(),
-        digest: configDigest(),
-        generation: fence.generation,
-        clients: clients.size,
+        generation: lifecycle.generation,
+        clients: ipc.count,
         owner,
-        restarts: restartCount,
-        handovers: handoverCount,
-        lease: leaseActive(),
-        leasePhase: renewer?.phase ?? "none",
-        renewals: renewer?.renewals ?? 0,
-        failures: renewer?.failures ?? 0,
-        inFlight,
-        draining,
+        restarts: lifecycle.restartCount,
+        handovers: lifecycle.handoverCount,
+        lease: lifecycle.leaseActive,
+        leasePhase: lifecycle.leasePhase,
+        renewals: lifecycle.renewals,
+        failures: lifecycle.failures,
+        inFlight: lifecycle.inFlight,
+        draining: lifecycle.draining,
         scheme: transportScheme(options.tls),
       };
     },
     rpc: (request) => handleRpc(request),
     emit(input) {
-      return hub.emit({ ...input, generation: fence.generation });
+      return hub.emit({ ...input, generation: lifecycle.generation });
     },
     fault() {
-      faulted = true;
+      lifecycle.fault();
     },
-    restart,
+    restart: () => lifecycle.restart(),
     replace,
     stop,
   };
 
-  // 事件广播：订阅 hub 后所有客户端共享同一代次事件流，handover 不重建订阅。
   hub.subscribe((event) => {
-    for (const [socket, client] of clients) {
-      if (client.generation === event.generation || event.generation === 0) {
-        writeFrame(socket, { kind: "event", event });
-      }
-    }
+    ipc.sendWhere(
+      (client) => client.generation === event.generation || event.generation === 0,
+      { kind: "event", event }
+    );
   });
 
   return handle;

@@ -2,11 +2,6 @@ import type { Database } from "bun:sqlite";
 import { createFrameId, SessionStoreError, type CasSessionLease, type SessionStoreOptions } from "./store";
 import { classify } from "./sqlite-schema";
 
-/** 租约是 per-agent 可变状态，由调用方持有并显式传入，避免模块级单例。 */
-export interface SqliteLeaseState {
-  currentLease: CasSessionLease | undefined;
-}
-
 export interface SqliteLeaseOptions {
   readonly db: Database;
   readonly faults?: SessionStoreOptions["faults"];
@@ -19,10 +14,13 @@ export interface SqliteLeaseOptions {
 export interface SqliteLeaseHandle {
   acquireLeaseWithFault(): Promise<CasSessionLease>;
   releaseLease(): void;
+  current(): CasSessionLease | undefined;
 }
 
-export function createSqliteLease(options: SqliteLeaseOptions, state: SqliteLeaseState): SqliteLeaseHandle {
+/** 租约状态封装在模块内；调用方不传入可变 state 对象。 */
+export function createSqliteLease(options: SqliteLeaseOptions): SqliteLeaseHandle {
   const { db, leaseOwner, leaseTtlMs, retryMs, now } = options;
+  let currentLease: CasSessionLease | undefined;
 
   function latestLease(): CasSessionLease | undefined {
     const row = db
@@ -34,7 +32,6 @@ export function createSqliteLease(options: SqliteLeaseOptions, state: SqliteLeas
   }
 
   async function acquireLease(): Promise<CasSessionLease> {
-    // 重试截止时间用真实时钟：now() 只决定租约过期语义，冻结时钟时也必须能结束 BUSY 等待。
     const deadline = Date.now() + retryMs;
     for (;;) {
       const latest = latestLease();
@@ -52,7 +49,6 @@ export function createSqliteLease(options: SqliteLeaseOptions, state: SqliteLeas
       };
       db.exec("BEGIN IMMEDIATE");
       try {
-        // 条件插入即 CAS：只有 observed generation 仍为空闲时才能写入新代次。
         const result = db
           .query(
             "INSERT INTO leases (generation, owner, expires_at, token) " +
@@ -77,7 +73,7 @@ export function createSqliteLease(options: SqliteLeaseOptions, state: SqliteLeas
         if (Date.now() > deadline) throw new SessionStoreError("SESSION_LEASE_BUSY", "租约被其他写入者持有");
         continue;
       }
-      state.currentLease = lease;
+      currentLease = lease;
       return lease;
     }
   }
@@ -94,12 +90,11 @@ export function createSqliteLease(options: SqliteLeaseOptions, state: SqliteLeas
   }
 
   function releaseLease(): void {
-    const held = state.currentLease;
+    const held = currentLease;
     if (held === undefined) return;
-    // 迟到的 release 只删自己的代次，不得删除已接管 writer 的租约。
     db.query("DELETE FROM leases WHERE generation = ? AND token = ?").run(held.generation, held.token);
-    state.currentLease = undefined;
+    currentLease = undefined;
   }
 
-  return { acquireLeaseWithFault, releaseLease };
+  return { acquireLeaseWithFault, releaseLease, current: () => currentLease };
 }

@@ -90,7 +90,7 @@ describe("T-18 RPC session.* 真实存储与跨进程恢复", () => {
     const { dir, store } = fixture();
     await store.append({ role: "user", content: "remote-persistent-marker" });
     const daemon = startDaemon({
-      token: "t",
+      token: "test-token-for-daemon-control-plane-000001",
       config: { target: "linux-x64" },
       runtime: {
         protocol: protocol(),
@@ -106,7 +106,7 @@ describe("T-18 RPC session.* 真实存储与跨进程恢复", () => {
     try {
       const client = createRemoteClient({
         url: daemon.url,
-        token: "t",
+        token: "test-token-for-daemon-control-plane-000001",
         egress: { allow: [egressRuleFromUrl(daemon.url)] },
       });
       const control = createRemoteSessionControl(client);

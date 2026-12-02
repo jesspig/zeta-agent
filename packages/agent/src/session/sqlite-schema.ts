@@ -1,31 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { Database } from "bun:sqlite";
-import { dirname, resolve } from "node:path";
-import type { CompactionLineage, SemanticRecap } from "@zeta-agent/agent-framework";
+import { dirname } from "node:path";
 import {
-  assertSessionFrame,
-  createFrameId,
   createHeader,
-  describeUnknownOutcome,
-  DURABLE_UNKNOWN_VOCABULARY,
-  leaseLockKey,
-  projectSessionFrames,
   SESSION_STORE_VERSION,
   SessionStoreError,
-  withPathLock,
-  type AppendReceipt,
-  type CasSessionLease,
-  type MigrationResult,
-  type PendingIntent,
-  type RecapOptions,
-  type RecoveryResult,
-  type SessionFrame,
   type SessionHeader,
-  type SessionLease,
-  type SessionProjection,
   type SessionStore,
   type SessionStoreOptions,
-  type SessionStoreState,
 } from "./store";
 
 export interface SqliteSessionStoreOptions extends SessionStoreOptions {
@@ -37,21 +19,8 @@ export interface SqliteSessionStore extends SessionStore {
   frameCount(): number;
 }
 
-interface QueuedAppend {
-  frame: SessionFrame;
-  readonly advanceLeaf: boolean;
-  resolve(receipt: AppendReceipt): void;
-  reject(error: unknown): void;
-}
-
-
 export function createDirectory(path: string): void {
   mkdirSync(dirname(path), { recursive: true });
-}
-
-export function metaValue(db: Database, key: string): string | undefined {
-  const row = db.query("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
-  return row?.value;
 }
 
 export function setMeta(db: Database, key: string, value: string): void {
@@ -59,44 +28,6 @@ export function setMeta(db: Database, key: string, value: string): void {
     key,
     value
   );
-}
-
-export function readFrames(db: Database): { frames: SessionFrame[]; badLines: number } {
-  const exists = db
-    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'frames'")
-    .get();
-  if (exists === null || exists === undefined) return { frames: [], badLines: 0 };
-  const rows = db.query("SELECT payload FROM frames ORDER BY seq").all() as Array<{ payload: string }>;
-  const frames: SessionFrame[] = [];
-  let badLines = 0;
-  for (const row of rows) {
-    try {
-      const frame = JSON.parse(row.payload) as SessionFrame;
-      assertSessionFrame(frame);
-      frames.push(frame);
-    } catch {
-      badLines += 1;
-    }
-  }
-  return { frames, badLines };
-}
-
-interface PendingRow extends PendingIntent {
-  readonly status: string;
-}
-
-export function readPending(db: Database): PendingRow[] {
-  const rows = db.query("SELECT id, frame_id, payload, status FROM pending ORDER BY rowid").all() as Array<{
-    id: string;
-    frame_id: string;
-    payload: string;
-    status: string;
-  }>;
-  return rows.map((row) => ({
-    id: row.id,
-    status: row.status,
-    frame: JSON.parse(row.payload) as SessionFrame,
-  }));
 }
 
 export function classify(error: unknown, phase: "lease" | "pending" | "before" | "frame"): SessionStoreError {
@@ -107,18 +38,6 @@ export function classify(error: unknown, phase: "lease" | "pending" | "before" |
   return new SessionStoreError("SESSION_UNKNOWN_OUTCOME", `提交结果未知：${String(error)}`);
 }
 
-export function hasTable(db: Database, name: string): boolean {
-  const row = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
-  return row !== null && row !== undefined;
-}
-
-export function currentVersion(db: Database): number {
-  if (!hasTable(db, "meta")) return 0;
-  const raw = metaValue(db, "version");
-  return raw === undefined ? 0 : Number(raw);
-}
-
-/** leases 表是 CAS 租约权威状态；旧库缺表时补建，不改业务 frame。 */
 export function ensureLeaseTable(db: Database): void {
   db.exec(
     "CREATE TABLE IF NOT EXISTS leases (" +
@@ -126,7 +45,6 @@ export function ensureLeaseTable(db: Database): void {
   );
 }
 
-/** 首次建库：表结构与 meta 头信息与 clone 路径共用同一布局。 */
 export function initializeSchema(db: Database, sessionId: string, createdAt: string): SessionHeader {
   db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   db.exec(
@@ -146,7 +64,6 @@ export function initializeSchema(db: Database, sessionId: string, createdAt: str
   return header;
 }
 
-/** clone 目标库：与首次建库同布局，版本固定为当前实现版本。 */
 export function initializeOn(db: Database, sessionId: string, createdAt: string): void {
   ensureLeaseTable(db);
   db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
@@ -164,4 +81,3 @@ export function initializeOn(db: Database, sessionId: string, createdAt: string)
   setMeta(db, "session_id", sessionId);
   setMeta(db, "created_at", createdAt);
 }
-

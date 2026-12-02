@@ -1,81 +1,34 @@
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeSync,
-} from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import type { CompactionLineage, SemanticRecap } from "@zeta-agent/agent-framework";
-import {
-  assertSessionFrame,
-  createFrameId,
-  createHeader,
-  describeUnknownOutcome,
-  DURABLE_UNKNOWN_VOCABULARY,
-  isSessionFrame,
-  isSupportedSchemaVersion,
-  leaseLockKey,
-  projectSessionFrames,
-  SESSION_STORE_VERSION,
-  SessionStoreError,
-  withPathLock,
-  type AppendReceipt,
-  type CasSessionLease,
-  type MigrationResult,
-  type PendingIntent,
-  type RecapOptions,
-  type RecoveryResult,
-  type SessionFrame,
-  type SessionHeader,
-  type SessionLease,
-  type SessionProjection,
-  type SessionStore,
-  type SessionStoreOptions,
-  type SessionStoreState,
-} from "./store";
+import type { PendingIntent, SessionFrame, SessionHeader } from "./store";
+import { isSessionFrame, isSupportedSchemaVersion } from "./store";
 
-type JsonlRecord =
+export type JsonlRecord =
   | { readonly type: "header"; readonly header: SessionHeader }
   | { readonly type: "frame"; readonly frame: SessionFrame }
   | { readonly type: "pending"; readonly id: string; readonly frame: SessionFrame }
   | { readonly type: "ack"; readonly id: string }
   | { readonly type: "cancel"; readonly id: string };
 
-interface JsonlSnapshot {
+export interface JsonlSnapshot {
   header: SessionHeader | undefined;
   frames: SessionFrame[];
   pending: PendingIntent[];
   acks: Set<string>;
   cancelled: Set<string>;
   badLines: number;
-  legacy: boolean;
 }
-
 
 export function emptySnapshot(): JsonlSnapshot {
-  return { header: undefined, frames: [], pending: [], acks: new Set(), cancelled: new Set(), badLines: 0, legacy: false };
+  return { header: undefined, frames: [], pending: [], acks: new Set(), cancelled: new Set(), badLines: 0 };
 }
 
-export function isLegacyFrame(value: Record<string, unknown>): boolean {
-  return (
-    typeof value.id === "string" &&
-    (value.parentId === null || typeof value.parentId === "string") &&
-    (value.kind === "message" || value.kind === "recap" || value.kind === "fork" || value.kind === "truncate") &&
-    isSupportedSchemaVersion(value.schemaVersion) &&
-    typeof value.seq !== "number"
-  );
+/** 唯一的 JSONL 行切分实现，供会话与会话树共用。 */
+export function splitJsonlLines(text: string): string[] {
+  return text.split(/\r?\n/).filter((line) => line.trim().length > 0);
 }
 
 export function parseJsonl(text: string): JsonlSnapshot {
-  const snapshot: JsonlSnapshot = emptySnapshot();
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim().length === 0) continue;
+  const snapshot = emptySnapshot();
+  for (const line of splitJsonlLines(text)) {
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -115,16 +68,12 @@ export function parseJsonl(text: string): JsonlSnapshot {
     } else if (record.type === "cancel") {
       if (typeof record.id === "string") snapshot.cancelled.add(record.id);
       else snapshot.badLines += 1;
-    } else if (isSessionFrame(record) || isLegacyFrame(record)) {
-      snapshot.legacy = true;
-      snapshot.frames.push(record as unknown as SessionFrame);
     } else {
       snapshot.badLines += 1;
     }
   }
   return snapshot;
 }
-
 
 export function serializeRecords(records: readonly JsonlRecord[]): string {
   return records.map((record) => JSON.stringify(record)).join("\n") + (records.length > 0 ? "\n" : "");
