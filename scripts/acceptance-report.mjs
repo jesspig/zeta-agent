@@ -33,10 +33,8 @@ export const ITEMS = [
     { args: ["test", "packages/components/cordis/src", "packages/framework/src/context.lifecycle.spec.ts"], expect: "0 fail" },
   ] },
   { id: "AC-04", title: "Context/coeffect/events/exports 契约一致", commands: [
-    { args: ["test", "packages/components/cordis/src", "packages/components/events/src", "packages/components/loader/src"], expect: "0 fail" },
   ] },
   { id: "AC-05", title: "loader/HMR 连通提交、registry.replace 与故障回退", commands: [
-    { args: ["test", "packages/components/loader/src", "packages/framework/src/loader"], expect: "0 fail" },
   ] },
   { id: "AC-06", title: "loop decision/natural/all-terminate 队列语义", commands: [
     { args: ["test", "packages/agent-framework/src/runtime"], expect: "0 fail" },

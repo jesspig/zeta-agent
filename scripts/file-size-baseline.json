@@ -14,7 +14,7 @@
     "packages/framework/src/objects/host.ts": 717,
     "apps/zeta-cli/src/index.ts": 659,
     "packages/agent/src/session/sqlite-store.ts": 656,
-    "scripts/acceptance-report.mjs": 652,
+    "scripts/acceptance-report.mjs": 650,
     "packages/deploy/src/daemon.ts": 644,
     "packages/framework/src/context.ts": 633,
     "packages/agent/src/session/jsonl-store.ts": 615,

@@ -22,7 +22,6 @@ const componentPackages = new Set([
   "@zeta-agent/cordis",
   "@zeta-agent/events",
   "@zeta-agent/capabilities",
-  "@zeta-agent/loader",
   "@zeta-agent/observability",
   "@zeta-agent/process",
   "@zeta-agent/security",

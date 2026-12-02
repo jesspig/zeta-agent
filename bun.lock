@@ -62,7 +62,6 @@
         "@zeta-agent/capabilities": "workspace:*",
         "@zeta-agent/cordis": "workspace:*",
         "@zeta-agent/events": "workspace:*",
-        "@zeta-agent/loader": "workspace:*",
         "@zeta-agent/observability": "workspace:*",
         "@zeta-agent/process": "workspace:*",
         "@zeta-agent/security": "workspace:*",
@@ -81,13 +80,6 @@
     },
     "packages/components/events": {
       "name": "@zeta-agent/events",
-      "version": "0.0.0",
-      "dependencies": {
-        "@zeta-agent/cordis": "workspace:*",
-      },
-    },
-    "packages/components/loader": {
-      "name": "@zeta-agent/loader",
       "version": "0.0.0",
       "dependencies": {
         "@zeta-agent/cordis": "workspace:*",
@@ -129,7 +121,6 @@
       "dependencies": {
         "@zeta-agent/cordis": "workspace:*",
         "@zeta-agent/events": "workspace:*",
-        "@zeta-agent/loader": "workspace:*",
         "@zeta-agent/observability": "workspace:*",
       },
     },
@@ -299,8 +290,6 @@
     "@zeta-agent/events": ["@zeta-agent/events@workspace:packages/components/events"],
 
     "@zeta-agent/framework": ["@zeta-agent/framework@workspace:packages/framework"],
-
-    "@zeta-agent/loader": ["@zeta-agent/loader@workspace:packages/components/loader"],
 
     "@zeta-agent/observability": ["@zeta-agent/observability@workspace:packages/components/observability"],
 

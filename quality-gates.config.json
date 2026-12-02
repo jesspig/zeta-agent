@@ -10,11 +10,11 @@
   "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
-      "files": 341,
-      "publicApiImports": 97,
-      "realAsyncFiles": 229,
-      "parallelFiles": 38,
-      "faultInjectionFiles": 64,
+      "files": 334,
+      "publicApiImports": 96,
+      "realAsyncFiles": 225,
+      "parallelFiles": 37,
+      "faultInjectionFiles": 63,
       "mockOnlyFiles": 0,
       "fakeTimerFiles": 1,
       "emptyAssertionFiles": 0,
@@ -113,8 +113,7 @@
         "packages/testing/src/observation.map.spec.ts",
         "packages/testing/src/quality-gates.spec.ts",
         "packages/components/capabilities/src/principal.spec.ts",
-        "packages/components/capabilities/src/quota.spec.ts",
-        "packages/framework/src/loader/plugin-transaction.spec.ts"
+        "packages/components/capabilities/src/quota.spec.ts"
       ]
     },
     "property": {

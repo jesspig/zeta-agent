@@ -12,7 +12,6 @@
     "@zeta-agent/cordis": "workspace:*",
     "@zeta-agent/events": "workspace:*",
     "@zeta-agent/capabilities": "workspace:*",
-    "@zeta-agent/loader": "workspace:*",
     "@zeta-agent/observability": "workspace:*",
     "@zeta-agent/process": "workspace:*",
     "@zeta-agent/security": "workspace:*"
