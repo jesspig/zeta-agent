@@ -1,8 +1,7 @@
-import type { Disposer } from "@zeta-agent/framework";
+import type { CoeffectKey, Disposer, Effect } from "@zeta-agent/framework";
 
+import { createTrackedDisposer } from "../disposer";
 import type { CoreContextLike } from "../types";
-
-import type { CoeffectKey, Effect } from "@zeta-agent/framework";
 
 /**
  * core context 适配器（T-24 步骤 2）：注入的 base（旧形状 {get, effect}）优先代理，
@@ -42,15 +41,8 @@ export function createCoreContext(
         if (typeof reversal === "function") reversal();
       };
       reversals.push(wrapped);
-      let armed = true;
       // 全仓 Disposer 惯例：调用即撤销（先移出 LIFO 栈，再执行逆操作；dispose() 只撤销剩余项）。
-      return () => {
-        if (!armed) return;
-        armed = false;
-        const index = reversals.indexOf(wrapped);
-        if (index >= 0) reversals.splice(index, 1);
-        wrapped();
-      };
+      return createTrackedDisposer(reversals, wrapped, wrapped);
     },
     set(key, value) {
       values.set(key.symbol, value);
@@ -58,14 +50,7 @@ export function createCoreContext(
     onDispose(fn) {
       const wrapped = () => fn();
       reversals.push(wrapped);
-      let armed = true;
-      return () => {
-        if (!armed) return;
-        armed = false;
-        const index = reversals.indexOf(wrapped);
-        if (index >= 0) reversals.splice(index, 1);
-        wrapped();
-      };
+      return createTrackedDisposer(reversals, wrapped, wrapped);
     },
     dispose() {
       for (const reversal of [...reversals].reverse()) reversal();

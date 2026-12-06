@@ -1,4 +1,4 @@
-import type { AgentStopReason, AgentStreamChunk, AgentStreamError, AgentUsage } from "../facade";
+import type { AgentStopReason, AgentStreamChunk, AgentStreamError, AgentToolSchema, AgentUsage } from "../facade";
 import { parseRetryAfter } from "./retry";
 
 function numeric(record: Record<string, unknown>, ...keys: readonly string[]): number | undefined {
@@ -66,5 +66,30 @@ export function httpError(provider: string, response: Response): AgentStreamErro
     status,
     provider,
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+  };
+}
+
+/**
+ * 工具 schema 规范化：MCP 等插件提供的原始 JSON Schema 原样透传（保留嵌套对象/数组、required 与 description）；
+ * 否则由声明参数投影成 strict object。OpenAI chat 与 Responses 两种线格式共用同一投影。
+ */
+export function toToolParameters(schema: AgentToolSchema): Record<string, unknown> {
+  if (schema.inputSchema !== undefined && typeof schema.inputSchema === "object" && schema.inputSchema !== null) {
+    return schema.inputSchema as Record<string, unknown>;
+  }
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [];
+  for (const parameter of schema.parameters) {
+    properties[parameter.name] = {
+      type: parameter.type,
+      description: parameter.description,
+    };
+    if (parameter.required === true) required.push(parameter.name);
+  }
+  return {
+    type: "object",
+    properties,
+    ...(required.length > 0 ? { required } : {}),
+    additionalProperties: false,
   };
 }

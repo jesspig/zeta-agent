@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentStreamChunk, AgentStreamFn, AgentStreamRequest, AgentToolSchema } from "../facade";
-import { doneChunk, errorChunk, httpError, incompleteStreamChunk } from "./protocol";
+import { doneChunk, errorChunk, httpError, incompleteStreamChunk, toToolParameters } from "./protocol";
 
 export interface OpenAiResponsesConfig {
   readonly baseUrl: string;
@@ -35,27 +35,6 @@ interface CallSlot {
   callId: string;
   name: string;
   args: string;
-}
-
-function toParameters(schema: AgentToolSchema): Record<string, unknown> {
-  if (schema.inputSchema !== undefined && typeof schema.inputSchema === "object" && schema.inputSchema !== null) {
-    return schema.inputSchema as Record<string, unknown>;
-  }
-  const properties: Record<string, unknown> = {};
-  const required: string[] = [];
-  for (const parameter of schema.parameters) {
-    properties[parameter.name] = {
-      type: parameter.type,
-      description: parameter.description,
-    };
-    if (parameter.required === true) required.push(parameter.name);
-  }
-  return {
-    type: "object",
-    properties,
-    ...(required.length > 0 ? { required } : {}),
-    additionalProperties: false,
-  };
 }
 
 /** 把内部消息映射为 Responses input（system 走 instructions，不在 input 内）。 */
@@ -202,7 +181,7 @@ export function createOpenAiResponsesStreamFn(
       ...(instructions.length > 0 ? { instructions } : {}),
       ...(request.reasoningEffort !== undefined ? { reasoning: { effort: request.reasoningEffort } } : {}),
       ...(tools !== undefined && tools.length > 0
-        ? { tools: tools.map((schema) => ({ type: "function", name: schema.name, description: schema.description, parameters: toParameters(schema) })) }
+        ? { tools: tools.map((schema) => ({ type: "function", name: schema.name, description: schema.description, parameters: toToolParameters(schema) })) }
         : {}),
     };
     const response = await fetchImpl(url, {
