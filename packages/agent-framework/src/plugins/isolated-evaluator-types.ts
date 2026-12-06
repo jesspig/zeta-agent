@@ -1,8 +1,4 @@
-import type { Disposer } from "@zeta-agent/framework";
-import type { ProcessLauncher } from "@zeta-agent/process";
-import type { AgentEvent } from "../runtime/agent";
-import type { AgentPlugin, PluginContribution, PluginToolParameter } from "./types";
-import type { EvaluateLimits, PluginSource } from "./plugin-source";
+import type { AgentPlugin, PluginToolParameter } from "./types";
 import type { PluginSystemSandbox } from "./sandbox-support";
 
 export interface SerializedMeta {

@@ -1,4 +1,5 @@
 import { watch as fsWatch, type FSWatcher } from "node:fs";
+
 import {
   analyzeGraph,
   buildImportGraph,
@@ -9,8 +10,6 @@ import {
 } from "./hmr-graph";
 import { createHmrQueue, snapshotAndBackup } from "./hmr-queue";
 import type {
-  BuildArtifact,
-  FileSignature,
   GraphAnalysis,
   HmrController,
   HmrControllerOptions,
@@ -18,9 +17,6 @@ import type {
   HmrResult,
   HmrState,
   HmrUnit,
-  ImportGraph,
-  SkipReason,
-  UnitInstance,
 } from "./hmr-types";
 
 const EMPTY_ANALYSIS: GraphAnalysis = Object.freeze({

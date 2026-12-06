@@ -1,12 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { defineComponent } from "../context";
-import { createComponentRegistry } from "./registry";
+
 import {
   analyzeGraph,
   buildImportGraph,
   closureDigest,
-  createHmrController,
-  detectCycles,
   digestText,
   parseImports,
   runExclusive,
