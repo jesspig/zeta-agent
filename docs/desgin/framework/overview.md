@@ -44,11 +44,8 @@ packages/
     cordis/             # @zeta-agent/cordis —— effect/coeffect/fiber/context（论文复刻组件）
     events/             # @zeta-agent/events —— 五模式派发 + Events 声明合并约束
     capabilities/       # @zeta-agent/capabilities —— scope/seam/registry/health 职责并入
-    loader/             # @zeta-agent/loader —— entry 对账 / patch 分层 / HMR（权威实现 framework/src/loader/hmr.ts）
     observability/      # @zeta-agent/observability —— effect 元树→span / 脱敏 / HealthBoard
     security/           # @zeta-agent/security —— 能力探测 / 隔离 / egress 默认拒绝
-  testing/              # @zeta-agent/testing —— 独立测试工具包（非组件子包）
-  agent-components/     # @zeta-agent/agent-components —— Agent 侧聚合出口
 ```
 
 `framework` facade 包只依赖组件包做装配与统一出口。应用（agent/tui/cli）**只依赖 facade 包**，不依赖任何组件子包（架构守护脚本强制，见 [framework-model §6.1](../architecture/framework-model.md#61-packagejson-依赖方向静态可检查)）。组件包可独立单测与替换实现。
@@ -64,7 +61,7 @@ packages/
 }
 ```
 
-> **facade 契约**：`exports` 声明 `.` / `./package.json` / 稳定子路径（见各包 `package.json`，由 `scripts/check-facade-exports.mjs` 校验）；无稳定入口的路径不声明。子路径只再导出 facade 稳定契约，不暴露组件内部实现；`scripts/guard-architecture.mjs` 同时校验"应用不得 import `components/**` 内部实现"与"业务组件不得直接 import `@opentui/solid`"，纳入 `bun run check`。聚合包 `@zeta-agent/components` / `@zeta-agent/agent-components` 提供统一出口。
+> **facade 契约**：`exports` 声明 `.` / `./package.json` / 稳定子路径（见各包 `package.json`，由 `scripts/check-facade-exports.mjs` 校验）；无稳定入口的路径不声明。子路径只再导出 facade 稳定契约，不暴露组件内部实现；`scripts/guard-architecture.mjs` 同时校验"应用不得 import `components/**` 内部实现"与"业务组件不得直接 import `@opentui/solid`"，纳入 `bun run check`。聚合包 `@zeta-agent/components` 提供统一出口；`loader` 语义在 `@zeta-agent/framework` 的 `./loader` 子路径，不设独立组件包。
 
 
 ## 文档关系
