@@ -1,4 +1,6 @@
 {
-  "note": "零调用导出白名单：只登记静态检索无法识别的例外（动态 import、bin 入口、字符串反射）。每条必须写理由。",
-  "symbols": {}
+  "note": "零调用导出白名单：只登记静态检索无法识别的例外（动态 import、bin 入口、字符串反射、公开子路径的对外类型）。每条必须写理由。",
+  "symbols": {
+    "SpoolEntry": "packages/components/observability/src/spool.ts 的公开类型，经 exports 的 ./spool 子路径对外；仓库内生产代码只经 Spool 接口间接使用，静态检索只看同名标识符因此判为零调用"
+  }
 }
