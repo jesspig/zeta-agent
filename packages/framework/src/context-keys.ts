@@ -1,4 +1,4 @@
-import type { CoeffectKey, Component, OperationSet } from "./types";
+import type { CoeffectKey, Component } from "./types";
 import type { ComponentSpec, KeyOptions } from "./context-types";
 
 /**

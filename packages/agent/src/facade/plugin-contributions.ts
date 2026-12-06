@@ -2,12 +2,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   AgentPluginManager,
   createInbox,
-  createPluginRegistry,
   createContributionHost,
-  DEFAULT_PLUGIN_REALM,
   type HookEntry,
   type HookSnapshot,
-  type PluginContribution,
   type PluginRegistry,
   type ToolDescriptor,
 } from "@zeta-agent/agent-framework";

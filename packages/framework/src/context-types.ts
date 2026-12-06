@@ -1,4 +1,4 @@
-import type { CoeffectKey, Component, Disposer, Effect, FiberContext, LifecycleState, OperationSet, ProvideOptions } from "./types";
+import type { CoeffectKey, Component, Disposer, Effect, FiberContext, LifecycleState, OperationSet } from "./types";
 
 /** defineKey 的可选元数据（operations 为观察等价所需操作，commutative 为 provider 的义务）。 */
 export interface KeyOptions<T> {

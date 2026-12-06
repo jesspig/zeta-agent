@@ -1,6 +1,6 @@
 import { normalizeToolArgs, toolInput, toolName, type JsonSchemaObject, type JsonSchemaProperty } from "./types";
-import type { ToolDescriptor, ToolUpdate } from "./tool-registry";
-import type { ToolCall, ToolResult, BatchContext, BeforeToolCallInput, BeforeToolCallResult, AfterToolCallInput, AfterToolCallResult, ToolAuditEvent } from "./pipeline-types";
+import type { ToolDescriptor } from "./tool-registry";
+import type { ToolCall, ToolResult, BatchContext, BeforeToolCallInput, AfterToolCallInput, ToolAuditEvent } from "./pipeline-types";
 
 function valueMatchesSchema(value: unknown, property: JsonSchemaProperty): boolean {
   switch (property.type) {

@@ -3,12 +3,10 @@ import type {
   PipelineToolResult,
   ToolBudgets,
   ToolCompletionSink,
-  ToolDeclarationDelta,
   ToolExecutionConfig,
-  ToolExecutionMode,
 } from "./types";
-import type { ToolDescriptor, ToolRegistry, ToolUpdate } from "./tool-registry";
-import type { ToolLease, ToolLeaseManager, ToolLeaseOutcome } from "./tool-leases";
+import type { ToolRegistry, ToolUpdate } from "./tool-registry";
+import type { ToolLeaseManager } from "./tool-leases";
 import type { TerminationController } from "./termination";
 
 export type ToolCall = PipelineToolCall;

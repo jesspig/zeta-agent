@@ -3,11 +3,10 @@ import { AdmissionError, decideAdmission } from "./admission";
 import { assertContract, type Contract } from "./contract";
 import type { FacetHost, FacetSelf, ObjectFactory, ServeOptions } from "./facet";
 import type { Reference } from "./reference";
-import type { ObjectEvent } from "./telemetry";
 import { ObjectTimeoutError } from "./telemetry";
 import { startAttempt } from "./host-fibers";
 import { baseContext, createRuntime, mergeContext } from "./host-internals";
-import type { HostRuntime, Instance, ProviderDef } from "./host-internals";
+import type { HostRuntime, ProviderDef } from "./host-internals";
 import type { Host, HostOptions, LoadedFacet, LoadReport, ReloadOptions, ReloadReport } from "./host-types";
 
 export function createHost(options: HostOptions = {}): Host {

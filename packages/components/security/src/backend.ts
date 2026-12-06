@@ -1,4 +1,3 @@
-import type { Disposer } from "@zeta-agent/cordis/types";
 import { resolve as resolveLike } from "node:path";
 import { assertNofollow, confinedPath } from "./path-boundary";
 import type { EgressPolicy, EgressTarget } from "./egress";

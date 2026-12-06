@@ -1,5 +1,5 @@
 import { useKeyboard, useRenderer } from "@opentui/solid";
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
 import { ConnectDialog } from "./components/connect-dialog";

@@ -2,8 +2,7 @@ import type { Disposer } from "@zeta-agent/framework";
 import { isInvokeMessage, safeInput } from "./isolated-protocol";
 import { reconciliation } from "./isolated-evaluator-worker-process";
 import { makeReport, translateContribution } from "./isolated-evaluator-contributions";
-import type { AgentEvent } from "../runtime/agent";
-import type { AgentPlugin, PluginContribution } from "./types";
+import type { PluginContribution } from "./types";
 import type { PluginSource } from "./plugin-source";
 import type {
   InvocationGate,

@@ -1,7 +1,7 @@
 import type { Context, ContextFiber } from "../context";
 import type { AdmissionContext, ObjectPrincipal } from "./admission";
 import type { Contract } from "./contract";
-import type { Facet, FacetHost, FacetSelf, ObjectFactory, ServeOptions } from "./facet";
+import type { ObjectFactory, ServeOptions } from "./facet";
 import { createReference, type Reference, type ReferenceSnapshot, type ReferenceState } from "./reference";
 import { classifyObjectError, createObjectTelemetry, ObjectTimeoutError, type ObjectEvent, type ObjectTelemetry } from "./telemetry";
 import { createContext } from "../context";

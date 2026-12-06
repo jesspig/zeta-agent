@@ -5,7 +5,6 @@ import {
   createFrameId,
   SESSION_STORE_VERSION,
   SessionStoreError,
-  type AppendReceipt,
   type MigrationResult,
   type RecapOptions,
   type RecoveryResult,
@@ -36,6 +35,7 @@ import {
   type SqliteSessionStore,
   type SqliteSessionStoreOptions,
 } from "./sqlite-schema";
+
 export type { SqliteSessionStore, SqliteSessionStoreOptions } from "./sqlite-schema";
 
 export function createSqliteSessionStore(options: SqliteSessionStoreOptions): SqliteSessionStore {

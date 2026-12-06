@@ -10,7 +10,6 @@ import type {
   QueueMode,
   QueueTarget,
   SessionSurface,
-  StreamFn,
   WorkspaceStore,
   Offloader,
 } from "@zeta-agent/agent-framework";

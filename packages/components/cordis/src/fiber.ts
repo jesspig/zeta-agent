@@ -3,7 +3,6 @@ import { Fiber } from "./fiber-instance";
 import {
   DEFAULT_GUARD_TIMEOUT_MS,
   PROVIDER_DUPLICATE,
-  sameView,
   type FiberSpec,
   type FiberSystemOptions,
   type GuardTimeoutDiagnostic,

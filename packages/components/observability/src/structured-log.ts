@@ -12,7 +12,7 @@
  * 而非 rename（rename 会甩到已 unlink 的 inode，多进程持有旧 fd 导致丢日志）；
  * mkdir 原子锁 + stale 清理（锁超时显式抛错并审计，不残留阻塞后续写入）。
  */
-import { mkdirSync, openSync, closeSync, writeSync, statSync, unlinkSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, openSync, closeSync, writeSync, statSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 

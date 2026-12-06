@@ -1,7 +1,6 @@
 import type { Disposer } from "@zeta-agent/cordis/types";
-import { isAbsolute as isAbsoluteLike, relative as relativeLike, resolve as resolveLike } from "node:path";
 import type { EgressPolicy, EgressTarget } from "./egress";
-import { isEgressAllowed } from "./egress";
+
 export type LayerState = "active" | "degraded" | "unsupported" | "disabled";
 
 export interface Capabilities {

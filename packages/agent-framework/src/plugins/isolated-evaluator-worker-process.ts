@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createNodeProcessLauncher } from "@zeta-agent/process";
-import type { EvalChild, EvalSpawn, PluginProcessLauncher } from "./isolated-evaluator-types";
+import type { EvalSpawn, PluginProcessLauncher } from "./isolated-evaluator-types";
 
 export const DEFAULT_MAX_WORKER_LINE_BYTES = 1024 * 1024;
 

@@ -1,5 +1,5 @@
 import type { ExportResult } from "./index";
-import type { SpoolEntry, TelemetrySpool } from "./spool";
+import type { TelemetrySpool } from "./spool";
 
 export interface TelemetryExporter<T> {
   export(items: readonly T[]): void | ExportResult | Promise<ExportResult | void>;

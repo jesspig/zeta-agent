@@ -5,9 +5,7 @@ import {
   type AgentMessage,
   type LastTurn,
   type LoopDecision,
-
   type SurfaceEntry,
-  type UsageSnapshot,
 } from "@zeta-agent/agent-framework";
 import type { SessionStore } from "../session/store";
 import { isAgentErrorMessage } from "./types.stream";
