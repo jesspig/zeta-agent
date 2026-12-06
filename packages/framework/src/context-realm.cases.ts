@@ -1,21 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { CoeffectKey } from "./types";
+
 import type { Context } from "./index";
-import {
-  CONTEXT_DISPOSED,
-  contribute,
-  createContext,
-  createView,
-  defineComponent,
-  defineKey,
-  defineRegistry,
-  notify,
-  on,
-  resolveRegistry,
-  use,
-  VERSION_MISMATCH,
-  type Disposer,
-} from "./index";
+import { createContext, defineKey, on } from "./index";
 
 describe("A28 多租户 realm 隔离", () => {
   test("per-tenant 资源经 realm 解析：同键不同 realm 互不覆盖", async () => {
