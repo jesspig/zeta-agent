@@ -11,7 +11,7 @@
 ## 仓库形态与事实源
 
 - 万物皆插件的 Agent Harness：依据 Cordis 论文自行复现 effect/coeffect/fiber 语义，采用「两个框架 + facade + 应用形态」。MUST NOT 引入外部同类框架依赖；禁包清单以 `quality-gates.config.json` 的 `forbiddenPackages` 为准。
-- 执行入口：`apps/zeta-cli/src/index.ts`（bin `zeta`；根 `index.ts` 仅 re-export）；包分层为两个框架 → `agent`/`tui`/`deploy` facade → `packages/components/*` 子包，`testing` 为测试工具包。
+- 执行入口：`apps/zeta-cli/src/index.ts`（bin `zeta`；根 `index.ts` 仅 re-export）；包分层为两个框架 → `agent`/`tui`/`deploy` facade → `packages/components/*` 子包；独立测试工具包已收敛，不设 `testing` 包。
 - 设计文档在 `docs/desgin/`（目录名就是 desgin），总入口 `docs/desgin/README.md`。MUST 以代码与 `scripts/` 的可执行检查为准；文档与代码冲突时补代码或改文档并写明理由，MUST NOT 保留两套口径。
 - 历史报告 MUST NOT 当作当前结论或宣称 40/40。
 - `.handoff/.gitignore` MUST 恒为单行 `*`
@@ -46,7 +46,7 @@
 ## 测试指南
 
 - `bunfig.toml` 全局 preload `scripts/test-preload.ts` 与 `@opentui/solid/preload`；TUI 用 `testRender` / `renderOnce` / `captureCharFrame`，无 UI 用 `--print` / `--headless`。
-- `@zeta-agent/testing` 提供 `createTestContext`、`assertQuiescent`、`assertNoResidue`、`replayConfig`、`observeDispose`、`faultInject`；语义验收用这些 API 而非 UI。
+- 不提供独立测试工具包：`@zeta-agent/testing` 命名空间已收敛，并由 `scripts/check-testing-namespace.mjs` 禁止重建；语义验收直接用 `bun:test` 对真实 context / 事件流断言，不再加一层包装。
 - 测试 MUST 走公共 API + 真实异步，MUST NOT 用 mock-only、空断言或多个 fake timer（authenticity 基线：mockOnlyFiles=0、emptyAssertionFiles=0、fakeTimerFiles≤1）。`quality-gates.config.json` 的 requiredMarkers 列出必带标记的测试文件，改动时 MUST 保留相应标记。
 - 零回归门：`bun test` 的 pass 数与文件数不得低于 283 / 51（可用 `--pass=` / `--files=` 调整），且核心包目录须出现在输出中。
 - 测试类别见 `quality-gates.config.json` 的 testCategories（unit/property/contract/e2e/pty/crash/sandbox/network/conformance）；阈值为棘轮下限，MUST NOT 下调。
