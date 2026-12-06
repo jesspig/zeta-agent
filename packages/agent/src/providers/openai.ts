@@ -1,4 +1,4 @@
-import type { AgentMessage, AgentStreamChunk, AgentStreamFn, AgentStreamRequest, AgentToolSchema } from "../facade";
+import type { AgentMessage, AgentStreamChunk, AgentStreamFn, AgentStreamRequest } from "../facade";
 import { doneChunk, errorChunk, httpError, incompleteStreamChunk, toToolParameters } from "./protocol";
 
 export interface OpenAiConfig {
