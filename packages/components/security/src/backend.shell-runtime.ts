@@ -74,5 +74,3 @@ export function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
 export function defaultSpawn(_platform: NodePlatform, launcher?: ProcessLauncher): SpawnImpl {
   return spawnFromLauncher(launcher ?? createNodeProcessLauncher());
 }
-
-/** 结构化文件/进程边界：所有文件 I/O 与进程生成都封装在此，工具层不持有宿主 I/O。 */

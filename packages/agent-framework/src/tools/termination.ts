@@ -1,27 +1,3 @@
-import type { Disposer } from "@zeta-agent/framework";
-import type { AgentMessage } from "../runtime/agent";
-import {
-  createToolResultMessage,
-  normalizeToolArgs,
-  shouldTerminateToolBatch,
-  toolInput,
-  toolName,
-  type JsonSchemaObject,
-  type JsonSchemaProperty,
-  type PipelineToolCall,
-  type PipelineToolResult,
-  type ToolBudgets,
-  type ToolCall as UnifiedToolCall,
-  type ToolCleanupContext,
-  type ToolCompletionSink,
-  type ToolInputSchema,
-  type ToolResult as UnifiedToolResult,
-  type ToolDeclarationDelta,
-  type ToolExecutionConfig,
-  type ToolExecutionMode,
-  type ToolRetryPolicy,
-} from "./types";
-
 export interface TerminationController {
   readonly signal: AbortSignal;
   readonly terminated: boolean;
@@ -51,5 +27,3 @@ export function createTerminationController(): TerminationController {
     },
   };
 }
-
-/** 旧流水线调用形状别名：tool/input 必填。 */
