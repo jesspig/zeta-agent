@@ -11,7 +11,7 @@ import {
 } from "@zeta-agent/agent-framework/plugins/keys";
 
 /** 只读视图：公共 getter 需要的 get/keys/values 全部来自 committed registry 快照。 */
-export interface RegistryView<T> {
+interface RegistryView<T> {
   get(name: string): T | undefined;
   keys(): readonly string[];
   values(): readonly T[];

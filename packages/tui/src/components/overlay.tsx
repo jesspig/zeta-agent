@@ -1,6 +1,6 @@
 import { useTheme } from "../theme-context";
 
-export interface ConfirmOverlayProps {
+interface ConfirmOverlayProps {
   readonly message: string;
   readonly onConfirm: () => void;
   readonly onCancel?: () => void;

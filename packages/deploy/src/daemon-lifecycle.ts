@@ -1,7 +1,7 @@
 import { createLeaseRenewer, type ControlFence, type ControlLease, type LeaseRenewer } from "./control-lease";
 import type { EventHub } from "./daemon-types";
 
-export interface DaemonLifecycleOptions {
+interface DaemonLifecycleOptions {
   readonly fence: ControlFence;
   readonly hub: EventHub;
   readonly owner: string;
@@ -18,7 +18,7 @@ export interface DaemonLifecycleOptions {
   onAfterRestart(generation: number): void | Promise<void>;
 }
 
-export interface DaemonLifecycleHandle {
+interface DaemonLifecycleHandle {
   readonly generation: number;
   readonly lease: ControlLease | undefined;
   readonly leaseActive: boolean;

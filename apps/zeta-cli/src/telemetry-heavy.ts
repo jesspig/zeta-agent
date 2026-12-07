@@ -1,6 +1,6 @@
 import type { ObjectTelemetry } from "@zeta-agent/framework";
 
-export interface TelemetryActivation {
+interface TelemetryActivation {
   readonly sink: ObjectTelemetry;
 }
 

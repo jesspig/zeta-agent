@@ -78,7 +78,7 @@ export function padToWidth(text: string, width: number): string {
   return `${text}${" ".repeat(padding)}`;
 }
 
-export interface StyledRunLike {
+interface StyledRunLike {
   readonly text: string;
 }
 

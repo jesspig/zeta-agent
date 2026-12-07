@@ -1,4 +1,4 @@
-export interface DeferredTelemetry {
+interface DeferredTelemetry {
   readonly started: boolean;
   readonly done: Promise<void>;
   start(): Promise<void>;

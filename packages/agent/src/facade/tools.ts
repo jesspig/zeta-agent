@@ -17,7 +17,7 @@ import { TOOL_DECISION_CODES } from "./types.stream";
 import type { AgentContext } from "./context";
 
 /** 兼容文本标记解析后，工具结果仅回传本地执行信息，不重新进入模型。 */
-export const NO_TOOL_RESULT = "";
+const NO_TOOL_RESULT = "";
 
 function decisionAuditName(decision: DecisionEnvelope): string {
   if (decision.verdict === "DENY") {

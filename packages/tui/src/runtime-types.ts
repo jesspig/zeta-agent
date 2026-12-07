@@ -14,7 +14,7 @@ export interface RuntimeMessage {
   readonly content: unknown;
 }
 
-export type CommandHandler = (command: string) => boolean | void | Promise<boolean | void>;
+type CommandHandler = (command: string) => boolean | void | Promise<boolean | void>;
 export type TuiThemeName = "system" | "dark" | "light";
 
 /** 模型选项：分列元数据供多列对齐展示。 */

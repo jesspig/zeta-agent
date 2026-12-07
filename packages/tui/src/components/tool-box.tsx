@@ -9,7 +9,7 @@ import {
   type ToolStateStatus,
 } from "../signal";
 
-export interface ToolBoxController {
+interface ToolBoxController {
   toggle(id: string): void;
   isExpanded(id: string): boolean;
 }
@@ -56,7 +56,7 @@ function backgroundFor(status: ToolStateStatus): string {
   return STATUS_BACKGROUND.error;
 }
 
-export type ResultTone = "success" | "error";
+type ResultTone = "success" | "error";
 
 /** 把 isError 归一为结果色调，供背景/图标复用。 */
 export function statusOfResult(result: { readonly isError: boolean }): ResultTone {
@@ -80,12 +80,12 @@ export function renderShell(shell: { readonly command: string; readonly exitCode
   return shell.exitCode === undefined || shell.exitCode === 0 ? head : `${head} (exit ${shell.exitCode})`;
 }
 
-export interface MediaResult {
+interface MediaResult {
   readonly mimeType: string;
   readonly bytes: Uint8Array;
 }
 
-export type ResolvedMedia =
+type ResolvedMedia =
   | { readonly kind: "image"; readonly mimeType: string; readonly bytes: Uint8Array }
   | { readonly kind: "text"; readonly text: string };
 
@@ -119,7 +119,7 @@ function resultText(state: ToolState): string {
   }
 }
 
-export interface ToolBoxProps {
+interface ToolBoxProps {
   readonly source: EventSource;
   readonly controller?: ToolBoxController;
   /** renderShell 扩展点：自定义 shell 工具的结果渲染。 */

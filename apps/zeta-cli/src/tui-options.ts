@@ -1,7 +1,7 @@
 import type { AgentUsageTelemetry, RuntimeResources, RuntimeTuiOptions, SubmitMode } from "@zeta-agent/tui";
 import type { Agent } from "@zeta-agent/agent";
 
-export interface TuiHostOptions {
+interface TuiHostOptions {
   readonly cwd?: string;
   readonly model?: string;
   readonly provider?: string;

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 export const CI_EVIDENCE_SCHEMA = "zeta-ci-evidence/1";
-export const CI_VERIFIER = "ci-evidence/1";
+const CI_VERIFIER = "ci-evidence/1";
 
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -128,7 +128,7 @@ export function readCiEvidence(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-export function verifyCiEvidenceFile(path, options = {}) {
+function verifyCiEvidenceFile(path, options = {}) {
   return verifyCiEvidence(readCiEvidence(path), options);
 }
 

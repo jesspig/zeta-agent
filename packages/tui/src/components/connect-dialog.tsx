@@ -5,7 +5,7 @@ import { clampWidth } from "./layout";
 
 const DEFAULT_WIDTH = 56;
 
-export interface ConnectDialogProps {
+interface ConnectDialogProps {
   readonly initialUrl?: string;
   readonly initialKey?: string;
   readonly onSubmit: (url: string, key: string) => void;

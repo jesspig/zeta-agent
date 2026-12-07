@@ -5,8 +5,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const reportsDir = join(root, "reports");
-export const evidenceDir = join(reportsDir, "evidence");
+const reportsDir = join(root, "reports");
+const evidenceDir = join(reportsDir, "evidence");
 
 export function run(command, args, options = {}) {
   const started = performance.now();

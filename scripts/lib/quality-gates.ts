@@ -2,8 +2,8 @@
  * T-26 质量门报告模型与去伪扫描。纯函数：所有 I/O 由 scripts/gate-*.mjs 在系统边界完成。
  */
 
-export type GateStatus = "pass" | "fail" | "skipped" | "unverified";
-export type GateCategory =
+type GateStatus = "pass" | "fail" | "skipped" | "unverified";
+type GateCategory =
   | "structure"
   | "tests"
   | "performance"
@@ -13,9 +13,9 @@ export type GateCategory =
   | "authenticity"
   | "pty";
 /** local 门必须在当前机器通过；cross-platform/network 门可如实标记 skipped 或 unverified。 */
-export type GateScope = "local" | "cross-platform" | "network";
+type GateScope = "local" | "cross-platform" | "network";
 
-export interface GateEvidence {
+interface GateEvidence {
   readonly kind: "command" | "file" | "measurement" | "config";
   readonly ref: string;
 }
@@ -43,7 +43,7 @@ export interface QualityReport {
   readonly gates: readonly GateResult[];
 }
 
-export interface GateSummary {
+interface GateSummary {
   readonly total: number;
   readonly pass: number;
   readonly fail: number;
@@ -134,7 +134,7 @@ export interface TestSource {
   readonly content: string;
 }
 
-export interface AuthenticityScan {
+interface AuthenticityScan {
   readonly files: number;
   readonly publicApiImports: number;
   readonly realAsyncFiles: number;
@@ -145,7 +145,7 @@ export interface AuthenticityScan {
   readonly emptyAssertionFiles: number;
 }
 
-export interface AuthenticityBaseline extends Omit<AuthenticityScan, "emptyAssertionFiles"> {
+interface AuthenticityBaseline extends Omit<AuthenticityScan, "emptyAssertionFiles"> {
   /**
    * 空断言文件数（T-08）：可选——显式声明才启用零容忍门（基线 0 且当前 0 才通过）；
    * 未声明时向后兼容旧基线（旧基线只约定其他计数）。
@@ -300,14 +300,14 @@ export function assertAuthenticityBaseline(
   }
 }
 
-export interface SbomComponent {
+interface SbomComponent {
   readonly name: string;
   readonly version: string;
   readonly integrity: string;
   readonly kind: "library";
 }
 
-export interface Sbom {
+interface Sbom {
   readonly schema: "zeta-sbom-1";
   readonly generatedFrom: string;
   readonly lockfileVersion: number;
@@ -387,13 +387,13 @@ export function parseSbomFromLockfile(lockText: string, source = "bun.lock"): Sb
   };
 }
 
-export interface ReleaseAgeInput {
+interface ReleaseAgeInput {
   readonly name: string;
   readonly version: string;
   readonly publishedAt: string | null;
 }
 
-export interface ReleaseAgeResult {
+interface ReleaseAgeResult {
   readonly checked: number;
   readonly skipped: number;
   readonly tooNew: readonly string[];
@@ -447,7 +447,7 @@ export interface PerfBudget {
   readonly maxTokenCost: number;
 }
 
-export interface PerfCheck {
+interface PerfCheck {
   readonly name: keyof PerfMetrics;
   readonly value: number;
   readonly limit: number;

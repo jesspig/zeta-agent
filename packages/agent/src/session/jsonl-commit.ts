@@ -2,13 +2,13 @@ import { closeSync, fsyncSync, openSync, writeSync } from "node:fs";
 import { SessionStoreError, type SessionFrame, type SessionStoreOptions } from "./store";
 import { serializeRecords, type JsonlRecord } from "./jsonl-parse";
 
-export interface JsonlCommitOptions {
+interface JsonlCommitOptions {
   readonly path: string;
   readonly faults?: SessionStoreOptions["faults"];
   readonly idFactory: () => string;
 }
 
-export interface JsonlCommitHandle {
+interface JsonlCommitHandle {
   commit(batch: readonly SessionFrame[]): Promise<void>;
   appendRecord(record: JsonlRecord): void;
 }

@@ -18,7 +18,7 @@ import type { EditorHandle, SubmitMode } from "./editor-state";
 export type { EditorHandle, SubmitMode, FollowUpEntry, FollowUpQueue } from "./editor-state";
 export { resolveSubmitMode, enqueueFollowUp, createFollowUpQueue, drainQueue, createEditorState } from "./editor-state";
 
-export interface ZetaEditorProps {
+interface ZetaEditorProps {
   readonly onSubmit?: (text: string, mode?: SubmitMode) => boolean | void | Promise<boolean | void>;
   /** 区分 steer / follow-up 的提交入口；缺省时两种模式都回落到 onSubmit。 */
   readonly onSubmitWithMode?: (text: string, mode: SubmitMode) => boolean | void | Promise<boolean | void>;

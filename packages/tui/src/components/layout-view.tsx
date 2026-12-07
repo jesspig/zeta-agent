@@ -1,6 +1,6 @@
 import type { JSX } from "@opentui/solid";
 
-export interface ViewportLayoutProps {
+interface ViewportLayoutProps {
   /** 上方可滚对话区：消息列表或回退帧。 */
   readonly transcript: JSX.Element;
   /** 下方固定停靠区：工作指示器 + 编辑器 + footer。 */

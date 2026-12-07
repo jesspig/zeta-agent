@@ -10,7 +10,7 @@ export function graphemeSafeTruncate(text: string, maxGraphemes: number): string
   return parts.slice(0, Math.max(0, maxGraphemes)).join("");
 }
 
-export interface KillRing {
+interface KillRing {
   kill(text: string): void;
   yank(): string | null;
   yankPop(): string | null;
@@ -43,7 +43,7 @@ export function killRing(): KillRing {
   };
 }
 
-export interface UndoStack {
+interface UndoStack {
   record(value: string): void;
   undo(): string | null;
   redo(): string | null;
@@ -85,7 +85,7 @@ export function foldLargePaste(text: string, id: number): string {
   return formatPasteBlock(id, lines.length - 10);
 }
 
-export interface FoldedPaste {
+interface FoldedPaste {
   readonly text: string;
   readonly blocks: readonly { readonly id: number; readonly content: string }[];
 }

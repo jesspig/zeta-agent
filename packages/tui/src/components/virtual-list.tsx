@@ -1,7 +1,7 @@
 import { For, createMemo, type JSX } from "solid-js";
 import { createVariableLayout, visibleRange } from "../virtual";
 
-export interface VirtualListProps<T> {
+interface VirtualListProps<T> {
   readonly items: readonly T[];
   readonly estimateHeight: (item: T, index: number) => number;
   readonly viewportHeight: number;

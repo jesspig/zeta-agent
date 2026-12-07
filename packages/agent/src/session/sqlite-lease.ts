@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createFrameId, SessionStoreError, type CasSessionLease, type SessionStoreOptions } from "./store";
 import { classify } from "./sqlite-schema";
 
-export interface SqliteLeaseOptions {
+interface SqliteLeaseOptions {
   readonly db: Database;
   readonly faults?: SessionStoreOptions["faults"];
   readonly leaseOwner: string;
@@ -11,7 +11,7 @@ export interface SqliteLeaseOptions {
   readonly now: () => number;
 }
 
-export interface SqliteLeaseHandle {
+interface SqliteLeaseHandle {
   acquireLeaseWithFault(): Promise<CasSessionLease>;
   releaseLease(): void;
   current(): CasSessionLease | undefined;

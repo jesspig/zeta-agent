@@ -18,7 +18,7 @@ const EFFORT_LABELS: Readonly<Record<string, string>> = {
   xhigh: "Extra High",
 };
 
-export interface ModelPickerProps {
+interface ModelPickerProps {
   readonly models: readonly RuntimeModelOption[];
   readonly current: string | undefined;
   readonly effort: string | undefined;

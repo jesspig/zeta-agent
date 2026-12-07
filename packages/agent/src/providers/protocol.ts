@@ -9,7 +9,7 @@ function numeric(record: Record<string, unknown>, ...keys: readonly string[]): n
   return undefined;
 }
 
-export function normalizeUsage(value: unknown): AgentUsage | undefined {
+function normalizeUsage(value: unknown): AgentUsage | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const record = value as Record<string, unknown>;
   const inputTokens = numeric(record, "input_tokens", "inputTokens", "prompt_tokens", "promptTokenCount");

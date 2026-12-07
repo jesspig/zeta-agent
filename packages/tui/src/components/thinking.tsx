@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { useKeyboard } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 
-export interface ThinkingBlockProps {
+interface ThinkingBlockProps {
   readonly text: string;
   readonly expanded: boolean;
 }

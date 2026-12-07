@@ -7,7 +7,7 @@ import {
   type SecretBroker,
 } from "@zeta-agent/security";
 
-export const ENV_KEY_BY_PROVIDER: Readonly<Record<string, string>> = Object.freeze({
+const ENV_KEY_BY_PROVIDER: Readonly<Record<string, string>> = Object.freeze({
   openai: "OPENAI_API_KEY",
   "openai-responses": "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
@@ -18,7 +18,7 @@ export const ENV_KEY_BY_PROVIDER: Readonly<Record<string, string>> = Object.free
   deepseek: "DEEPSEEK_API_KEY",
 });
 
-export function resolveApiKey(provider: string, explicit?: string): string {
+function resolveApiKey(provider: string, explicit?: string): string {
   if (explicit !== undefined && explicit.length > 0) return explicit;
   const envName = ENV_KEY_BY_PROVIDER[provider] ?? "ZETA_API_KEY";
   const fromEnv = process.env[envName] ?? process.env.ZETA_API_KEY;
@@ -33,7 +33,7 @@ export function resolveApiKey(provider: string, explicit?: string): string {
  * 凭据只进 header：旧式查询名 key / x-goog-api-key 映射为 x-goog-api-key 头，
  * 绝不拼进 URL（URL 会进入日志、重定向来源与缓存）。
  */
-export function withCredentialBoundary(
+function withCredentialBoundary(
   vault: CredentialVault,
   placeholder: Placeholder,
   broker: SecretBroker,
@@ -54,7 +54,7 @@ export function withCredentialBoundary(
   return boundary;
 }
 
-export interface ProviderCredentialConfig {
+interface ProviderCredentialConfig {
   readonly provider: string;
   readonly apiKey?: string;
   readonly credentialVault?: CredentialVault;
@@ -62,7 +62,7 @@ export interface ProviderCredentialConfig {
   readonly credentialBoundary?: CredentialBoundaryRef;
 }
 
-export interface ResolvedCredential {
+interface ResolvedCredential {
   /** provider 可见的 key；broker 模式下只是占位符。 */
   readonly apiKey: string;
   /** 唯一允许 provider 使用的 fetch；真实凭据只在此边界注入。 */

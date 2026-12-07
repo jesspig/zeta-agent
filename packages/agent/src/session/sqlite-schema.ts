@@ -23,7 +23,7 @@ export function createDirectory(path: string): void {
   mkdirSync(dirname(path), { recursive: true });
 }
 
-export function setMeta(db: Database, key: string, value: string): void {
+function setMeta(db: Database, key: string, value: string): void {
   db.query("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
     key,
     value

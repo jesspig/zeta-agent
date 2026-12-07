@@ -44,7 +44,7 @@ export function verifyCapabilityMatrix(root = ROOT) {
 /**
  * T-34：校验逐 ID 建议映射——165 条全有状态；无孤儿/重复；已实现条目必须有真实代码锚点。
  */
-export function verifySuggestionMap(root = ROOT) {
+function verifySuggestionMap(root = ROOT) {
   const file = join(root, "docs/desgin/delivery/research-suggestion-map.json");
   if (!existsSync(file)) return { ok: false, detail: `建议映射不存在: ${file}` };
   let doc;

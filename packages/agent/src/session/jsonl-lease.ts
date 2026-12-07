@@ -8,7 +8,7 @@ import {
   type SessionStoreOptions,
 } from "./store";
 
-export interface JsonlLeaseOptions {
+interface JsonlLeaseOptions {
   readonly path: string;
   readonly leaseOwner: string;
   readonly leaseTtlMs: number;
@@ -17,7 +17,7 @@ export interface JsonlLeaseOptions {
   readonly faults?: SessionStoreOptions["faults"];
 }
 
-export interface JsonlLeaseHandle {
+interface JsonlLeaseHandle {
   acquireLeaseWithFault(): Promise<CasSessionLease>;
   releaseLease(): void;
   current(): CasSessionLease | undefined;

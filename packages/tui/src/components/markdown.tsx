@@ -13,7 +13,7 @@ export function markdownPlain(source: string): string {
     .join("\n");
 }
 
-export interface MarkdownContentProps {
+interface MarkdownContentProps {
   readonly content: string;
   readonly width?: number | string;
 }
@@ -46,7 +46,7 @@ export function MarkdownContent(props: MarkdownContentProps) {
   );
 }
 
-export interface CodeContentProps {
+interface CodeContentProps {
   readonly content: string;
   readonly filetype?: string;
 }

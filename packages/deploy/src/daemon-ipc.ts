@@ -3,7 +3,7 @@ import { RPC_ERROR_CODES, type RpcRequest, type RpcResponse } from "./rpc";
 import type { TokenVerifier } from "./token";
 import type { IpcClient, IpcSocket } from "./daemon-types";
 
-export interface IpcGatewayOptions {
+interface IpcGatewayOptions {
   readonly verifier: TokenVerifier;
   generation(): number;
   readonly owner: string;
@@ -13,7 +13,7 @@ export interface IpcGatewayOptions {
   onRpc(request: RpcRequest): Promise<RpcResponse>;
 }
 
-export interface IpcGateway {
+interface IpcGateway {
   readonly count: number;
   data(socket: IpcSocket, data: Uint8Array): void;
   close(socket: IpcSocket): void;

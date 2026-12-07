@@ -36,7 +36,7 @@ export interface TranscriptResources {
   readonly skills?: readonly string[];
 }
 
-export interface TranscriptProps {
+interface TranscriptProps {
   readonly source: EventSource;
   readonly initialMessages?: readonly AgentMessage[];
   readonly cwd?: string;
@@ -50,14 +50,14 @@ export interface TranscriptProps {
 }
 
 /** 长会话行高估计：条目文本 + 容器边距；上限防止单个巨型工具输出撑爆窗口计算。 */
-export function estimateEntryHeight(entry: TimelineEntry, width: number): number {
+function estimateEntryHeight(entry: TimelineEntry, width: number): number {
   const text = entry.kind === "tool" ? `${entry.name} ${JSON.stringify(entry.args ?? {})}` : JSON.stringify(entry);
   const chrome = entry.kind === "user" || entry.kind === "tool" ? 3 : 1;
   return estimateTextHeight(text, width) + chrome;
 }
 
 /** 一行样式化文本：run → span，保留主题 token 与粗斜体属性。 */
-export function StyledLineText(props: { readonly line: StyledLine }) {
+function StyledLineText(props: { readonly line: StyledLine }) {
   const theme = useTheme();
   return (
     <text>
