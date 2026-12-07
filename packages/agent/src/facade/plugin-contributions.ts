@@ -14,22 +14,11 @@ import { registryView } from "./contribution-context";
 import type { WrapRegistrationOptions, TaskRegistrationOptions, PluginInstallation, PluginReviewRecord } from "./types.plugin";
 import { createEventBus, createPluginInvocationGate, extensionSourceOf, isIsolatedPlugin } from "./plugin-review";
 
-interface RunLease {
-  readonly generation: number;
-  readonly controller: AbortController;
-  promise: Promise<readonly import("@zeta-agent/agent-framework").AgentMessage[]>;
-}
-
 interface PluginToolEntry {
   readonly tool: import("@zeta-agent/agent-framework").PluginTool;
   readonly token: object;
   readonly meta: import("@zeta-agent/agent-framework").ContributionContext;
   readonly dispose: () => void;
-}
-
-interface AfterHookAccumulator {
-  readonly event: import("@zeta-agent/agent-framework").AgentEvent;
-  readonly overrides: Record<string, unknown>;
 }
 
 interface FrozenService {

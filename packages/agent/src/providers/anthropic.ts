@@ -1,7 +1,8 @@
 import type { AgentStreamChunk, AgentStreamRequest } from "../facade";
 import { doneChunk, errorChunk, httpError, incompleteStreamChunk } from "./protocol";
+import { readSsePayloads } from "./sse-frames";
 
-export function toAnthropicContent(message: AgentStreamRequest["messages"][number]): unknown {
+function toAnthropicContent(message: AgentStreamRequest["messages"][number]): unknown {
   if (message.role === "toolResult") {
     return [{
       type: "tool_result",
@@ -24,7 +25,7 @@ export function toAnthropicContent(message: AgentStreamRequest["messages"][numbe
   return typeof message.content === "string" ? message.content : JSON.stringify(message.content);
 }
 
-export function toAnthropicTools(tools: AgentStreamRequest["tools"]): unknown[] | undefined {
+function toAnthropicTools(tools: AgentStreamRequest["tools"]): unknown[] | undefined {
   if (tools === undefined || tools.length === 0) return undefined;
   return tools.map((schema) => ({
     name: schema.name,
@@ -61,70 +62,52 @@ export async function* parseAnthropicSse(
   body: ReadableStream<Uint8Array>,
   startedAt: number,
 ): AsyncIterableIterator<AgentStreamChunk> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let responseId: string | undefined;
   let usage: unknown;
   let stopReason = "stop";
   let completed = false;
   const blocks = new Map<number, { id?: string; name: string; json: string }>();
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        for (const line of frame.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload.length === 0) continue;
-          let event: AnthropicEvent;
-          try { event = JSON.parse(payload) as AnthropicEvent; } catch { continue; }
-          if (event.type === "message_start") {
-            if (typeof event.message?.id === "string") responseId = event.message.id;
-            if (event.message?.usage !== undefined) usage = event.message.usage;
-          } else if (event.type === "message_delta") {
-            if (event.usage !== undefined) usage = { ...(typeof usage === "object" && usage !== null ? usage : {}), ...event.usage };
-            if (typeof event.delta?.stop_reason === "string") stopReason = event.delta.stop_reason;
-          } else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
-            blocks.set(event.index ?? blocks.size, { id: event.content_block.id, name: event.content_block.name ?? "", json: "" });
-          } else if (event.type === "content_block_delta") {
-            const delta = event.delta;
-            if (delta?.type === "text_delta" && typeof delta.text === "string") yield delta.text;
-            else if (delta?.type === "thinking_delta" && typeof delta.thinking === "string") yield { type: "reasoning", text: delta.thinking };
-            else if (delta?.type === "input_json_delta" && typeof delta.partial_json === "string") {
-              const block = blocks.get(event.index ?? 0);
-              if (block !== undefined) block.json += delta.partial_json;
-            }
-          } else if (event.type === "content_block_stop") {
-            const block = blocks.get(event.index ?? 0);
-            if (block !== undefined && block.name.length > 0) {
-              yield { type: "tool_call", id: block.id, name: block.name, arguments: block.json };
-              blocks.delete(event.index ?? 0);
-            }
-          } else if (event.type === "error") {
-            yield errorChunk({ code: event.error?.type ?? "unknown", message: `ANTHROPIC_ERROR ${event.error?.type ?? "unknown"}`, provider: "anthropic", responseId });
-            return;
-          } else if (event.type === "message_stop") {
-            completed = true;
-            yield doneChunk(stopReason === "max_tokens" ? "length" : stopReason === "end_turn" || stopReason === "stop_sequence" ? "stop" : "error", { usage, responseId, startedAt });
-            return;
-          }
-        }
+
+  for await (const payload of readSsePayloads(body)) {
+    let event: AnthropicEvent;
+    try { event = JSON.parse(payload) as AnthropicEvent; } catch { continue; }
+    if (event.type === "message_start") {
+      if (typeof event.message?.id === "string") responseId = event.message.id;
+      if (event.message?.usage !== undefined) usage = event.message.usage;
+    } else if (event.type === "message_delta") {
+      if (event.usage !== undefined) usage = { ...(typeof usage === "object" && usage !== null ? usage : {}), ...event.usage };
+      if (typeof event.delta?.stop_reason === "string") stopReason = event.delta.stop_reason;
+    } else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
+      blocks.set(event.index ?? blocks.size, { id: event.content_block.id, name: event.content_block.name ?? "", json: "" });
+    } else if (event.type === "content_block_delta") {
+      const delta = event.delta;
+      if (delta?.type === "text_delta" && typeof delta.text === "string") yield delta.text;
+      else if (delta?.type === "thinking_delta" && typeof delta.thinking === "string") yield { type: "reasoning", text: delta.thinking };
+      else if (delta?.type === "input_json_delta" && typeof delta.partial_json === "string") {
+        const block = blocks.get(event.index ?? 0);
+        if (block !== undefined) block.json += delta.partial_json;
       }
+    } else if (event.type === "content_block_stop") {
+      const block = blocks.get(event.index ?? 0);
+      if (block !== undefined && block.name.length > 0) {
+        yield { type: "tool_call", id: block.id, name: block.name, arguments: block.json };
+        blocks.delete(event.index ?? 0);
+      }
+    } else if (event.type === "error") {
+      yield errorChunk({ code: event.error?.type ?? "unknown", message: `ANTHROPIC_ERROR ${event.error?.type ?? "unknown"}`, provider: "anthropic", responseId });
+      return;
+    } else if (event.type === "message_stop") {
+      completed = true;
+      yield doneChunk(stopReason === "max_tokens" ? "length" : stopReason === "end_turn" || stopReason === "stop_sequence" ? "stop" : "error", { usage, responseId, startedAt });
+      return;
     }
-    yield completed
-      ? doneChunk(stopReason === "max_tokens" ? "length" : "stop", { usage, responseId, startedAt })
-      : incompleteStreamChunk("anthropic", { responseId, startedAt });
-  } finally {
-    reader.releaseLock();
   }
+  yield completed
+    ? doneChunk(stopReason === "max_tokens" ? "length" : "stop", { usage, responseId, startedAt })
+    : incompleteStreamChunk("anthropic", { responseId, startedAt });
 }
 
-export interface AnthropicAdapterConfig {
+interface AnthropicAdapterConfig {
   readonly baseUrl: string;
   readonly apiKey: string;
   readonly model: string;

@@ -1,5 +1,6 @@
 import type { AgentStreamChunk, AgentStreamRequest } from "../facade";
 import { doneChunk, errorChunk, httpError, incompleteStreamChunk } from "./protocol";
+import { readSsePayloads } from "./sse-frames";
 
 function googleResponseValue(content: unknown): unknown {
   if (content === undefined || content === null) return {};
@@ -7,7 +8,7 @@ function googleResponseValue(content: unknown): unknown {
   return content;
 }
 
-export function toGoogleContents(messages: ReadonlyArray<AgentStreamRequest["messages"][number]>): unknown[] {
+function toGoogleContents(messages: ReadonlyArray<AgentStreamRequest["messages"][number]>): unknown[] {
   const contents: unknown[] = [];
   let responses: unknown[] = [];
   const flushResponses = (): void => {
@@ -73,61 +74,43 @@ export async function* parseGoogleSse(
   body: ReadableStream<Uint8Array>,
   startedAt: number,
 ): AsyncIterableIterator<AgentStreamChunk> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let responseId: string | undefined;
   let usage: unknown;
   let finishReason: string | undefined;
   let callSeq = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        for (const line of frame.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload.length === 0) continue;
-          let event: GoogleEvent;
-          try { event = JSON.parse(payload) as GoogleEvent; } catch { continue; }
-          responseId = event.responseId ?? responseId;
-          usage = event.usageMetadata ?? usage;
-          for (const candidate of event.candidates ?? []) {
-            finishReason = candidate.finishReason ?? finishReason;
-            for (const part of candidate.content?.parts ?? []) {
-              if (typeof part.text === "string" && part.text.length > 0) {
-                yield part.thought === true ? { type: "reasoning", text: part.text } : part.text;
-              }
-              if (part.functionCall !== undefined && typeof part.functionCall.name === "string") {
-                callSeq += 1;
-                yield {
-                  type: "tool_call",
-                  id: `google-call-${callSeq}`,
-                  name: part.functionCall.name,
-                  arguments: JSON.stringify(part.functionCall.args ?? {}),
-                };
-              }
-            }
-          }
+
+  for await (const payload of readSsePayloads(body)) {
+    let event: GoogleEvent;
+    try { event = JSON.parse(payload) as GoogleEvent; } catch { continue; }
+    responseId = event.responseId ?? responseId;
+    usage = event.usageMetadata ?? usage;
+    for (const candidate of event.candidates ?? []) {
+      finishReason = candidate.finishReason ?? finishReason;
+      for (const part of candidate.content?.parts ?? []) {
+        if (typeof part.text === "string" && part.text.length > 0) {
+          yield part.thought === true ? { type: "reasoning", text: part.text } : part.text;
+        }
+        if (part.functionCall !== undefined && typeof part.functionCall.name === "string") {
+          callSeq += 1;
+          yield {
+            type: "tool_call",
+            id: `google-call-${callSeq}`,
+            name: part.functionCall.name,
+            arguments: JSON.stringify(part.functionCall.args ?? {}),
+          };
         }
       }
     }
-    if (finishReason === undefined) {
-      yield incompleteStreamChunk("google", { responseId, startedAt });
-    } else {
-      const stopReason = finishReason === "MAX_TOKENS" ? "length" : finishReason === "STOP" ? "stop" : "error";
-      yield doneChunk(stopReason, { usage, responseId, startedAt });
-    }
-  } finally {
-    reader.releaseLock();
+  }
+  if (finishReason === undefined) {
+    yield incompleteStreamChunk("google", { responseId, startedAt });
+  } else {
+    const stopReason = finishReason === "MAX_TOKENS" ? "length" : finishReason === "STOP" ? "stop" : "error";
+    yield doneChunk(stopReason, { usage, responseId, startedAt });
   }
 }
 
-export interface GoogleAdapterConfig {
+interface GoogleAdapterConfig {
   readonly baseUrl: string;
   readonly apiKey: string;
   readonly model: string;

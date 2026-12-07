@@ -18,6 +18,7 @@ import {
   verifyArtifactBytes,
   verifyArtifactManifest,
 } from "../packages/deploy/src/index.ts";
+import { defaultRunGit } from "./lib/git.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const RELEASE_SCHEMA = "zeta-release/2";
@@ -63,7 +64,7 @@ export function verifySbomShape(reportPath) {
   };
 }
 
-export function verifyRunbook(path) {
+function verifyRunbook(path) {
   if (!existsSync(path)) return { ok: false, detail: `runbook 不存在: ${path}` };
   const text = readFileSync(path, "utf8");
   const required = ["## 安装", "## 升级", "## 回滚", "release-check", "smoke-local"];
@@ -127,15 +128,7 @@ function checkVersion(root, expected) {
   return { id: "version", status: ok ? "pass" : "fail", detail: `exit=${result.status} output=${output}` };
 }
 
-export function defaultRunGit(root = ROOT) {
-  return (args) => {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8", shell: false });
-    if (result.error !== undefined || result.status !== 0) {
-      throw new Error(`GIT_FAILED: ${args.join(" ")} (${result.error?.message ?? result.stderr?.trim() ?? result.status})`);
-    }
-    return result.stdout;
-  };
-}
+export { defaultRunGit };
 
 export function parseReleaseArgs(argv = []) {
   let baseline;

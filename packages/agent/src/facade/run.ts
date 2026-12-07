@@ -31,7 +31,7 @@ const TURN_CONTINUE_DECISION = { action: "continue" } as const;
 const TURN_END_DECISION = { action: "end" } as const;
 
 /** 从真实工具声明投影 provider schema：builtin、插件、loadout 与 MCP 共用同一来源。 */
-export function toToolSchema(tool: PluginTool): AgentToolSchema {
+function toToolSchema(tool: PluginTool): AgentToolSchema {
   return {
     name: tool.name,
     description: tool.description ?? tool.name,
@@ -83,11 +83,6 @@ export function providerToolSchemas(ctx: AgentContext): AgentToolSchema[] {
   for (const entry of ctx.pluginTools.values()) add(entry.tool);
   for (const tool of ctx.declaredLoadout.values()) add(tool);
   return [...schemas.values()];
-}
-
-/** 把已拼接的文本投影为 message_update 所需的流式部分快照。 */
-function textSnapshot(content: string): AssistantMessageEvent {
-  return { type: "text_delta", delta: content };
 }
 
 export function startRun(ctx: AgentContext, userText: string | undefined, externalSignal?: AbortSignal): Promise<RunResult> {

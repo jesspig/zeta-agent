@@ -13,7 +13,7 @@ export interface FooterMetrics {
   readonly costUsd: number;
 }
 
-export interface FooterViewProps {
+interface FooterViewProps {
   readonly model: string;
   readonly status: string;
   readonly budget: ContextBudget;
@@ -82,27 +82,14 @@ function isHighFidelity(props: FooterViewProps): boolean {
   return props.model !== "__compact__";
 }
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-/** 从 .git/HEAD 读取当前分支名（无子进程），失败时返回 undefined。 */
-function detectBranch(pwd: string | undefined): string | undefined {
-  if (!pwd) return undefined;
-  try {
-    const head = readFileSync(join(pwd, ".git", "HEAD"), "utf8").trim();
-    const match = /^ref: refs\/heads\/(.+)$/.exec(head);
-    return match?.[1];
-  } catch {
-    return undefined;
-  }
-}
+import { detectGitBranch } from "../git-branch";
 
 export function FooterView(props: FooterViewProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
   const width = () => Math.max(20, dimensions().width);
   const hiFi = () => isHighFidelity(props);
-  const branch = () => props.branch ?? detectBranch(props.pwd);
+  const branch = () => props.branch ?? detectGitBranch(props.pwd);
 
   const statusLabel = () => STATUS_TEXT[props.status] ?? props.status;
 

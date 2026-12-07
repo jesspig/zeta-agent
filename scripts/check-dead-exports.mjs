@@ -20,7 +20,6 @@ if (rootIndex >= 0) {
 const root = rootIndex >= 0 ? resolve(process.cwd(), args[rootIndex + 1]) : scriptRoot;
 const baselinePath = join(root, "scripts", "dead-export-baseline.json");
 const allowlistPath = join(root, "scripts", "export-allowlist.json");
-const ROOTS = ["packages", "apps", "scripts"];
 const SKIP_DIRS = new Set(["node_modules", "dist", ".turbo", ".git", ".handoff", ".worktrees"]);
 const EXT = /\.(ts|tsx|mjs|js)$/;
 const IS_TEST = /\.(spec|test)\.(ts|tsx|mjs|js)$/;

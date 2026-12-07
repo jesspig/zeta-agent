@@ -7,7 +7,8 @@ import {
 } from "./lib/quality-gates.ts";
 import { readConfig, root, run, writeJson } from "./gate-lib.mjs";
 
-const config = readConfig();
+// 提前读取以在配置缺失时失败关闭；值由各 gate 按需使用。
+readConfig();
 const order = ["structure", "tests", "security", "performance", "authenticity", "platform", "pty", "supply-chain"];
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.split("=")[1];
 const selected = only === undefined ? order : order.filter((name) => name === only);
