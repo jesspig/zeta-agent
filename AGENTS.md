@@ -48,7 +48,7 @@
 - `bunfig.toml` 全局 preload `scripts/test-preload.ts` 与 `@opentui/solid/preload`；TUI 用 `testRender` / `renderOnce` / `captureCharFrame`，无 UI 用 `--print` / `--headless`。
 - 不提供独立测试工具包：`@zeta-agent/testing` 命名空间已收敛，并由 `scripts/check-testing-namespace.mjs` 禁止重建；语义验收直接用 `bun:test` 对真实 context / 事件流断言，不再加一层包装。
 - 测试 MUST 走公共 API + 真实异步，MUST NOT 用 mock-only、空断言或多个 fake timer（authenticity 基线：mockOnlyFiles=0、emptyAssertionFiles=0、fakeTimerFiles≤1）。`quality-gates.config.json` 的 requiredMarkers 列出必带标记的测试文件，改动时 MUST 保留相应标记。
-- 零回归门：`bun test` 的 pass 数与文件数不得低于 283 / 51（可用 `--pass=` / `--files=` 调整），且核心包目录须出现在输出中。
+- 零回归门：`bun test` 的 pass 数与文件数不得低于 283 / 51（可用 `--pass=` / `--files=` 调整），且核心包测试须确实执行（`check-zero-regression` 解析 JUnit 报告中的 `packages/...` 目录，不依赖控制台字符串）。
 - 测试类别见 `quality-gates.config.json` 的 testCategories（unit/property/contract/e2e/pty/crash/sandbox/network/conformance）；阈值为棘轮下限，MUST NOT 下调。
 - 能力状态 MUST 区分 active/partial/degraded/disabled/unsupported/pending；partial ≠ active，skipped ≠ pass，emulated ≠ native pass；组件存在或显式可注入 ≠ 默认启用 ≠ 验收通过。
 
