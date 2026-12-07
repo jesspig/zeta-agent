@@ -144,7 +144,7 @@ export function createGrpcRemoteClient(
     address,
     protoDigest,
     invoke(method, params) {
-      return new Promise<GrpcInvokeResult>((resolve, reject) => {
+      return new Promise<GrpcInvokeResult>((resolve) => {
         client.Invoke(
           {
             token: options.token,

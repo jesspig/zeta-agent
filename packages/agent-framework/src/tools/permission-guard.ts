@@ -22,6 +22,14 @@ const RANK: Readonly<Record<PermissionBehavior, number>> = {
   DENY: 3,
 };
 
+/** 取更严的一侧；同级保留带 reason 的一侧，保证拒绝原因不被静默丢弃。 */
+export function stricterOf(left: PermissionVerdict, right: PermissionVerdict): PermissionVerdict {
+  if (RANK[right.behavior] !== RANK[left.behavior]) {
+    return RANK[right.behavior] > RANK[left.behavior] ? right : left;
+  }
+  return right.reason !== undefined ? right : left;
+}
+
 export function createPermissionGuard(): PermissionGuard {
   return {
     /**

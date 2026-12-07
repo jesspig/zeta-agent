@@ -52,6 +52,15 @@ function isAgentRunErrorCode(value: unknown): value is AgentRunErrorCode {
     || value === AGENT_ERROR_CODES.RUN_FAILED;
 }
 
+/** 工具参数按 JSON 解析；流式拼装中途失败时退回空对象，由工具实现自行拒绝。 */
+function parseToolArguments(raw: string | undefined): unknown {
+  try {
+    return JSON.parse(raw ?? "{}") as unknown;
+  } catch {
+    return {};
+  }
+}
+
 /** 错误分类只读结构化字段；message 文本永不参与判定。 */
 function toRunError(error: unknown, fallback: AgentRunErrorCode): AgentRunError {
   if (typeof error === "object" && error !== null) {
@@ -285,12 +294,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       if (stopReason !== "error" && stopReason !== "aborted") {
         for (const call of streamedCalls) {
           const id = call.id ?? `call-${toolCalls.length + 1}`;
-          let args: unknown = {};
-          try {
-            args = JSON.parse(call.arguments ?? "{}") as unknown;
-          } catch {
-            // 参数流式拼装失败时按空对象处理，由工具实现拒绝。
-          }
+          const args = parseToolArguments(call.arguments);
           toolCalls.push({ id, name: call.name, args });
           records.push({ id, name: call.name, arguments: call.arguments ?? JSON.stringify(args) });
         }
@@ -300,12 +304,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
           for (const match of content.matchAll(TOOL_MARKER_RE)) {
             const name = match[1];
             if (name === undefined) continue;
-            let args: unknown = {};
-            try {
-              args = JSON.parse(match[2] ?? "{}") as unknown;
-            } catch {
-              // 参数非法时按空对象处理，由工具实现决定如何拒绝。
-            }
+            const args = parseToolArguments(match[2]);
             const id = `call-${toolCalls.length + 1}`;
             toolCalls.push({ id, name, args });
             records.push({ id, name, arguments: match[2] ?? "{}" });

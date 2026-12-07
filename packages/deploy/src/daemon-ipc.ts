@@ -37,7 +37,7 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
     }
   }
 
-  function drop(socket: IpcSocket, client: IpcClient): void {
+  function drop(socket: IpcSocket): void {
     clients.delete(socket);
     try {
       socket.end();
@@ -49,7 +49,7 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
   function unauthorized(socket: IpcSocket, client: IpcClient): void {
     client.authFailures += 1;
     send(socket, { kind: "error", error: "UNAUTHORIZED" });
-    if (client.authFailures >= maxAuthFailures) drop(socket, client);
+    if (client.authFailures >= maxAuthFailures) drop(socket);
   }
 
   function handleFrame(socket: IpcSocket, client: IpcClient, raw: string): void {
@@ -126,7 +126,7 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
       }
       client.bufferedBytes += data.byteLength;
       if (client.bufferedBytes > maxBufferBytes) {
-        drop(socket, client);
+        drop(socket);
         return;
       }
       client.buffer += client.decoder.decode(data, { stream: true });
@@ -138,7 +138,7 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
         index = client.buffer.indexOf("\n");
         if (line.length === 0) continue;
         if (Buffer.byteLength(line, "utf8") > maxBufferBytes) {
-          drop(socket, client);
+          drop(socket);
           return;
         }
         handleFrame(socket, client, line);
@@ -158,11 +158,11 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
     },
     sweep(now, idleMs) {
       for (const [socket, client] of clients) {
-        if (now - client.lastSeen > idleMs) drop(socket, client);
+        if (now - client.lastSeen > idleMs) drop(socket);
       }
     },
     clear() {
-      for (const [socket, client] of clients) drop(socket, client);
+      for (const socket of clients.keys()) drop(socket);
       clients.clear();
     },
   };

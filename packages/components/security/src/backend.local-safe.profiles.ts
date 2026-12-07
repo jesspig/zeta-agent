@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-
 import {
   assertOperation,
   createStructuredExecutionBackend,
@@ -19,6 +17,7 @@ import {
   type StructuredResult,
   type StructuredShellBackend,
 } from "./backend";
+import { ALL_ACTIVE_OPERATIONS } from "./backend.types";
 import { confinedPath } from "./path-boundary";
 import type { LocalSafeBackendOptions } from "./backend.local-safe.types";
 import { legacyFailResult } from "./backend.local-safe.errors";
@@ -240,22 +239,12 @@ export interface StructuredRecordingOptions {
 export function createStructuredRecordingBackend(options: StructuredRecordingOptions = {}): StructuredExecutionBackend {
   const evidenceLog: BackendEvidence[] = [];
   const local = createLocalSafeBackend({ allowedDirectories: options.allowedDirectories ?? [] });
-  const operations: OperationCapabilityReport = {
-    operations: {
-      "file.read": "active",
-      "file.list": "active",
-      "file.write": "active",
-      "file.applyPatch": "active",
-      "shell.start": "active",
-      "session.open": "active",
-      cleanup: "active",
-    },
-  };
+  const operations: OperationCapabilityReport = ALL_ACTIVE_OPERATIONS;
   const gated = createGatedStructuredBackend({
     name: "structured-recording-backend",
     operations,
     evidence: evidenceLog,
-    authorize: async (operation, target) => {
+    authorize: async (_operation, target) => {
       void target;
       if (options.runThrow !== undefined) throw options.runThrow;
       const exitCode = options.runExitCode ?? 0;
