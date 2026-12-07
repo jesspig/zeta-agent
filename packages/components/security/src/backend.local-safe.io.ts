@@ -26,7 +26,7 @@ import type { LocalSafeContext } from "./backend.local-safe.context";
 import { sameSnapshot } from "./path-boundary";
 
 export function createLocalSafeIO(ctx: LocalSafeContext) {
-  const { options, allowed, name, now, operations, record, success, failure } = ctx;
+  const { options, allowed } = ctx;
   /**
    * 逐级 no-symlink 校验：从目标向上走到允许根目录，禁止任何路径段是符号链接/reparse point。
    * 与 confinedPath 的 realpath 校验叠加，缩小 realpath→open 之间被替换的窗口。

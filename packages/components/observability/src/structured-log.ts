@@ -52,7 +52,7 @@ export function formatKeyValue(key: string, value: unknown, seen: WeakSet<object
     return `${key}=${JSON.stringify(value)}`;
   }
   if (typeof value === "object") {
-    return `${key}=${JSON.stringify(value, (k, v) => (seen.has(v as object) ? "<circular>" : v))}`;
+    return `${key}=${JSON.stringify(value, (_key, v) => (seen.has(v as object) ? "<circular>" : v))}`;
   }
   return `${key}=${String(value)}`;
 }

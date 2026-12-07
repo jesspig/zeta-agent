@@ -54,7 +54,7 @@ const HELP_TEXT: readonly string[] = [
   "  /            打开命令候选",
 ];
 
-export function HelpOverlay(props: { readonly onClose: () => void }) {
+export function HelpOverlay(_props: { readonly onClose: () => void }) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
   const width = createMemo(() => Math.min(clampWidth(64, dimensions().width - 4), Math.max(20, dimensions().width - 4)));

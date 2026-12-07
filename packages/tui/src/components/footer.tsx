@@ -118,12 +118,6 @@ export function FooterView(props: FooterViewProps) {
     return identity.trim();
   };
 
-  const statusLine = () => {
-    const retry = props.retry ? ` ${props.retry}` : "";
-    const text = props.statusText ? ` ${props.statusText}` : "";
-    return `${props.model} ${statusLabel()}${retry} ctx ${props.budget.percent}%${text}`;
-  };
-
   if (!hiFi()) {
     return (
       <box flexDirection="row" height={1}>

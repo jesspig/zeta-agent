@@ -29,7 +29,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [overlayOpen, setOverlayOpen] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
-  const [themeName, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
+  const [, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);

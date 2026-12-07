@@ -18,7 +18,6 @@ import type {
   LoopToolResult,
   ToolCompletionSink,
   ToolDeclarationDelta,
-  ToolExecutionUpdate,
   ToolResult as UnifiedToolResult,
 } from "../tools/types";
 

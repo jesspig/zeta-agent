@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, lstatSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import {
   assertOperation,
@@ -21,7 +21,7 @@ import type { LocalSafeIO } from "./backend.local-safe.io";
 import { asExpected, fileErrorCode } from "./backend.local-safe.errors";
 
 export function createLocalSafeFileBackend(ctx: LocalSafeContext, io: LocalSafeIO): StructuredFileBackend {
-  const { options, allowed, operations, record, success, failure } = ctx;
+  const { allowed, operations, success, failure } = ctx;
   const { openChecked, writeChecked } = io;
   const file: StructuredFileBackend = {
     async open(path, opts) {
@@ -51,7 +51,7 @@ export function createLocalSafeFileBackend(ctx: LocalSafeContext, io: LocalSafeI
     async read(path, opts) {
       assertOperation(operations, "file.read");
       try {
-        const { fd, stat, target } = openChecked(path, false, opts);
+        const { fd, target } = openChecked(path, false, opts);
         try {
           const content = readFileSync(fd, "utf8");
           const after = snapshot(fstatSync(fd));

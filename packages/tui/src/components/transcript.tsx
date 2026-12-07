@@ -63,8 +63,6 @@ function StyledLineText(props: { readonly line: StyledLine }) {
     <text>
       <For each={props.line}>
         {(run: StyledRun) => {
-          const attributes = () =>
-            (run.bold ? TextAttributes.BOLD : 0) | (run.italic ? TextAttributes.ITALIC : 0);
           return (
             <span style={{ fg: run.token === undefined ? undefined : theme.color(run.token), bold: run.bold, italic: run.italic }}>
               {run.text}

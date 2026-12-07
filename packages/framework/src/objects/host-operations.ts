@@ -11,7 +11,7 @@ import type { Host, HostOptions, LoadedFacet, LoadReport, ReloadOptions, ReloadR
 
 export function createHost(options: HostOptions = {}): Host {
   const runtime: HostRuntime = createRuntime(options);
-  const { context, telemetry, drainMs, providers, instances } = runtime;
+  const { telemetry, drainMs, providers, instances } = runtime;
 
   function route(contract: Contract<any, any>, context: AdmissionContext = {}): AdmissionDecision {
     assertContract(contract);
