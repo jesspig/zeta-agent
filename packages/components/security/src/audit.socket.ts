@@ -1,7 +1,9 @@
 import {
+  appendAuditEntry,
   AUDIT_CLIENT_TOKEN_ENV,
   defaultHash,
   fingerprint,
+  snapshotAuditEntries,
   type AuditEntry,
   type AuditIntegrityResult,
   type AuditRecord,
@@ -286,21 +288,12 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
       await request({ kind: "ping" });
     },
     get entries(): readonly AuditEntry[] {
-      return entries.map((entry) => ({ ...entry, record: { ...entry.record } }));
+      return snapshotAuditEntries(entries);
     },
     append(record: AuditRecord): AuditEntry {
-      const seq = entries.length;
-      const prevHash = seq === 0 ? "0" : entries[seq - 1]!.hash;
-      const snapshot: AuditRecord = { ...record };
-      const entry: AuditEntry = {
-        seq,
-        record: snapshot,
-        prevHash,
-        hash: hash(fingerprint(seq, prevHash, snapshot)),
-      };
-      entries.push(entry);
-      enqueueAppend(snapshot);
-      return { ...entry, record: { ...snapshot } };
+      const entry = appendAuditEntry(entries, record, hash);
+      enqueueAppend(entry.record);
+      return entry;
     },
     noteDrop(): void {
       drops += 1;
