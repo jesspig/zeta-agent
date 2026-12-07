@@ -6,7 +6,7 @@
  * 这里只如实标注，绝不产生 synthetic marker 或把子进程 vm 写成系统级沙箱 active。
  */
 
-export type SandboxState = "active" | "degraded" | "unsupported";
+type SandboxState = "active" | "degraded" | "unsupported";
 
 export interface PluginSystemSandbox {
   readonly state: SandboxState;

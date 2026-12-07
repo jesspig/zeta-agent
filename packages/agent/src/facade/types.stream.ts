@@ -67,7 +67,7 @@ export function createRunResult(messages: readonly AgentMessage[], error?: Agent
 }
 
 /** provider 失败时 assistant 消息上带结构化错误码，供 usage 汇总等非文本消费者读取。 */
-export interface AgentErrorMessage extends AgentMessage {
+interface AgentErrorMessage extends AgentMessage {
   readonly errorCode: AgentRunErrorCode;
   readonly retryable?: boolean;
 }

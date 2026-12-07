@@ -10,7 +10,7 @@ import type {
   SerializedMeta,
 } from "./isolated-evaluator-types";
 
-export type InvokePort = (handlerId: string, event?: unknown, signal?: AbortSignal) => Promise<InvokeResult>;
+type InvokePort = (handlerId: string, event?: unknown, signal?: AbortSignal) => Promise<InvokeResult>;
 
 function metaOf(item: SerializedMeta) {
   return {

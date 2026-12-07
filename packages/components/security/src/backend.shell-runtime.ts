@@ -32,7 +32,7 @@ export function enforceOutputLimit(stdout: string, maxBytes: number): OutputLimi
   return { stdout: stdout.slice(0, cut), stderr: "", truncated: true };
 }
 
-export function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
+function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
   return (argv, options, sink) => {
     const [command, ...args] = argv;
     if (command === undefined) throw new Error("SHELL_ARGV_EMPTY");

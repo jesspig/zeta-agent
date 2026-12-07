@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { AgentEvent } from "@zeta-agent/agent";
 import type { FooterMetrics } from "./components/footer";
+import { detectGitBranch } from "./git-branch";
 import type { AgentUsageTelemetry, TokenUsage, UsagePricing } from "./telemetry-types";
 
 export const DEFAULT_CONTEXT_LIMIT = 128000;
@@ -12,8 +11,6 @@ const ZERO_USAGE: TokenUsage = {
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
 };
-
-import { detectGitBranch } from "./git-branch";
 
 export { detectGitBranch };
 
@@ -66,7 +63,7 @@ export function extractTokenUsage(value: unknown): TokenUsage | null {
   };
 }
 
-export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
@@ -76,7 +73,7 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
 }
 
 /** 按每百万 token 价格计算累计成本；无定价时返回 0（如实报告，不估算）。 */
-export function computeCostUsd(usage: TokenUsage, pricing: UsagePricing | undefined): number {
+function computeCostUsd(usage: TokenUsage, pricing: UsagePricing | undefined): number {
   if (pricing === undefined) return 0;
   const rate = (tokens: number, perMillion: number | undefined): number =>
     (tokens * (perMillion ?? 0)) / 1_000_000;
@@ -101,7 +98,7 @@ export function usageMetrics(usage: TokenUsage, pricing?: UsagePricing): FooterM
 }
 
 /** 上下文窗口只计输入侧 token（输入 + 缓存读写），输出 token 不重复占用。 */
-export function usedContextTokens(usage: TokenUsage): number {
+function usedContextTokens(usage: TokenUsage): number {
   return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
 }
 
@@ -110,7 +107,7 @@ export interface UsageSnapshot {
   readonly usedTokens: number;
 }
 
-export interface UsageTracker {
+interface UsageTracker {
   consume(event: AgentEvent): void;
   snapshot(): UsageSnapshot;
 }

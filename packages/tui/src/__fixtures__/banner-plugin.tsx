@@ -4,7 +4,7 @@ export type BannerSlots = {
   banner: object;
 };
 
-export const BANNER_MARKER = "RUNTIME_BANNER_OK";
+const BANNER_MARKER = "RUNTIME_BANNER_OK";
 
 const bannerPlugin: SolidPlugin<BannerSlots> = {
   id: "runtime-banner-plugin",

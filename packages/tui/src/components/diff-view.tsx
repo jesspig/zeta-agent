@@ -127,4 +127,3 @@ export function diffLines(beforeText: string, afterText: string): readonly DiffL
   return result;
 }
 
-export { splitWords };
