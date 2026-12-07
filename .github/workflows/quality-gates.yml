@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Install (all optional platform packages)
         run: bun install --frozen-lockfile --os=* --cpu=*
       # T-46/T-47：check 的 gates:platform 门要求 reports/target-evidence.json；
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Install (all optional platform packages)
         run: bun install --frozen-lockfile --os=* --cpu=*
       - name: Build ${{ matrix.target }}
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Install (all optional platform packages)
         run: bun install --frozen-lockfile --os=* --cpu=*
       - name: Build native host target

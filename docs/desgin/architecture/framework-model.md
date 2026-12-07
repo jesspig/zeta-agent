@@ -170,7 +170,7 @@ flowchart TB
 
 > **组件边界**：`@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 的职责并入 `capabilities`/`loader`/`observability`；`@zeta-agent/framework/objects` 提供 contract/document/store/link/delta 的进程内最小集，以及 host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout，默认 realm 不装配。聚合包 `@zeta-agent/components` 汇总上述组件；`@zeta-agent/deploy` 是部署/daemon/remote 独立包（`packages/deploy`），依赖两个框架 facade + security/process。
 
-**工程配置锁定**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.2` + `devEngines.runtime={name:bun,version:1.4.2,onFail:error}` + `engines.bun>=1.4.2` 锁定运行时；setup-bun 动作读取同一版本。
+**工程配置锁定**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.5` + `devEngines.runtime={name:bun,version:1.4.5,onFail:error}` + `engines.bun>=1.4.5` 锁定运行时；setup-bun 动作读取同一版本。
 
 **Turbo 任务图**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck/test.outputs=[]`，`dev.cache=false,persistent=true`；性能预算由 `scripts/gate-performance.mjs` 在脚本层执行（非 turbo 任务），与 `bun run gates` 汇合。
 

@@ -14,7 +14,7 @@ zeta-agent 面向需要可组合、可观测、可扩展 Agent 运行时的开�
 
 ## 快速开始
 
-环境要求：Bun 1.4.2（`devEngines` 配置为 `onFail: error`，版本不符时拒绝运行）。
+环境要求：Bun 1.4.5（`devEngines` 配置为 `onFail: error`，版本不符时拒绝运行）。
 
 ```bash
 bun install --frozen-lockfile

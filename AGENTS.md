@@ -34,7 +34,7 @@
 
 ## 命令与验证
 
-- 工具链固定 bun 1.4.2（devEngines onFail=error）；`bun install --frozen-lockfile`，CI 追加 `--os=* --cpu=*`。
+- 工具链固定 bun 1.4.5（devEngines onFail=error）；`bun install --frozen-lockfile`，CI 追加 `--os=* --cpu=*`。
 - 提交前 MUST 跑 `bun run check`：5 个静态检查（check-facade-exports、check-aggregate-exports、guard-architecture、check-invariant-points、check-core-dependencies）→ turbo build/typecheck → `bun test` → 文档链接 → 零回归 → readme-closeout → gates；CI 随后另跑 `bun scripts/quality-gates.mjs`。
 - 单测 `bun test <file...>`；单组门禁 `bun scripts/quality-gates.mjs --only=tests|security|performance|authenticity|platform|pty|supply-chain`。
 - 运行/构建：`bun run zeta`、`bun run zeta --headless "提示词"`、`bun scripts/build-local.ts --all|--target=<target>`、`bun scripts/smoke-local.ts`。

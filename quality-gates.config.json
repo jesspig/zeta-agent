@@ -7,7 +7,7 @@
     "fileSizeBaseline": "scripts/file-size-baseline.json",
     "deadExportBaseline": "scripts/dead-export-baseline.json"
   },
-  "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；阈值为棘轮下限，不得下调",
+  "baseline": "T-26 本机实测：win32-x64 / bun 1.4.2 / 2026-11-25；工具链升至 1.4.5 后复跑质量门全绿、阈值未变；阈值为棘轮下限，不得下调",
   "authenticity": {
     "baseline": {
       "files": 330,

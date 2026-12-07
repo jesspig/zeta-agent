@@ -17,7 +17,7 @@
 
 ### 3.1 Bun + TypeScript
 
-- 系统采用 Bun monorepo（bun v1.4.2）：`package.json` 为 ESM，`typescript: ^5.9.2`，`bun.lock` 为唯一依赖锁定文件。
+- 系统采用 Bun monorepo（bun v1.4.5）：`package.json` 为 ESM，`typescript: ^5.9.2`，`bun.lock` 为唯一依赖锁定文件。
 - Bun 原生支持 TypeScript/TSX 执行与 workspaces；`bunfig.toml` 契约要求 `preload = ["@opentui/solid/preload"]`。
 - 工具链的权威配置为工作区 `package.json` / `bun.lock` 与终端 UI 绑定的官方 API 文档。
 
@@ -52,7 +52,7 @@
 
 | 依赖 | 锁定约束 | 契约理由 |
 | --- | --- | --- |
-| bun | `devEngines.packageManager` 固定 `bun@1.4.2` | 复现性；preload 与原生渲染器对运行时敏感 |
+| bun | `devEngines.packageManager` 固定 `bun@1.4.5` | 复现性；preload 与原生渲染器对运行时敏感 |
 | typescript | `^5.9.2` | 类型检查基线 |
 | turbo | 具体版本写入 lockfile | 构建图可复现 |
 | solid-js | `^1.9.16` | 安全基线 |
@@ -101,7 +101,7 @@
 {
   "private": true,
   "workspaces": ["apps/*", "packages/*", "packages/components/*"],
-  "devEngines": { "packageManager": { "name": "bun", "version": "1.4.2" } },
+  "devEngines": { "packageManager": { "name": "bun", "version": "1.4.5" } },
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
