@@ -92,15 +92,6 @@ if (current.fail !== 0) fail(`存在失败测试: ${current.fail}`);
 if (current.pass < BASELINE.pass) fail(`通过数低于基线: ${current.pass} < ${BASELINE.pass}`);
 if (current.files < BASELINE.files) fail(`测试文件数低于基线: ${current.files} < ${BASELINE.files}`);
 
-if (update) {
-  writeFileSync(
-    baselinePath,
-    JSON.stringify({ note: "零回归基线：由 --update 生成，pass 与 files 均为精确值，只允许上调。", pass: current.pass, files: current.files }, null, 2) + "\n",
-    "utf8"
-  );
-  console.log(`PASS 已写入零回归基线 ${current.pass} pass / ${current.files} files`);
-}
-
 const normalizedOutput = junitReport.replaceAll("\\", "/");
 for (const directory of CORE_PACKAGE_DIRS) {
   if (!normalizedOutput.includes(directory)) {
