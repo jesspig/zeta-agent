@@ -490,7 +490,6 @@
     "packages/tui/src/virtual.ts#VisibleWindow": "packages/tui/src/virtual.ts",
     "scripts/check-api-stubs.mjs#verifyApiStubs": "scripts/check-api-stubs.mjs",
     "scripts/check-capability-matrix.mjs#verifyCapabilityMatrix": "scripts/check-capability-matrix.mjs",
-    "scripts/check-capability-matrix.mjs#verifySuggestionMap": "scripts/check-capability-matrix.mjs",
     "scripts/check-current-ci.mjs#BASELINE_CONFIG_PATH": "scripts/check-current-ci.mjs",
     "scripts/check-current-ci.mjs#classifyCurrentCi": "scripts/check-current-ci.mjs",
     "scripts/check-current-ci.mjs#loadBaselineCommit": "scripts/check-current-ci.mjs",

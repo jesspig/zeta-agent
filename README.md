@@ -65,22 +65,21 @@ apps/
 - 指定测试：`bun test <file...>`。
 - 单组门禁：`bun scripts/quality-gates.mjs --only=<name>`。
 - 本地构建与冒烟：`bun scripts/build-local.ts --all` 或 `--target=<target>`、`bun scripts/smoke-local.ts`。
-- 发布校验与验收脚本、安装升级回滚步骤见 [交付文档](docs/desgin/delivery/README.md) 与 [release-runbook.md](docs/desgin/delivery/release-runbook.md)。
+- 发布校验与验收脚本：`bun scripts/release-check.mjs`、`bun scripts/acceptance-report.mjs`；产物写入 gitignore 的 `reports/`。
 
 ## 项目状态
 
-本项目处于持续开发阶段。能力现状按 active / partial / degraded / disabled / unsupported / pending 区分，以 [capability-matrix.md](docs/desgin/delivery/capability-matrix.md) 为准；验收结论须由当前基线的验收报告生成，历史报告不得当作当前结论。开发记录见 [review-record.md](docs/desgin/delivery/review-record.md)。
+本项目处于持续开发阶段。能力现状按 active / partial / degraded / disabled / unsupported / pending 区分，以 [capability-matrix.md](docs/desgin/delivery/capability-matrix.md) 为准；验收结论须由当前基线的验收报告生成，历史报告不得当作当前结论。
 
 ## 文档
 
 | 目录 | 回答的问题 | 入口 |
 | --- | --- | --- |
-| research | 事实依据是什么 | [research/README.md](docs/desgin/research/README.md) |
 | architecture | 决定怎么做 | [architecture/README.md](docs/desgin/architecture/README.md) |
 | framework | 通用框架如何设计 | [framework/README.md](docs/desgin/framework/README.md) |
 | agent-framework | Agent 框架如何设计 | [agent-framework/README.md](docs/desgin/agent-framework/README.md) |
 | agent | 插件装配与界面 | [agent/README.md](docs/desgin/agent/README.md) |
-| delivery | 实施顺序与验收 | [delivery/README.md](docs/desgin/delivery/README.md) |
+| delivery | 系统能力的最终形态与装配清单 | [capability-matrix.md](docs/desgin/delivery/capability-matrix.md) |
 
 ## 开发约定
 
