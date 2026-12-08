@@ -9,6 +9,7 @@ import {
   type OutboxReceipt,
   type OutboxSnapshot,
 } from "@zeta-agent/security";
+import { isRecord } from "../../shared/guards";
 
 export type ReplayPolicy = "never" | "safe";
 
@@ -105,10 +106,6 @@ export interface ReplayRequest<P = unknown> {
 export interface ReplayOutcome {
   readonly action: "replayed" | "verified-fact";
   readonly value?: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function assertKey(value: unknown, label: string): asserts value is string {

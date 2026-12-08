@@ -1,6 +1,7 @@
 import type { Agent, AgentMessage } from "../facade";
 import { encodeControlFrame, type RuntimeProtocol } from "../assembly/protocol";
 import { AGENT_ERROR_CODES, type AgentRunErrorCode } from "../facade/types.stream";
+import { isRecord } from "../shared/guards";
 
 export type ModeName = "interactive" | "print" | "json" | "rpc";
 
@@ -24,10 +25,6 @@ export interface ModePlugin {
   readonly name: ModeName;
   readonly requiresTTY: boolean;
   run(agent: Agent, opts?: ModeOptions): Promise<number>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export interface RpcRequest {

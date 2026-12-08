@@ -15,6 +15,7 @@ import {
   type StructuredResult,
 } from "@zeta-agent/security";
 import type { PluginTool } from "../facade";
+import { isRecord } from "../shared/guards";
 
 interface ToolParameter {
   readonly name: string;
@@ -135,10 +136,6 @@ function renderResult(value: unknown): string {
     return `ok (${Object.keys(value).join(", ")})`;
   }
   return JSON.stringify(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function evidenceOf(result: StructuredResult<unknown>): BackendEvidence {
