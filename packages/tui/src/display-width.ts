@@ -103,12 +103,4 @@ export function truncateRuns<T extends StyledRunLike>(runs: readonly T[], maxWid
   return { runs: kept, truncated };
 }
 
-/** 多行文本逐行按显示宽度截断，不改变行数。 */
-export function truncateLines(text: string, maxWidth: number, ellipsis = "…"): string {
-  return text
-    .split("\n")
-    .map((line) => truncateToWidth(line, maxWidth, ellipsis))
-    .join("\n");
-}
-
 export { graphemes };
