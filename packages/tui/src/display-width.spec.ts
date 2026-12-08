@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  atLeastWidth,
   displayWidth,
   graphemeDisplayWidth,
   padToWidth,
@@ -15,6 +16,12 @@ describe("T-22 终端显示宽度（CJK/emoji/组合符）", () => {
     expect(displayWidth("ＡＢ")).toBe(4);
     expect(displayWidth("é")).toBe(1);
     expect(graphemeDisplayWidth("👍🏽")).toBe(2);
+  });
+
+  test("宽度下限收敛：默认不低于 1，可显式提高最小值", () => {
+    expect(atLeastWidth(0)).toBe(1);
+    expect(atLeastWidth(80)).toBe(80);
+    expect(atLeastWidth(5, 20)).toBe(20);
   });
 
   test("emoji 组合、肤色、keycap 与旗帜按字素簇整体计 2 列", () => {

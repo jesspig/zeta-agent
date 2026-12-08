@@ -51,6 +51,11 @@ export function displayWidth(text: string): number {
   return total;
 }
 
+/** 终端宽度下限：避免零/负宽度导致截断为空；需要更宽的最小布局时显式传 min。 */
+export function atLeastWidth(width: number, min = 1): number {
+  return Math.max(min, width);
+}
+
 /** 只取不超过 maxWidth 的前缀，不补省略号；用于逐 run 拼接。 */
 export function takeWidth(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";

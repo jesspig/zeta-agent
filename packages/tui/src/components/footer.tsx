@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { displayWidth, truncateToWidth } from "../display-width";
+import { atLeastWidth, displayWidth, truncateToWidth } from "../display-width";
 import type { ContextBudget } from "../hud";
 import { useTheme } from "../theme-context";
 
@@ -87,7 +87,7 @@ import { detectGitBranch } from "../git-branch";
 export function FooterView(props: FooterViewProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
-  const width = () => Math.max(20, dimensions().width);
+  const width = () => atLeastWidth(dimensions().width, 20);
   const hiFi = () => isHighFidelity(props);
   const branch = () => props.branch ?? detectGitBranch(props.pwd);
 

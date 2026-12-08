@@ -14,7 +14,7 @@ import {
   type TimelineUserEntry,
 } from "../timeline";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
-import { truncateRuns } from "../display-width";
+import { atLeastWidth, truncateRuns } from "../display-width";
 import { parseMarkdown } from "../markdown-blocks";
 import { extractMarkdownLinks } from "../osc";
 import { useOsc } from "../osc-context";
@@ -79,7 +79,7 @@ export function MarkdownView(props: { readonly text: string; readonly italic?: b
   const theme = useTheme();
   const osc = useOsc();
   const dimensions = useTerminalDimensions();
-  const width = () => Math.max(1, dimensions().width);
+  const width = () => atLeastWidth(dimensions().width);
   const lines = createMemo(() => parseMarkdown(props.text));
   // 产线触发 OSC 8：每显示一条 Markdown 链接，就向终端登记对应 URL 的超链接。
   createEffect(() => {
