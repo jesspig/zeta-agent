@@ -6,8 +6,6 @@ export { DURABLE_UNKNOWN_VOCABULARY, describeUnknownOutcome } from "@zeta-agent/
 export const SESSION_STORE_FORMAT = "zeta-session-store" as const;
 export const SESSION_STORE_VERSION = 1 as const;
 
-export type SessionFrameKind = "message" | "recap" | "fork" | "truncate";
-
 interface SessionFrameBase {
   readonly id: string;
   readonly seq: number;

@@ -23,10 +23,6 @@ export const DEFAULT_REDACT_RULES: readonly RedactRule[] = Object.freeze([
   { match: /\bsk-[A-Za-z0-9_-]{16,}/g, replace: "[REDACTED]" },
 ]);
 
-export interface RedactableSink {
-  write(value: string): void;
-}
-
 export interface RedactorPluginOptions {
   /** 显式追加规则（不能关闭默认集，只能追加/覆盖同名字段）。 */
   readonly extraRules?: readonly RedactRule[];
