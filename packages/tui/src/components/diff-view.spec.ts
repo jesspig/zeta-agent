@@ -32,4 +32,11 @@ describe("U-06 词级 diff（真正 LCS）", () => {
     expect(changed?.wordDiff?.removedWords).toEqual(["quick"]);
     expect(changed?.wordDiff?.addedWords).toEqual(["slow"]);
   });
+
+  test("行级 diff 操作类型：remove/add/context", () => {
+    const lines = diffLines("old line\nshared tail", "new line\nshared tail");
+    expect(lines.some((line) => line.op === "remove" && line.text.includes("old"))).toBe(true);
+    expect(lines.some((line) => line.op === "add" && line.text.includes("new"))).toBe(true);
+    expect(lines.some((line) => line.op === "context" && line.text.includes("shared"))).toBe(true);
+  });
 });
