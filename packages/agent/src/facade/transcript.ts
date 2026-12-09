@@ -1,13 +1,9 @@
 import {
   aggregateUsage,
   projectSurfaceEntries,
-  type AgentEvent,
   type AgentMessage,
-  type LastTurn,
   type LoopDecision,
-
   type SurfaceEntry,
-  type UsageSnapshot,
 } from "@zeta-agent/agent-framework";
 import type { SessionStore } from "../session/store";
 import { isAgentErrorMessage } from "./types.stream";
@@ -22,12 +18,6 @@ export function isLoopDecision(value: unknown): value is LoopDecision {
   if (typeof value !== "object" || value === null) return false;
   const action = (value as { readonly action?: unknown }).action;
   return action === "continue" || action === "end";
-}
-
-export function turnFromEvent(event: AgentEvent): LastTurn {
-  return event.type === "turn_end"
-    ? { message: event.message, toolResults: event.toolResults }
-    : { message: { role: "assistant", content: "" }, toolResults: [] };
 }
 
 export function streamErrorMessage(error: unknown): string {

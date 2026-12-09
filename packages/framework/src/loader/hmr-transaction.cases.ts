@@ -1,20 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { defineComponent } from "../context";
-import { createComponentRegistry } from "./registry";
-import {
-  analyzeGraph,
-  buildImportGraph,
-  closureDigest,
-  createHmrController,
-  detectCycles,
-  digestText,
-  parseImports,
-  runExclusive,
-  signFile,
-  type BuildArtifact,
-  type HmrUnit,
-  type UnitInstance,
-} from "./hmr";
+
+import { createHmrController, digestText, type BuildArtifact, type HmrUnit, type UnitInstance } from "./hmr";
 
 const unit = (id: string, entry: string): HmrUnit => ({ id, entry });
 

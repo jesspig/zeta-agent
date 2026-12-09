@@ -17,7 +17,6 @@ import {
   sanitize,
   sha256Hex,
 } from "./acceptance-report-criteria.mjs";
-import { verifyCiEvidence, unverifiedCiEvidence } from "./ci-evidence.mjs";
 
 export {
   ACCEPTANCE_MAP_PATH, ACCEPTANCE_SCHEMA, CRITERION_VERSION, GENERATOR_VERSION,

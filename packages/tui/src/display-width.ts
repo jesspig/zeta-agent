@@ -51,6 +51,11 @@ export function displayWidth(text: string): number {
   return total;
 }
 
+/** 终端宽度下限：避免零/负宽度导致截断为空；需要更宽的最小布局时显式传 min。 */
+export function atLeastWidth(width: number, min = 1): number {
+  return Math.max(min, width);
+}
+
 /** 只取不超过 maxWidth 的前缀，不补省略号；用于逐 run 拼接。 */
 export function takeWidth(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
@@ -78,7 +83,7 @@ export function padToWidth(text: string, width: number): string {
   return `${text}${" ".repeat(padding)}`;
 }
 
-export interface StyledRunLike {
+interface StyledRunLike {
   readonly text: string;
 }
 
@@ -101,14 +106,6 @@ export function truncateRuns<T extends StyledRunLike>(runs: readonly T[], maxWid
     remaining -= displayWidth(taken);
   }
   return { runs: kept, truncated };
-}
-
-/** 多行文本逐行按显示宽度截断，不改变行数。 */
-export function truncateLines(text: string, maxWidth: number, ellipsis = "…"): string {
-  return text
-    .split("\n")
-    .map((line) => truncateToWidth(line, maxWidth, ellipsis))
-    .join("\n");
 }
 
 export { graphemes };

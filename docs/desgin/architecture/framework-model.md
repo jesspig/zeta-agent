@@ -135,9 +135,9 @@ flowchart TB
     end
     subgraph COMP["components/ 聚合包 + 6 组件子包"]
         C1["cordis · events · capabilities"]
-        C2["loader · observability · security"]
+        C2["observability · process · security"]
     end
-    subgraph AC["agent-components/ 聚合包（Agent 组件以源码模块形式在 agent-framework 内）"]
+    subgraph AC["agent-framework 内源码模块"]
         D1["runtime · tools · session（agent-framework 聚合包）"]
     end
     PKG --> PKGB
@@ -147,7 +147,7 @@ flowchart TB
     AC --> AFW
 ```
 
-**workspace glob**：`["apps/*", "packages/*", "packages/components/*", "packages/agent-components/*"]`。`components/` 与 `agent-components/` 既是**分组目录**，也各自是**聚合包**（`@zeta-agent/components`、`@zeta-agent/agent-components`，含 `package.json`，汇总子包导出）。Turborepo 通过 `packages/*` + `packages/group/*` 两个 glob 覆盖子包（不支持嵌套包的 `**`，见 [engineering §3.2](./engineering.md#32-turborepo)）。
+**workspace glob**：`["apps/*", "packages/*", "packages/components/*"]`。`components/` 既是**分组目录**，也是**聚合包**（`@zeta-agent/components`，含 `package.json`，汇总子包导出）。Turborepo 通过 `packages/*` + `packages/group/*` 两个 glob 覆盖子包（不支持嵌套包的 `**`，见 [engineering §3.2](./engineering.md#32-turborepo)）。
 
 **精简约束**：不创建 `@zeta-agent/types`、`@zeta-agent/utils`、`@zeta-agent/config` 等公共包；类型与工具就在产生它们的组件包里导出。仅当出现真实的三处重复时才提取（YAGNI）。
 
@@ -162,31 +162,31 @@ flowchart TB
 | `@zeta-agent/cordis` | effect/coeffect/fiber、context、target/committed、guard | 无（最底层） |
 | `@zeta-agent/events` | emit/parallel/serial/bail/waterfall、声明合并静态约束 | cordis（listener 注册=effect） |
 | `@zeta-agent/capabilities` | 能力登记/范围路由/单一写入者断言（原 scope/seam/registry/health 职责并入） | cordis |
-| `@zeta-agent/loader` | profile/bundle/patch 分层、entry 对账、热替换（原 hmr 职责并入） | cordis、capabilities |
 | `@zeta-agent/observability` | effect 元树→span、脱敏、HealthBoard | cordis、capabilities |
 | `@zeta-agent/security` | 能力探测、隔离/seccomp、egress 默认拒绝 | cordis、capabilities |
 | `@zeta-agent/process` | SandboxExecutor 六方法契约、三平台隔离适配器、ProcessLauncher 兼容面 | cordis、capabilities、security |
 
-> **组件边界**：`@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 的职责并入 `capabilities`/`loader`/`observability`；`@zeta-agent/framework/objects` 提供 contract/document/store/link/delta 的进程内最小集，以及 host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout，默认 realm 不装配。`@zeta-agent/testing` 是独立测试工具包（`packages/testing`）；聚合包 `@zeta-agent/components` 汇总上述组件；`@zeta-agent/deploy` 是部署/daemon/remote 独立包（`packages/deploy`），依赖两个框架 facade + security/process。
+> `loader`（profile/bundle/patch 分层、entry 对账、热替换）不再是独立组件包，语义收敛在 `@zeta-agent/framework` 的 `./loader` 子路径。
 
-**工程配置锁定**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.2` + `devEngines.runtime={name:bun,version:1.4.2,onFail:error}` + `engines.bun>=1.4.2` 锁定运行时；setup-bun 动作读取同一版本。
+> **组件边界**：`@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 的职责并入 `capabilities`/`loader`/`observability`；`@zeta-agent/framework/objects` 提供 contract/document/store/link/delta 的进程内最小集，以及 host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout，默认 realm 不装配。聚合包 `@zeta-agent/components` 汇总上述组件；`@zeta-agent/deploy` 是部署/daemon/remote 独立包（`packages/deploy`），依赖两个框架 facade + security/process。
+
+**工程配置锁定**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.5` + `devEngines.runtime={name:bun,version:1.4.5,onFail:error}` + `engines.bun>=1.4.5` 锁定运行时；setup-bun 动作读取同一版本。
 
 **Turbo 任务图**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck/test.outputs=[]`，`dev.cache=false,persistent=true`；性能预算由 `scripts/gate-performance.mjs` 在脚本层执行（非 turbo 任务），与 `bun run gates` 汇合。
 
 **Agent 框架（聚合包 `@zeta-agent/agent-framework`）**：
 
-runLoop、turn/step 状态机、inbox 双队列、decision 单调 guard、工具流水线、session surface、流式映射均以源码模块提供于 `@zeta-agent/agent-framework`（`src/runtime`、`src/tools`、`src/session`）；聚合包 `@zeta-agent/agent-components` 汇总 Agent 侧组件贡献。
+runLoop、turn/step 状态机、inbox 双队列、decision 单调 guard、工具流水线、session surface、流式映射均以源码模块提供于 `@zeta-agent/agent-framework`（`src/runtime`、`src/tools`、`src/session`）。
 
 ```mermaid
 flowchart TB
     subgraph FW["@zeta-agent/framework（facade 包）"]
         FFI["src/index.ts"]
     end
-    subgraph CC["packages/components/*（通用框架组件，实际 7 子包）"]
+    subgraph CC["packages/components/*（通用框架组件，实际 6 子包）"]
         C1["cordis"]
         C2["events"]
         C3["capabilities（scope/seam/registry/health 并入）"]
-        C4["loader（hmr 并入）"]
         C5["observability · security"]
     end
     subgraph AFW["@zeta-agent/agent-framework（facade 包）"]
@@ -198,9 +198,8 @@ flowchart TB
     APP["@zeta-agent/agent · @zeta-agent/tui · apps/zeta-cli"]
 
     C1 --> C2 --> C3
-    C1 --> C4 --> C3
     C2 --> C5
-    C3 & C4 --> FFI
+    C3 --> FFI
     D1 --> AFI
     FFI --> AFI
     AFI --> APP
@@ -208,7 +207,7 @@ flowchart TB
 
 **切分原则**：
 - `cordis` 是最底层组件，不依赖任何其他组件；其他组件按箭头方向逐层依赖，无环。
-- 每个组件包可独立单测、独立替换实现（如换掉 `loader` 不影响 `cordis`）。
+- 每个组件包可独立单测、独立替换实现（如换掉 `observability` 不影响 `cordis`）。
 - facade 包（`framework`、`agent-framework`）只做装配与统一 API 出口，几乎不含逻辑。
 - 应用只依赖两个 facade 包，不依赖任何组件子包（架构守护脚本强制）。
 
@@ -219,15 +218,14 @@ flowchart TB
 
 | 包/包族 | 允许依赖 | 禁止依赖 |
 | --- | --- | --- |
-| `packages/components/*`（通用框架组件） | 同族内按 [§5.1 依赖图](#51-组件子包清单与依赖图c-方案) 向下依赖；外部仅最小 | 反向依赖；上层 facade 包；`packages/agent-components/*`；应用 |
+| `packages/components/*`（通用框架组件） | 同族内按 [§5.1 依赖图](#51-组件子包清单与依赖图c-方案) 向下依赖；外部仅最小 | 反向依赖；上层 facade 包；应用 |
 | `@zeta-agent/framework`（facade） | `packages/components/*` 全部、外部最小（esbuild/ws 可选） | agent-framework/agent/tui/cli |
-| `packages/agent-components/*`（Agent 框架组件） | 同族内按 §5.1 向下依赖；通用框架组件的 **facade** | 反向依赖；应用；直接 import 通用框架组件内部实现 |
-| `@zeta-agent/agent-framework`（facade） | `packages/agent-components/*` 全部、`@zeta-agent/framework` facade、可选 provider SDK | agent/tui/cli、持久化实现 |
+| `@zeta-agent/agent-framework`（facade） | `@zeta-agent/framework` facade、`@zeta-agent/process`、可选 provider SDK | agent/tui/cli、持久化实现 |
 | `@zeta-agent/agent` | 两个框架的 **facade** | tui、cli；任何组件子包 |
 | `@zeta-agent/tui` | 两个框架的 **facade**（仅类型），`@opentui/*`, `solid-js` | agent、cli；任何组件子包 |
 | `apps/zeta-cli` | 两个框架的 **facade** | 被任何包依赖；任何组件子包 |
 
-> **架构守护规则**：静态检查强制三条边界——① 禁止反向依赖；② 禁止 `apps/*`、`agent`、`tui` 直接依赖任何组件子包（`packages/components/*`、`packages/agent-components/*`）；③ 组件子包只能依赖同族更底层组件或另一框架的 facade，不得跨族深入。应用与框架内部组件之间只有 facade 一条通路。
+> **架构守护规则**：静态检查强制三条边界——① 禁止反向依赖；② 禁止 `apps/*`、`agent`、`tui` 直接依赖任何组件子包（`packages/components/*`）；③ 组件子包只能依赖同族更底层组件或另一框架的 facade，不得跨族深入。应用与框架内部组件之间只有 facade 一条通路。
 
 > `@zeta-agent/agent-framework` 对 `@zeta-agent/framework` 采用**仅类型导入 + 构造参数注入 ctx**，把 hook 变成 fiber 插件的同时保持解耦，见 [agent-framework §2](../agent-framework/overview.md#2-包边界与依赖)。
 
@@ -304,9 +302,8 @@ flowchart LR
 flowchart TB
     C1[cordis] --> C2[events]
     C1 --> C3[capabilities]
-    C1 --> C4[loader]
-    C2 & C3 & C4 --> C5[observability · security]
-    C3 & C4 & C5 --> FW[framework facade]
+    C2 & C3 --> C5[observability · process · security]
+    C3 & C5 --> FW[framework facade（含 ./loader：entry 对账 / HMR）]
     D1[runtime · tools · session] --> AF[agent-framework facade]
     FW --> AF
 ```

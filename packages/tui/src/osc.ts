@@ -1,4 +1,4 @@
-export type OscKind = "progress" | "status";
+type OscKind = "progress" | "status";
 
 const OSC_7501 = "7501";
 const OSC_9_4 = "9;4";
@@ -55,7 +55,7 @@ export function extractMarkdownLinks(text: string): string[] {
   return urls;
 }
 
-export interface KittyModifiers {
+interface KittyModifiers {
   readonly ctrl: boolean;
   readonly shift: boolean;
   readonly meta: boolean;

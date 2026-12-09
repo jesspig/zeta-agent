@@ -26,6 +26,3 @@ export function text(value) {
   return typeof value === "string" ? value : String(value);
 }
 
-export function snippet(messages) {
-  return messages.map((message) => text(message?.content)).join("\n");
-}

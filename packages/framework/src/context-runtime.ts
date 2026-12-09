@@ -7,7 +7,7 @@ import type {
   FiberContext,
   ProvideOptions,
 } from "./types";
-import { createEffectHost, effect as runEffect, NOOP, type EffectHost } from "@zeta-agent/cordis/effect";
+import { createEffectHost, effect as runEffect, NOOP } from "@zeta-agent/cordis/effect";
 import {
   bindFiber,
   bindRealm,

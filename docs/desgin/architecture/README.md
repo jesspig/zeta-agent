@@ -21,11 +21,11 @@ flowchart TB
     end
     subgraph FF["@zeta-agent/framework"]
         FFI["facade API"]
-        FCC["components/: cordis · events · capabilities · loader · observability · security（6 子包 + 聚合包）"]
+        FCC["components/: cordis · events · capabilities · observability · process · security（6 子包 + 聚合包）"]
     end
     subgraph AF["@zeta-agent/agent-framework"]
         AFI["facade API"]
-        ACC["agent-framework 内: runtime · tools · session（agent-components 为聚合出口）"]
+        ACC["agent-framework 内: runtime · tools · session"]
     end
     CLI --> FFI
     CLI --> AFI
@@ -48,16 +48,12 @@ flowchart LR
     end
     subgraph W2["packages/components/*"]
         C1["cordis · events · capabilities"]
-        C2["loader · observability · security"]
-    end
-    subgraph W3["packages/agent-components/*"]
-        D1["聚合出口（Agent 组件在 agent-framework 内）"]
+        C2["observability · process · security"]
     end
     subgraph W4["apps/*"]
         CLI["zeta-cli"]
     end
     C1 & C2 --> FW
-    D1 --> AFW
     FW --> AFW
     AFW --> AG
     AFW --> TU

@@ -1,6 +1,6 @@
 export type ScreenMode = "alternate-screen" | "main-screen" | "split-footer";
 
-export interface DualModeConfig {
+interface DualModeConfig {
   readonly screenMode: ScreenMode;
   readonly preservesScrollback: boolean;
 }

@@ -13,16 +13,11 @@
 
 ## 11 测试与调试 API
 
-`@zeta-agent/testing` 提供（facade 包名统一，见 [overview §2](./overview.md#2-包结构与导出)）：
+测试不设独立工具包：`@zeta-agent/testing` 命名空间已收敛，并由 `scripts/check-testing-namespace.mjs` 禁止重建（见 [overview §2](./overview.md#2-包结构与导出)）。
 
-- `createTestContext()`：无 HMR、无 IO 的 ctx，带 `get/set/use/effect` 全部语义。
-- `assertQuiescent(ctx)`：等待所有 fiber 到 settled 状态（PENDING/ACTIVE/FAILED/DISPOSED）。
-- `assertNoResidue(ctx, baseline)`：断言所有 effect 的逆都调用过一次、`@@store` 回到基线。
-- `replayConfig(ctx, entries, orders[])`：用多种加载顺序重放，断言最终观察状态一致（对应 Thm 80）。
-- `observeDispose(ctx)`：记录逆调用序列，验证 LIFO 顺序。
-- `faultInject(effectStep)`：让某个 effect 步骤抛错，验证 FAILED 路径与无残留。
-
-这些 API 承担语义验收契约（见 [engineering](../architecture/engineering.md)）。
+- 语义验收直接用 `bun:test` 对真实 context / 事件流 / 工具管线断言，不再加一层包装 API。
+- 静止性、无残留、重放顺序与故障注入各自写在对应 `.spec.ts` 里（如 `context.lifecycle.spec.ts` 的 drain 与 churn、`teardown-observability.spec.ts` 的逆调用聚合），断言随被测语义就近维护。
+- authenticity 门约束这些测试不得退化成 mock-only 或空断言（阈值见 `quality-gates.config.json`）。
 
 ### 11.1 公开 API 与产品 profile
 

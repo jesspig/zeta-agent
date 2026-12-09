@@ -33,7 +33,7 @@ export function inScope(entry: ExperienceEntry, scope: ExperienceScope): boolean
   );
 }
 
-export function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (value === null || typeof value !== "object" || seen.has(value)) return value;
   seen.add(value);
   for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child, seen);

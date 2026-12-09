@@ -110,7 +110,7 @@ function buildBase(input: TerminalPaletteInput, overrides: Partial<Palette>): Pa
 const DARK_PALETTE: Palette = buildBase(DEFAULT_DARK_INPUT, DARK_BASE);
 const LIGHT_PALETTE: Palette = buildBase(DEFAULT_LIGHT_INPUT, LIGHT_BASE);
 
-export interface Theme {
+interface Theme {
   readonly name: string;
   color(token: ColorToken): string;
 }

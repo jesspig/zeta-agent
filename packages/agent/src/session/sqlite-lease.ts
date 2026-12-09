@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { createFrameId, SessionStoreError, type CasSessionLease, type SessionStoreOptions } from "./store";
 import { classify } from "./sqlite-schema";
+import { acquireWithFaultInjection } from "./lease-fault";
 
-export interface SqliteLeaseOptions {
+interface SqliteLeaseOptions {
   readonly db: Database;
   readonly faults?: SessionStoreOptions["faults"];
   readonly leaseOwner: string;
@@ -11,7 +12,7 @@ export interface SqliteLeaseOptions {
   readonly now: () => number;
 }
 
-export interface SqliteLeaseHandle {
+interface SqliteLeaseHandle {
   acquireLeaseWithFault(): Promise<CasSessionLease>;
   releaseLease(): void;
   current(): CasSessionLease | undefined;
@@ -79,14 +80,7 @@ export function createSqliteLease(options: SqliteLeaseOptions): SqliteLeaseHandl
   }
 
   async function acquireLeaseWithFault(): Promise<CasSessionLease> {
-    const lease = await acquireLease();
-    try {
-      await options.faults?.afterLeaseAcquire?.(lease);
-    } catch (error) {
-      releaseLease();
-      throw new SessionStoreError("SESSION_RETRYABLE", `租约切点失败：${String(error)}`);
-    }
-    return lease;
+    return acquireWithFaultInjection(acquireLease, releaseLease, options.faults);
   }
 
   function releaseLease(): void {

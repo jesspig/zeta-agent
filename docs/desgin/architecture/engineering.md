@@ -17,7 +17,7 @@
 
 ### 3.1 Bun + TypeScript
 
-- 系统采用 Bun monorepo（bun v1.4.2）：`package.json` 为 ESM，`typescript: ^5.9.2`，`bun.lock` 为唯一依赖锁定文件。
+- 系统采用 Bun monorepo（bun v1.4.5）：`package.json` 为 ESM，`typescript: ^5.9.2`，`bun.lock` 为唯一依赖锁定文件。
 - Bun 原生支持 TypeScript/TSX 执行与 workspaces；`bunfig.toml` 契约要求 `preload = ["@opentui/solid/preload"]`。
 - 工具链的权威配置为工作区 `package.json` / `bun.lock` 与终端 UI 绑定的官方 API 文档。
 
@@ -52,7 +52,7 @@
 
 | 依赖 | 锁定约束 | 契约理由 |
 | --- | --- | --- |
-| bun | `devEngines.packageManager` 固定 `bun@1.4.2` | 复现性；preload 与原生渲染器对运行时敏感 |
+| bun | `devEngines.packageManager` 固定 `bun@1.4.5` | 复现性；preload 与原生渲染器对运行时敏感 |
 | typescript | `^5.9.2` | 类型检查基线 |
 | turbo | 具体版本写入 lockfile | 构建图可复现 |
 | solid-js | `^1.9.16` | 安全基线 |
@@ -100,8 +100,8 @@
 ```json
 {
   "private": true,
-  "workspaces": ["apps/*", "packages/*", "packages/components/*", "packages/agent-components/*"],
-  "devEngines": { "packageManager": { "name": "bun", "version": "1.4.2" } },
+  "workspaces": ["apps/*", "packages/*", "packages/components/*"],
+  "devEngines": { "packageManager": { "name": "bun", "version": "1.4.5" } },
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
@@ -112,7 +112,7 @@
 }
 ```
 
-任务顺序由 `dependsOn: ["^build"]` 自动得到 `cordis → {events, capabilities, process} → {loader, observability, security} → framework facade → {runtime, tools, session} → agent-framework facade → {agent, tui} → cli`，与 [§5.1 依赖图](./framework-model.md#51-组件子包清单与依赖图c-方案) 一致。`build` 产物放各包 `dist/**`；`dev` 不缓存。分组目录 `components/`、`agent-components/` 自身无 `package.json`，不产生 turbo 任务，只作为 workspace glob 的容器。
+任务顺序由 `dependsOn: ["^build"]` 自动得到 `cordis → {events, capabilities, process} → {loader, observability, security} → framework facade → {runtime, tools, session} → agent-framework facade → {agent, tui} → cli`，与 [§5.1 依赖图](./framework-model.md#51-组件子包清单与依赖图c-方案) 一致。`build` 产物放各包 `dist/**`；`dev` 不缓存。分组目录 `components/` 自身无 `package.json`，不产生 turbo 任务，只作为 workspace glob 的容器。
 
 
 ## 9 运行形态：CLI / SDK / RPC / 静默模式

@@ -18,12 +18,12 @@ interface QueuedAppend {
   reject(error: unknown): void;
 }
 
-export interface SqliteLeasePort {
+interface SqliteLeasePort {
   acquireLeaseWithFault(): Promise<unknown>;
   releaseLease(): void;
 }
 
-export interface SqliteAppendOptions {
+interface SqliteAppendOptions {
   readonly db: Database;
   readonly path: string;
   readonly writerId?: string;
@@ -35,7 +35,7 @@ export interface SqliteAppendOptions {
   readonly assertWritable: () => void;
 }
 
-export interface SqliteAppendHandle {
+interface SqliteAppendHandle {
   enqueue(frame: SessionFrame, advanceLeaf?: boolean): Promise<AppendReceipt>;
   buildFrame(kind: SessionFrame["kind"], parentId: string | null, extras: Record<string, unknown>): SessionFrame;
   rootId(): string | null;

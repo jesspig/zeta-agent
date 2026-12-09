@@ -1,21 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { CoeffectKey } from "./types";
-import type { Context } from "./index";
-import {
-  CONTEXT_DISPOSED,
-  contribute,
-  createContext,
-  createView,
-  defineComponent,
-  defineKey,
-  defineRegistry,
-  notify,
-  on,
-  resolveRegistry,
-  use,
-  VERSION_MISMATCH,
-  type Disposer,
-} from "./index";
+
+import { contribute, defineRegistry, resolveRegistry } from "./index";
 
 describe("T-04 registry/contribution 契约", () => {
   test("排序、watchable、fallback、异常隔离与版本/realm 语义", () => {

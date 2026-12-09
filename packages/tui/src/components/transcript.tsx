@@ -14,7 +14,7 @@ import {
   type TimelineUserEntry,
 } from "../timeline";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
-import { truncateRuns } from "../display-width";
+import { atLeastWidth, truncateRuns } from "../display-width";
 import { parseMarkdown } from "../markdown-blocks";
 import { extractMarkdownLinks } from "../osc";
 import { useOsc } from "../osc-context";
@@ -36,7 +36,7 @@ export interface TranscriptResources {
   readonly skills?: readonly string[];
 }
 
-export interface TranscriptProps {
+interface TranscriptProps {
   readonly source: EventSource;
   readonly initialMessages?: readonly AgentMessage[];
   readonly cwd?: string;
@@ -50,21 +50,19 @@ export interface TranscriptProps {
 }
 
 /** 长会话行高估计：条目文本 + 容器边距；上限防止单个巨型工具输出撑爆窗口计算。 */
-export function estimateEntryHeight(entry: TimelineEntry, width: number): number {
+function estimateEntryHeight(entry: TimelineEntry, width: number): number {
   const text = entry.kind === "tool" ? `${entry.name} ${JSON.stringify(entry.args ?? {})}` : JSON.stringify(entry);
   const chrome = entry.kind === "user" || entry.kind === "tool" ? 3 : 1;
   return estimateTextHeight(text, width) + chrome;
 }
 
 /** 一行样式化文本：run → span，保留主题 token 与粗斜体属性。 */
-export function StyledLineText(props: { readonly line: StyledLine }) {
+function StyledLineText(props: { readonly line: StyledLine }) {
   const theme = useTheme();
   return (
     <text>
       <For each={props.line}>
         {(run: StyledRun) => {
-          const attributes = () =>
-            (run.bold ? TextAttributes.BOLD : 0) | (run.italic ? TextAttributes.ITALIC : 0);
           return (
             <span style={{ fg: run.token === undefined ? undefined : theme.color(run.token), bold: run.bold, italic: run.italic }}>
               {run.text}
@@ -81,7 +79,7 @@ export function MarkdownView(props: { readonly text: string; readonly italic?: b
   const theme = useTheme();
   const osc = useOsc();
   const dimensions = useTerminalDimensions();
-  const width = () => Math.max(1, dimensions().width);
+  const width = () => atLeastWidth(dimensions().width);
   const lines = createMemo(() => parseMarkdown(props.text));
   // 产线触发 OSC 8：每显示一条 Markdown 链接，就向终端登记对应 URL 的超链接。
   createEffect(() => {

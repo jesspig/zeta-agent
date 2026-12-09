@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
-import * as protoLoader from "@grpc/proto-loader";
-import { RPC_ERROR_CODES } from "./rpc";
+import * as protoLoader from "@grpc/proto-loader"
 
 const GRPC_WIRE_STATUS = Object.freeze({
   OK: 0,
@@ -145,7 +144,7 @@ export function createGrpcRemoteClient(
     address,
     protoDigest,
     invoke(method, params) {
-      return new Promise<GrpcInvokeResult>((resolve, reject) => {
+      return new Promise<GrpcInvokeResult>((resolve) => {
         client.Invoke(
           {
             token: options.token,

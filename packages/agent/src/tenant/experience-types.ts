@@ -1,6 +1,6 @@
 import type { Principal } from "@zeta-agent/capabilities";
 
-export type ResearchMode = "live" | "replay";
+type ResearchMode = "live" | "replay";
 
 export interface ExperienceEntry {
   readonly id: string;

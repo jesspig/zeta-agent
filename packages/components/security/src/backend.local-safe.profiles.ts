@@ -1,23 +1,5 @@
 import {
-  closeSync,
-  constants as fsConstants,
-  fstatSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
-import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createNodeProcessLauncher, filterProcessEnv, type ProcessLauncher } from "@zeta-agent/process";
-import {
   assertOperation,
-  assertShellEgress,
   createStructuredExecutionBackend,
   currentPlatform,
   isCriticalLayerDegraded,
@@ -25,29 +7,20 @@ import {
   profileSupport,
   type BackendEvidence,
   type Capabilities,
-  type ExpectedStat,
   type ExecutionBackend,
-  type FilePatch,
-  type FileStatSnapshot,
-  type LayerState,
-  type ListEntry,
   type NodePlatform,
-  type OpenOptions,
-  type OpenedFile,
   type OperationCapabilityReport,
   type OperationName,
   type ProcessHandle,
-  type ShellRequest,
-  type ShellResult,
   type StructuredExecutionBackend,
   type StructuredFileBackend,
   type StructuredResult,
   type StructuredShellBackend,
 } from "./backend";
-import { assertNofollow, confinedPath, countOccurrences, isInside, matchesExpected, replaceAll, safeFlags, snapshot } from "./path-boundary";
-
+import { ALL_ACTIVE_OPERATIONS } from "./backend.types";
+import { confinedPath } from "./path-boundary";
 import type { LocalSafeBackendOptions } from "./backend.local-safe.types";
-import { asExpected, fileErrorCode, legacyFailResult, shellErrorCode } from "./backend.local-safe.errors";
+import { legacyFailResult } from "./backend.local-safe.errors";
 import { createLocalSafeBackend } from "./backend.local-safe";
 
 export function createLocalFullBackend(options: LocalSafeBackendOptions = {}): StructuredExecutionBackend {
@@ -266,22 +239,12 @@ export interface StructuredRecordingOptions {
 export function createStructuredRecordingBackend(options: StructuredRecordingOptions = {}): StructuredExecutionBackend {
   const evidenceLog: BackendEvidence[] = [];
   const local = createLocalSafeBackend({ allowedDirectories: options.allowedDirectories ?? [] });
-  const operations: OperationCapabilityReport = {
-    operations: {
-      "file.read": "active",
-      "file.list": "active",
-      "file.write": "active",
-      "file.applyPatch": "active",
-      "shell.start": "active",
-      "session.open": "active",
-      cleanup: "active",
-    },
-  };
+  const operations: OperationCapabilityReport = ALL_ACTIVE_OPERATIONS;
   const gated = createGatedStructuredBackend({
     name: "structured-recording-backend",
     operations,
     evidence: evidenceLog,
-    authorize: async (operation, target) => {
+    authorize: async (_operation, target) => {
       void target;
       if (options.runThrow !== undefined) throw options.runThrow;
       const exitCode = options.runExitCode ?? 0;

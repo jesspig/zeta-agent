@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { makeGate, readConfig, run, writeGates } from "./gate-lib.mjs";
 
 // 结构门：把「500 行上限」与「零调用导出棘轮」变成可执行检查。

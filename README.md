@@ -14,7 +14,7 @@ zeta-agent 面向需要可组合、可观测、可扩展 Agent 运行时的开�
 
 ## 快速开始
 
-环境要求：Bun 1.4.2（`devEngines` 配置为 `onFail: error`，版本不符时拒绝运行）。
+环境要求：Bun 1.4.5（`devEngines` 配置为 `onFail: error`，版本不符时拒绝运行）。
 
 ```bash
 bun install --frozen-lockfile
@@ -47,15 +47,13 @@ packages/
   agent-framework/     Agent 运行时、AgentEvent 协议、工具管线、会话与压缩
   agent/               createAgent facade，装配 capabilities / onEffect / addRedactor
   tui/                 OpenTUI 唯一实现 + RendererBackend seam + createTui
-  components/          cordis / events / capabilities / loader / observability / security 等独立组件
-  agent-components/    Agent 侧组件聚合出口
+  components/          cordis / events / capabilities / observability / process / security 等独立组件
   deploy/              部署形态
-  testing/             测试上下文与汇合性测试工具
 apps/
   zeta-cli/            zeta 命令入口（TUI / 打印 / JSON / RPC / 守护 / 远程）
 ```
 
-包分层顺序为「两个框架 → `agent` / `tui` / `deploy` facade → `packages/components/*` 子包」；`testing` 为测试工具包。组件包只能依赖组件包，不得反向依赖 facade，内部仅可通过 `package.json` 的 `exports` 声明访问。执行入口为 `apps/zeta-cli/src/index.ts`（bin `zeta`），根 `index.ts` 仅作 re-export。
+包分层顺序为「两个框架 → `agent` / `tui` / `deploy` facade → `packages/components/*` 子包」。组件包只能依赖组件包，不得反向依赖 facade，内部仅可通过 `package.json` 的 `exports` 声明访问。执行入口为 `apps/zeta-cli/src/index.ts`（bin `zeta`），根 `index.ts` 仅作 re-export。
 
 详细设计见 [`docs/desgin/`](docs/desgin/README.md)，包括 [框架总览](docs/desgin/framework/overview.md)、[TUI 设计](docs/desgin/agent/tui.md) 与 [工程约定](docs/desgin/architecture/engineering.md)。
 

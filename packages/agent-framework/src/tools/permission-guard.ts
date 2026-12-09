@@ -1,27 +1,3 @@
-import type { Disposer } from "@zeta-agent/framework";
-import type { AgentMessage } from "../runtime/agent";
-import {
-  createToolResultMessage,
-  normalizeToolArgs,
-  shouldTerminateToolBatch,
-  toolInput,
-  toolName,
-  type JsonSchemaObject,
-  type JsonSchemaProperty,
-  type PipelineToolCall,
-  type PipelineToolResult,
-  type ToolBudgets,
-  type ToolCall as UnifiedToolCall,
-  type ToolCleanupContext,
-  type ToolCompletionSink,
-  type ToolInputSchema,
-  type ToolResult as UnifiedToolResult,
-  type ToolDeclarationDelta,
-  type ToolExecutionConfig,
-  type ToolExecutionMode,
-  type ToolRetryPolicy,
-} from "./types";
-
 export type PermissionBehavior = "ALLOW" | "DENY" | "ASK" | "PASSTHROUGH";
 
 export const PERMISSION_BEHAVIORS = ["ALLOW", "DENY", "ASK", "PASSTHROUGH"] as const satisfies readonly PermissionBehavior[];
@@ -45,6 +21,14 @@ const RANK: Readonly<Record<PermissionBehavior, number>> = {
   ASK: 2,
   DENY: 3,
 };
+
+/** 取更严的一侧；同级保留带 reason 的一侧，保证拒绝原因不被静默丢弃。 */
+export function stricterOf(left: PermissionVerdict, right: PermissionVerdict): PermissionVerdict {
+  if (RANK[right.behavior] !== RANK[left.behavior]) {
+    return RANK[right.behavior] > RANK[left.behavior] ? right : left;
+  }
+  return right.reason !== undefined ? right : left;
+}
 
 export function createPermissionGuard(): PermissionGuard {
   return {

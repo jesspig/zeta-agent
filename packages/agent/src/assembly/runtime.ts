@@ -56,7 +56,7 @@ import {
   type InstalledResource,
 } from "./manifest";
 import { createCapabilityProber } from "./capability-probes";
-import { diagnoseCapabilities, reportsFromBackend } from "./profile";
+import { diagnoseCapabilities } from "./profile";
 import { diagnoseProfilePolicy, policyForProfile } from "./profile-policy";
 import {
   createRuntimeProtocol,
@@ -405,7 +405,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
   }
 
   let disposal: Promise<void> | undefined;
-
 
   return {
     agent,

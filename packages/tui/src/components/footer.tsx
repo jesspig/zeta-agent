@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { displayWidth, truncateToWidth } from "../display-width";
+import { atLeastWidth, displayWidth, truncateToWidth } from "../display-width";
 import type { ContextBudget } from "../hud";
 import { useTheme } from "../theme-context";
 
@@ -13,7 +13,7 @@ export interface FooterMetrics {
   readonly costUsd: number;
 }
 
-export interface FooterViewProps {
+interface FooterViewProps {
   readonly model: string;
   readonly status: string;
   readonly budget: ContextBudget;
@@ -82,27 +82,14 @@ function isHighFidelity(props: FooterViewProps): boolean {
   return props.model !== "__compact__";
 }
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-/** 从 .git/HEAD 读取当前分支名（无子进程），失败时返回 undefined。 */
-function detectBranch(pwd: string | undefined): string | undefined {
-  if (!pwd) return undefined;
-  try {
-    const head = readFileSync(join(pwd, ".git", "HEAD"), "utf8").trim();
-    const match = /^ref: refs\/heads\/(.+)$/.exec(head);
-    return match?.[1];
-  } catch {
-    return undefined;
-  }
-}
+import { detectGitBranch } from "../git-branch";
 
 export function FooterView(props: FooterViewProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
-  const width = () => Math.max(20, dimensions().width);
+  const width = () => atLeastWidth(dimensions().width, 20);
   const hiFi = () => isHighFidelity(props);
-  const branch = () => props.branch ?? detectBranch(props.pwd);
+  const branch = () => props.branch ?? detectGitBranch(props.pwd);
 
   const statusLabel = () => STATUS_TEXT[props.status] ?? props.status;
 
@@ -129,12 +116,6 @@ export function FooterView(props: FooterViewProps) {
     if (props.status) identity += ` ${statusLabel()}`;
     if (props.thinking) identity += " thinking";
     return identity.trim();
-  };
-
-  const statusLine = () => {
-    const retry = props.retry ? ` ${props.retry}` : "";
-    const text = props.statusText ? ` ${props.statusText}` : "";
-    return `${props.model} ${statusLabel()}${retry} ctx ${props.budget.percent}%${text}`;
   };
 
   if (!hiFi()) {

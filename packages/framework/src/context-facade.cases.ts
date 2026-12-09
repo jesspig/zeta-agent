@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import type { CoeffectKey } from "./types";
-import type { Context } from "./index";
 import {
-  CONTEXT_DISPOSED,
   contribute,
   createContext,
   createView,
@@ -14,7 +13,6 @@ import {
   resolveRegistry,
   use,
   VERSION_MISMATCH,
-  type Disposer,
 } from "./index";
 
 describe("framework facade 运行时", () => {

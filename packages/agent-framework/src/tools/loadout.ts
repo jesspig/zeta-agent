@@ -74,9 +74,6 @@ export function prepareLoadout(tools: readonly ExposedTool[], options: LoadoutOp
       active,
     };
   });
-  const modelVisible = entries
-    .filter((entry) => entry.active && (entry.exposure === "direct" || entry.exposure === "model-only"))
-    .map((entry) => entry.name);
 
   const makeLoadout = (nextEntries: readonly LoadoutEntry[]): Loadout => {
     const visible = nextEntries

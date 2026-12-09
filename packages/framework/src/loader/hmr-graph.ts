@@ -139,8 +139,6 @@ export function closureDigest(
   return digestText(parts.join("\u0001"));
 }
 
-const EMPTY_GRAPH: ImportGraph = { nodes: [], edges: {} };
-
 /**
  * accepted/declined 不动点：变更从模块出发沿反向 import 边传播，遇到 accept 边界即停；
  * 没有边界的模块持续向上传播至根。共享同一变更模块的入口归入同一连通单元（共同 apply）。

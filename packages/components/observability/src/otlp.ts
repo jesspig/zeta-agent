@@ -10,7 +10,7 @@ import {
   type EgressTransport,
   type OutboundClient,
 } from "@zeta-agent/security";
-import type { AsyncOtlpExporter, ExportResult, LogMessage } from "./index";
+import type { AsyncOtlpExporter, ExportResult } from "./index";
 
 // ── 真实 OTLP/HTTP wire ────────────────────────────────────────────────────
 // 这里不是 seam：exporter 实际向 endpoint 发出 HTTP POST，fixture server 可校验

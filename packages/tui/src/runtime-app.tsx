@@ -1,5 +1,5 @@
 import { useKeyboard, useRenderer } from "@opentui/solid";
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
 import { ConnectDialog } from "./components/connect-dialog";
@@ -29,7 +29,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [overlayOpen, setOverlayOpen] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
-  const [themeName, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
+  const [, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);

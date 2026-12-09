@@ -19,8 +19,6 @@ export const DURABLE_UNKNOWN_VOCABULARY = {
   forbiddenClaim: "exactly-once",
 } as const;
 
-export type DurableUnknownState = (typeof DURABLE_UNKNOWN_VOCABULARY)["unknown"];
-
 /** 统一诊断文案：把不确定结果、交付语义与对账义务一次说清。 */
 export function describeUnknownOutcome(prefix: string): string {
   return (

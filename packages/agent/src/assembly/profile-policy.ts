@@ -3,9 +3,9 @@ import type { AssemblyProfile } from "./builtins";
 import type { CapabilityDiagnostic, CapabilityState } from "./manifest";
 
 /** profile 声明对应的真实后端档位；只有 local-safe 收敛，其余是可运行的 local-full。 */
-export type AssemblyBackendProfile = "local-safe" | "local-full";
+type AssemblyBackendProfile = "local-safe" | "local-full";
 
-export interface ProfilePolicy {
+interface ProfilePolicy {
   readonly profile: AssemblyProfile;
   readonly backend: AssemblyBackendProfile;
   /** 真实 shell 执行器是否在档位中启用（只描述暴露范围）。 */

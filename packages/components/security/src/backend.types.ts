@@ -1,7 +1,6 @@
 import type { Disposer } from "@zeta-agent/cordis/types";
-import { isAbsolute as isAbsoluteLike, relative as relativeLike, resolve as resolveLike } from "node:path";
 import type { EgressPolicy, EgressTarget } from "./egress";
-import { isEgressAllowed } from "./egress";
+
 export type LayerState = "active" | "degraded" | "unsupported" | "disabled";
 
 export interface Capabilities {
@@ -60,6 +59,28 @@ export const OperationNames: readonly OperationName[] = Object.freeze([
 export interface OperationCapabilityReport {
   readonly operations: Readonly<Partial<Record<OperationName, LayerState>>>;
 }
+
+/** 本地档位共用的能力声明：文件边界为 active，系统级隔离未接入，一律如实标记。 */
+export const LOCAL_CAPABILITIES: Capabilities = Object.freeze({
+  isolation: "unsupported",
+  seccomp: "unsupported",
+  fsConfinement: "active",
+  auditSink: "unsupported",
+  egressDefaultDeny: "unsupported",
+});
+
+/** 七类操作全部可执行；local-full 与受控录制后端共用，避免新增操作时多处漏改。 */
+export const ALL_ACTIVE_OPERATIONS: OperationCapabilityReport = Object.freeze({
+  operations: Object.freeze({
+    "file.read": "active",
+    "file.list": "active",
+    "file.write": "active",
+    "file.applyPatch": "active",
+    "shell.start": "active",
+    "session.open": "active",
+    cleanup: "active",
+  }),
+});
 
 export interface FileStatSnapshot {
   readonly dev: number;

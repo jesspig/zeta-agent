@@ -9,14 +9,14 @@ import {
 } from "./store";
 import { emptySnapshot, parseJsonl, type JsonlSnapshot } from "./jsonl-parse";
 
-export interface JsonlViewOptions {
+interface JsonlViewOptions {
   readonly path: string;
   readonly sessionId: string;
   readonly now: () => number;
   readonly rootFrameId?: string;
 }
 
-export interface JsonlViewHandle {
+interface JsonlViewHandle {
   snapshot(): JsonlSnapshot;
   header(): SessionHeader;
   state(): SessionStoreState;

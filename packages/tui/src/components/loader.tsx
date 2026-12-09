@@ -22,7 +22,7 @@ export function formatCountdown(remainingMs: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-export interface LoaderProps {
+interface LoaderProps {
   readonly label?: string;
 }
 
@@ -50,7 +50,7 @@ export function Loader(props: LoaderProps) {
   );
 }
 
-export interface CountdownTimerProps {
+interface CountdownTimerProps {
   readonly remainingMs: number;
 }
 

@@ -1,4 +1,4 @@
-export interface History {
+interface History {
   readonly size: number;
   push(entry: string): void;
   previous(draft?: string): string | null;

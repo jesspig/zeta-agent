@@ -5,52 +5,28 @@ import {
   fsyncSync,
   lstatSync,
   openSync,
-  readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createNodeProcessLauncher, filterProcessEnv, type ProcessLauncher } from "@zeta-agent/process";
-import {
-  assertOperation,
-  assertShellEgress,
-  createStructuredExecutionBackend,
-  currentPlatform,
-  isCriticalLayerDegraded,
-  isStructuredExecutionBackend,
-  profileSupport,
-  type BackendEvidence,
-  type Capabilities,
-  type ExpectedStat,
-  type ExecutionBackend,
-  type FilePatch,
-  type FileStatSnapshot,
-  type LayerState,
-  type ListEntry,
-  type NodePlatform,
-  type OpenOptions,
-  type OpenedFile,
-  type OperationCapabilityReport,
-  type OperationName,
-  type ProcessHandle,
-  type ShellRequest,
-  type ShellResult,
-  type StructuredExecutionBackend,
-  type StructuredFileBackend,
-  type StructuredResult,
-  type StructuredShellBackend,
-} from "./backend";
-import { assertNofollow, confinedPath, countOccurrences, isInside, matchesExpected, replaceAll, safeFlags, snapshot } from "./path-boundary";
+import { dirname, join, resolve } from "node:path";
 
+import { type FileStatSnapshot, type OpenOptions } from "./backend";
+import {
+  assertNofollow,
+  confinedPath,
+  isInside,
+  matchesExpected,
+  safeFlags,
+  snapshot,
+} from "./path-boundary";
 import type { LocalSafeContext } from "./backend.local-safe.context";
 import { sameSnapshot } from "./path-boundary";
 
 export function createLocalSafeIO(ctx: LocalSafeContext) {
-  const { options, allowed, name, now, operations, record, success, failure } = ctx;
+  const { options, allowed } = ctx;
   /**
    * 逐级 no-symlink 校验：从目标向上走到允许根目录，禁止任何路径段是符号链接/reparse point。
    * 与 confinedPath 的 realpath 校验叠加，缩小 realpath→open 之间被替换的窗口。

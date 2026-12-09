@@ -1,48 +1,7 @@
-import type { Disposer } from "@zeta-agent/framework";
-import type {
-  AgentPluginApi,
-  AgentTool,
-  Capabilities,
-  CoreContextLike,
-  EffectMeta,
-  EventBus,
-  RedactRule,
-  StreamFn,
-} from "../types";
-import { createContributionHost, type ContributionHost } from "../plugins/contribution-host";
-import { DEFAULT_PLUGIN_REALM } from "../plugins/registry";
-import type { AgentPlugin } from "../plugins/types";
-import type { CoeffectKey, Effect } from "@zeta-agent/framework";
-import {
-  createEventStream,
-  type AgentEvent,
-  type AgentListener,
-  type AgentMessage,
-  type AgentState,
-  type EventStream,
-  type UsageSnapshot,
-} from "./agent";
-import { createInbox, type Inbox, type InboxMessage, type QueueMode, type QueueTarget } from "./inbox";
-import {
-  asNextTurnUpdate,
-  runLoop,
-  type AssistantResult,
-  type LastTurn,
-  type LoopDecision,
-  type LoopRuntime,
-  type NextTurnUpdate,
-  type SourcePollPhase,
-  type ToolCall,
-} from "./loop";
-import { createToolPipeline, createToolRegistry } from "../tools/pipeline";
+import type { CoeffectKey, Disposer, Effect } from "@zeta-agent/framework";
 
-const UNSUPPORTED_CAPABILITIES: Capabilities = Object.freeze({
-  isolation: "unsupported",
-  seccomp: "unsupported",
-  fsConfinement: "unsupported",
-  auditSink: "unsupported",
-  egressDefaultDeny: "unsupported",
-});
+import { createTrackedDisposer } from "../disposer";
+import type { CoreContextLike } from "../types";
 
 /**
  * core context 适配器（T-24 步骤 2）：注入的 base（旧形状 {get, effect}）优先代理，
@@ -82,15 +41,8 @@ export function createCoreContext(
         if (typeof reversal === "function") reversal();
       };
       reversals.push(wrapped);
-      let armed = true;
       // 全仓 Disposer 惯例：调用即撤销（先移出 LIFO 栈，再执行逆操作；dispose() 只撤销剩余项）。
-      return () => {
-        if (!armed) return;
-        armed = false;
-        const index = reversals.indexOf(wrapped);
-        if (index >= 0) reversals.splice(index, 1);
-        wrapped();
-      };
+      return createTrackedDisposer(reversals, wrapped, wrapped);
     },
     set(key, value) {
       values.set(key.symbol, value);
@@ -98,14 +50,7 @@ export function createCoreContext(
     onDispose(fn) {
       const wrapped = () => fn();
       reversals.push(wrapped);
-      let armed = true;
-      return () => {
-        if (!armed) return;
-        armed = false;
-        const index = reversals.indexOf(wrapped);
-        if (index >= 0) reversals.splice(index, 1);
-        wrapped();
-      };
+      return createTrackedDisposer(reversals, wrapped, wrapped);
     },
     dispose() {
       for (const reversal of [...reversals].reverse()) reversal();
@@ -113,42 +58,3 @@ export function createCoreContext(
     },
   };
 }
-
-/**
- * 批量/单条入参归一（T-21 步骤 3）：非法参数显式抛错（调用方 reject/上抛），
- * 避免运行时把非法输入静默当成 0 条或 1 条处理。
- */
-function normalizeInboxMessages(input: AgentMessage | readonly AgentMessage[], api: string): readonly AgentMessage[] {
-  if (Array.isArray(input)) {
-    for (const message of input) {
-      if (message === null || typeof message !== "object" || typeof (message as AgentMessage).role !== "string") {
-        throw new Error(`${api}: expected AgentMessage[] entries`);
-      }
-    }
-    return input;
-  }
-  if (input === null || typeof input !== "object" || typeof (input as AgentMessage).role !== "string") {
-    throw new Error(`${api}: expected AgentMessage or AgentMessage[]`);
-  }
-  return [input as AgentMessage];
-}
-
-
-function createSharedEventBus(): EventBus {
-  const listeners = new Map<string, Set<(event: AgentEvent) => void>>();
-  return {
-    on(name, listener) {
-      let bucket = listeners.get(name);
-      if (bucket === undefined) {
-        bucket = new Set();
-        listeners.set(name, bucket);
-      }
-      bucket.add(listener);
-      return () => { bucket?.delete(listener); };
-    },
-    emit(name, event) {
-      for (const listener of [...(listeners.get(name) ?? [])]) listener(event);
-    },
-  };
-}
-

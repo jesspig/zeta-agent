@@ -1,8 +1,6 @@
-import { useTheme } from "../theme-context";
+type DiffOp = "add" | "remove" | "context";
 
-export type DiffOp = "add" | "remove" | "context";
-
-export interface WordDiff {
+interface WordDiff {
   readonly kind: "replace" | "same";
   readonly before?: string;
   readonly after?: string;
@@ -11,7 +9,7 @@ export interface WordDiff {
   readonly addedWords?: readonly string[];
 }
 
-export interface DiffLine {
+interface DiffLine {
   readonly op: DiffOp;
   readonly text: string;
   readonly wordDiff?: WordDiff;
@@ -129,27 +127,3 @@ export function diffLines(beforeText: string, afterText: string): readonly DiffL
   return result;
 }
 
-const DIFF_COLORS = {
-  add: "#7ee787",
-  remove: "#ff7b72",
-  context: "#8b949e",
-} as const;
-
-export function DiffView(props: { readonly before: string; readonly after: string }) {
-  const theme = useTheme();
-  const lines = () => diffLines(props.before, props.after);
-  return (
-    <box flexDirection="column">
-      {lines().map((line) => (
-        <text fg={DIFF_COLORS[line.op]}>
-          {`${line.op === "add" ? "+" : line.op === "remove" ? "-" : " "} ${line.text}`}
-        </text>
-      ))}
-      {lines().some((line) => line.wordDiff?.kind === "replace") ? (
-        <text fg={theme.color("thinking")}>[diff]</text>
-      ) : null}
-    </box>
-  );
-}
-
-export { splitWords };

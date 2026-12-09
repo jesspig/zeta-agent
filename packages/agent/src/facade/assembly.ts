@@ -32,7 +32,7 @@ export function defaultPermissionPolicy(emissionTools: readonly string[]): Permi
   };
 }
 
-export function builtinTools(options: {
+function builtinTools(options: {
   readonly securityBackend: ExecutionBackend;
   readonly allowedDirectories: readonly string[];
   readonly structuredBackend?: StructuredExecutionBackend;

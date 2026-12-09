@@ -1,6 +1,6 @@
 import type { RuntimeProtocol, RuntimeSessionCompactResult } from "@zeta-agent/agent";
 
-export type CompactNotice = (text: string) => void;
+type CompactNotice = (text: string) => void;
 
 /** CLI /compact 的生产执行入口：只调用真实 RuntimeProtocol，无持久会话时明确失败。 */
 export async function runCompactCommand(

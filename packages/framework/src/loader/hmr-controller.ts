@@ -1,4 +1,5 @@
 import { watch as fsWatch, type FSWatcher } from "node:fs";
+
 import {
   analyzeGraph,
   buildImportGraph,
@@ -9,8 +10,6 @@ import {
 } from "./hmr-graph";
 import { createHmrQueue, snapshotAndBackup } from "./hmr-queue";
 import type {
-  BuildArtifact,
-  FileSignature,
   GraphAnalysis,
   HmrController,
   HmrControllerOptions,
@@ -18,9 +17,6 @@ import type {
   HmrResult,
   HmrState,
   HmrUnit,
-  ImportGraph,
-  SkipReason,
-  UnitInstance,
 } from "./hmr-types";
 
 const EMPTY_ANALYSIS: GraphAnalysis = Object.freeze({
@@ -210,7 +206,7 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
       abortedIds.push(id);
       result.detail.aborted.push({ id, error });
     };
-    const rollBackPartition = (partition: string, origin: string, error: unknown): void => {
+    const rollBackPartition = (partition: string, origin: string, _error: unknown): void => {
       failedPartitions.add(partition);
       for (const id of members.get(partition) ?? []) {
         if (id === origin || abortedIds.includes(id) || rolledBackIds.has(id)) continue;
@@ -256,7 +252,7 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
 
     const settled: typeof candidates = [];
     for (const candidate of candidates) {
-      const { unit, state, retry, previous, partition } = candidate;
+      const { unit, state, previous, partition } = candidate;
       if (failedPartitions.has(partition)) continue;
       const replace = (): void => {
         if (

@@ -6,12 +6,9 @@ import { contextBudget } from "./hud";
 import { createSignal, type EventSource } from "./signal";
 import { ThemeProvider } from "./theme-context";
 import { FooterView } from "./components/footer";
-import { MarkdownContent } from "./components/markdown";
 import { Transcript } from "./components/transcript";
 
 const WIDE = "你好世界中文内容很长很长很长👍🏽很长很长很长很长";
-const MD = "# " + WIDE + "\n\n" + WIDE + "\n\n" + "```ts\nconst 变量 = \"" + WIDE + "\"\n```";
-
 function rows(frame: string): string[] {
   return frame.split("\n").slice(0, -1).filter((line) => line.trim().length > 0);
 }
@@ -48,25 +45,6 @@ test("T-22 footer 40 列：中文/emoji 按显示宽度截断，行宽不越界"
     expect(rendered.length).toBeGreaterThan(0);
     for (const line of rendered) expect(displayWidth(line)).toBeLessThanOrEqual(40);
     expect(rendered.some((line) => line.includes("…"))).toBe(true);
-  } finally {
-    setup.renderer.destroy();
-  }
-});
-
-test("T-22 markdown/code 40 列：中文/emoji 按显示宽度截断，不换行溢出", async () => {
-  const setup = await testRender(
-    () => (
-      <MarkdownContent
-        content={MD}
-      />
-    ),
-    { width: 40, height: 10 },
-  );
-  try {
-    await setup.waitForFrame((frame) => frame.includes("…"));
-    const rendered = rows(setup.captureCharFrame());
-    for (const line of rendered) expect(displayWidth(line)).toBeLessThanOrEqual(40);
-    expect(setup.captureCharFrame()).toContain("[ts]");
   } finally {
     setup.renderer.destroy();
   }

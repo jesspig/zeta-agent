@@ -10,18 +10,18 @@ import { fileURLToPath } from "node:url";
  * - abnormal：真实 renderTui 完整 App 的运行期异常恢复。
  */
 
-export const ALTERNATE_ENTER = "\x1b[?1049h";
-export const ALTERNATE_EXIT = "\x1b[?1049l";
-export const BRACKETED_PASTE_ON = "\x1b[?2004h";
-export const MOUSE_TRACKING_ON = "\x1b[?1000h";
-export const EXIT_KEY = "\x04"; // Ctrl+D：TUI app 层 exit 绑定
+const ALTERNATE_ENTER = "\x1b[?1049h";
+const ALTERNATE_EXIT = "\x1b[?1049l";
+const BRACKETED_PASTE_ON = "\x1b[?2004h";
+const MOUSE_TRACKING_ON = "\x1b[?1000h";
+const EXIT_KEY = "\x04"; // Ctrl+D：TUI app 层 exit 绑定
 
 /** 无论从仓库根、包目录还是脚本目录调用，子进程都从 workspace 根启动。 */
-export const WORKSPACE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const WORKSPACE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-export type PtyScenario = "normal" | "resize" | "abnormal";
+type PtyScenario = "normal" | "resize" | "abnormal";
 
-export const PTY_SCENARIOS: readonly PtyScenario[] = Object.freeze([
+const PTY_SCENARIOS: readonly PtyScenario[] = Object.freeze([
   "normal",
   "resize",
   "abnormal",
@@ -41,7 +41,7 @@ export interface PtyScenarioResult {
   readonly postExitResizeSequence: boolean;
 }
 
-export interface PtyScenarioOptions {
+interface PtyScenarioOptions {
   readonly cwd?: string;
   readonly timeoutMs?: number;
   readonly env?: Readonly<Record<string, string | undefined>>;

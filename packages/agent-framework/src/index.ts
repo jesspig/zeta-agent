@@ -35,6 +35,7 @@ export type { FileWorkspaceStoreOptions } from "./session/file-workspace-store";
 export {
   PERMISSION_BEHAVIORS,
   createPermissionGuard,
+  stricterOf,
   createToolRegistry,
   createToolLeaseManager,
   validateInput,

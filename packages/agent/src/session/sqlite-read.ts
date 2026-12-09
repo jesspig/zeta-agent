@@ -14,7 +14,7 @@ import {
 } from "./store";
 import { projectSessionFrames } from "./store";
 
-export type SqlitePragmaName = "journal_mode" | "synchronous" | "busy_timeout";
+type SqlitePragmaName = "journal_mode" | "synchronous" | "busy_timeout";
 
 const PRAGMA_READ: Readonly<Record<SqlitePragmaName, string>> = Object.freeze({
   journal_mode: "PRAGMA journal_mode",
@@ -50,7 +50,7 @@ export function hasTable(db: Database, name: string): boolean {
   return row !== null && row !== undefined;
 }
 
-export function metaValue(db: Database, key: string): string | undefined {
+function metaValue(db: Database, key: string): string | undefined {
   const row = db.query("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
   return row?.value;
 }
@@ -78,7 +78,7 @@ export function readFrames(db: Database): { frames: SessionFrame[]; badLines: nu
   return { frames, badLines };
 }
 
-export interface PendingRow extends PendingIntent {
+interface PendingRow extends PendingIntent {
   readonly status: string;
 }
 

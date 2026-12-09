@@ -1,7 +1,5 @@
 import {
-  classifyRecap,
   createBudgetTracker,
-  createCompactionListener,
   createFileWorkspaceStore,
   createMemoryWorkspaceStore,
   createOffloader,

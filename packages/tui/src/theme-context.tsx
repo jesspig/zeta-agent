@@ -7,7 +7,7 @@ import {
 } from "./theme";
 import { createDebouncedThemeReloader, type TerminalPaletteInput } from "./theme-generator";
 
-export interface ThemeView {
+interface ThemeView {
   readonly color: (token: ColorToken) => string;
   readonly name: Accessor<string>;
   readonly setActive: (name: string) => void;
@@ -17,7 +17,7 @@ export interface ThemeView {
 
 const ThemeContext = createContext<ThemeView>();
 
-export interface ThemeProviderProps extends ParentProps {
+interface ThemeProviderProps extends ParentProps {
   readonly initial?: ThemeName;
 }
 

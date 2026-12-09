@@ -3,7 +3,7 @@ import { For, createMemo } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, SubmitMode } from "./components/editor";
 import { clampWidth } from "./components/layout";
-import { truncateToWidth } from "./display-width";
+import { atLeastWidth, truncateToWidth } from "./display-width";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
 import type { EventSource } from "./signal";
@@ -24,7 +24,7 @@ export interface ZetaFrameProps {
 export function ZetaFrame(props: ZetaFrameProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
-  const width = () => Math.max(1, dimensions().width);
+  const width = () => atLeastWidth(dimensions().width);
   return (
     <box flexDirection="column" width="100%" height="100%">
       <text fg={theme.color("accent")}>{truncateToWidth(props.title, width(), "")}</text>
@@ -54,7 +54,7 @@ const HELP_TEXT: readonly string[] = [
   "  /            打开命令候选",
 ];
 
-export function HelpOverlay(props: { readonly onClose: () => void }) {
+export function HelpOverlay(_props: { readonly onClose: () => void }) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
   const width = createMemo(() => Math.min(clampWidth(64, dimensions().width - 4), Math.max(20, dimensions().width - 4)));

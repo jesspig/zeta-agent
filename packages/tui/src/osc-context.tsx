@@ -5,7 +5,7 @@ const NOOP_REPORTER = createOscReporter(() => {});
 
 const OscContext = createContext<OscReporter>(NOOP_REPORTER);
 
-export interface OscProviderProps extends ParentProps {
+interface OscProviderProps extends ParentProps {
   readonly reporter: OscReporter;
 }
 

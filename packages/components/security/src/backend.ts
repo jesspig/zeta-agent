@@ -1,38 +1,53 @@
-import type { Disposer } from "@zeta-agent/cordis/types";
 import { resolve as resolveLike } from "node:path";
 import { assertNofollow, confinedPath } from "./path-boundary";
 import type { EgressPolicy, EgressTarget } from "./egress";
 import { isEgressAllowed } from "./egress";
-import type { LayerState, Capabilities, Command, RunOptions, RunResult, ExecutionBackend, OperationName, OperationCapabilityReport, FileStatSnapshot, ExpectedStat, OpenOptions, OpenedFile, ListEntry, BackendEvidence, StructuredResult, FilePatch, ApplyPatchOptions, PatchChange, ApplyPatchResult, StructuredFileBackend, ShellRequest, TerminationState, ShellResult, ProcessHandle, StructuredShellBackend, StructuredExecutionBackend } from "./backend.types";
-import { OperationNames } from "./backend.types";
+import type {
+  LayerState,
+  Capabilities,
+  Command,
+  RunOptions,
+  RunResult,
+  ExecutionBackend,
+  OperationName,
+  OperationCapabilityReport,
+  BackendEvidence,
+  StructuredResult,
+  StructuredFileBackend,
+  StructuredShellBackend,
+  StructuredExecutionBackend,
+} from "./backend.types";
 
-export type { LayerState } from "./backend.types";
-export type { Capabilities } from "./backend.types";
-export type { Command } from "./backend.types";
-export type { RunOptions } from "./backend.types";
-export type { RunResult } from "./backend.types";
-export type { ExecutionBackend } from "./backend.types";
-export type { OperationName } from "./backend.types";
-export type { OperationCapabilityReport } from "./backend.types";
-export type { FileStatSnapshot } from "./backend.types";
-export type { ExpectedStat } from "./backend.types";
-export type { OpenOptions } from "./backend.types";
-export type { OpenedFile } from "./backend.types";
-export type { ListEntry } from "./backend.types";
-export type { BackendEvidence } from "./backend.types";
-export type { StructuredResult } from "./backend.types";
-export type { FilePatch } from "./backend.types";
-export type { ApplyPatchOptions } from "./backend.types";
-export type { PatchChange } from "./backend.types";
-export type { ApplyPatchResult } from "./backend.types";
-export type { StructuredFileBackend } from "./backend.types";
-export type { ShellRequest } from "./backend.types";
-export type { TerminationState } from "./backend.types";
-export type { ShellResult } from "./backend.types";
-export type { ProcessHandle } from "./backend.types";
-export type { StructuredShellBackend } from "./backend.types";
-export type { StructuredExecutionBackend } from "./backend.types";
+export type {
+  LayerState,
+  Capabilities,
+  Command,
+  RunOptions,
+  RunResult,
+  ExecutionBackend,
+  OperationName,
+  OperationCapabilityReport,
+  FileStatSnapshot,
+  ExpectedStat,
+  OpenOptions,
+  OpenedFile,
+  ListEntry,
+  BackendEvidence,
+  StructuredResult,
+  FilePatch,
+  ApplyPatchOptions,
+  PatchChange,
+  ApplyPatchResult,
+  StructuredFileBackend,
+  ShellRequest,
+  TerminationState,
+  ShellResult,
+  ProcessHandle,
+  StructuredShellBackend,
+  StructuredExecutionBackend,
+} from "./backend.types";
 export { OperationNames } from "./backend.types";
+import { ALL_ACTIVE_OPERATIONS, LOCAL_CAPABILITIES } from "./backend.types";
 
 export function operationState(report: OperationCapabilityReport, operation: OperationName): LayerState {
   return report.operations[operation] ?? "unsupported";
@@ -305,24 +320,8 @@ export function profileSupport(profile: BackendProfile, platform: NodePlatform =
     return {
       profile,
       platform,
-      capabilities: {
-        isolation: "unsupported",
-        seccomp: "unsupported",
-        fsConfinement: "active",
-        auditSink: "unsupported",
-        egressDefaultDeny: "unsupported",
-      },
-      operations: {
-        operations: {
-          "file.read": "active",
-          "file.list": "active",
-          "file.write": "active",
-          "file.applyPatch": "active",
-          "shell.start": "active",
-          "session.open": "active",
-          cleanup: "active",
-        },
-      },
+      capabilities: LOCAL_CAPABILITIES,
+      operations: ALL_ACTIVE_OPERATIONS,
       reason: null,
     };
   }
@@ -330,13 +329,7 @@ export function profileSupport(profile: BackendProfile, platform: NodePlatform =
     return {
       profile,
       platform,
-      capabilities: {
-        isolation: "unsupported",
-        seccomp: "unsupported",
-        fsConfinement: "active",
-        auditSink: "unsupported",
-        egressDefaultDeny: "unsupported",
-      },
+      capabilities: LOCAL_CAPABILITIES,
       operations: {
         operations: {
           "file.read": "active",

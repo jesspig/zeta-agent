@@ -1,7 +1,7 @@
 // 由 packages/agent/src/providers/catalog.source.json 生成 catalog.generated.ts。
 // 生成文件禁止手改；修改模型数据请编辑 source 后运行: bun packages/agent/scripts/generate-catalog.mjs
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));

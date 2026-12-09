@@ -5,7 +5,7 @@ import { DEFAULT_CONTEXT_LIMIT } from "../usage";
 import type { AgentUsageTelemetry } from "../telemetry-types";
 import { FooterView } from "./footer";
 
-export interface FooterBridgeProps {
+interface FooterBridgeProps {
   readonly source?: EventSource;
   readonly model?: string;
   /** 覆盖默认 cwd（例如 CLI 显式传入）。 */

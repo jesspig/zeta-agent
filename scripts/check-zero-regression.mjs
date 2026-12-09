@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const argPass = process.argv.find((a) => a.startsWith("--pass="));
@@ -24,13 +25,13 @@ const BASELINE = {
   files: Math.max(fileBaseline.files, argFiles ? Number(argFiles.split("=")[1]) : 0),
 };
 const CORE_PACKAGE_DIRS = [
-  "packages/components/cordis",
-  "packages/components/events",
-  "packages/agent-framework",
-  "packages/agent",
-  "packages/components/security",
-  "packages/components/observability",
-  "packages/deploy",
+  "packages/components/cordis/",
+  "packages/components/events/",
+  "packages/agent-framework/",
+  "packages/agent/",
+  "packages/components/security/",
+  "packages/components/observability/",
+  "packages/deploy/",
 ];
 
 function fail(msg) {
@@ -43,7 +44,19 @@ function run(cmd, args) {
   return { code: r.status ?? -1, out: `${r.stdout ?? ""}\n${r.stderr ?? ""}` };
 }
 
-const bunTest = run("bun", ["test"]);
+// 核心包覆盖用 JUnit 报告核对：默认 reporter 在非 TTY 下不打印测试文件路径，
+// 只凭控制台字符串会把「已执行」误判为缺失。报告写系统临时目录，用完即删。
+const reportDir = mkdtempSync(join(tmpdir(), "zeta-zero-regression-"));
+const reportPath = join(reportDir, "junit.xml");
+const bunTest = run("bun", ["test", "--reporter=junit", `--reporter-outfile="${reportPath}"`]);
+let junitReport = "";
+try {
+  junitReport = readFileSync(reportPath, "utf8");
+} catch {
+  // 报告缺失时 junitReport 保持空串，下面的核心包检查会明确失败。
+} finally {
+  rmSync(reportDir, { recursive: true, force: true });
+}
 if (bunTest.code !== 0) {
   console.error(bunTest.out);
   fail(`bun test 退出码非 0: ${bunTest.code}`);
@@ -79,19 +92,10 @@ if (current.fail !== 0) fail(`存在失败测试: ${current.fail}`);
 if (current.pass < BASELINE.pass) fail(`通过数低于基线: ${current.pass} < ${BASELINE.pass}`);
 if (current.files < BASELINE.files) fail(`测试文件数低于基线: ${current.files} < ${BASELINE.files}`);
 
-if (update) {
-  writeFileSync(
-    baselinePath,
-    JSON.stringify({ note: "零回归基线：由 --update 生成，pass 与 files 均为精确值，只允许上调。", pass: current.pass, files: current.files }, null, 2) + "\n",
-    "utf8"
-  );
-  console.log(`PASS 已写入零回归基线 ${current.pass} pass / ${current.files} files`);
-}
-
-const normalizedOutput = bunTest.out.replaceAll("\\", "/");
+const normalizedOutput = junitReport.replaceAll("\\", "/");
 for (const directory of CORE_PACKAGE_DIRS) {
   if (!normalizedOutput.includes(directory)) {
-    console.error(bunTest.out);
+    console.error(junitReport === "" ? "(JUnit 报告为空)" : `(JUnit 报告未包含该目录，共 ${junitReport.length} 字节)`);
     fail(`bun test 输出缺少核心包目录: ${directory}`);
   }
 }

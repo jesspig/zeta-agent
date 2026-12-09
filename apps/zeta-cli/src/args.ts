@@ -1,6 +1,6 @@
 import { resolveAssemblyProfile, type AssemblyProfile } from "@zeta-agent/agent";
 
-export type CliMode = "tui" | "headless" | "json" | "rpc" | "daemon" | "remote";
+type CliMode = "tui" | "headless" | "json" | "rpc" | "daemon" | "remote";
 
 export interface CliArgs {
   readonly mode: CliMode;

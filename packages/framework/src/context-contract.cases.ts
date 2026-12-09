@@ -1,19 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import type { CoeffectKey } from "./types";
+
 import type { Context } from "./index";
 import {
   CONTEXT_DISPOSED,
-  contribute,
   createContext,
-  createView,
   defineComponent,
   defineKey,
-  defineRegistry,
   notify,
   on,
-  resolveRegistry,
   use,
-  VERSION_MISMATCH,
   type Disposer,
 } from "./index";
 

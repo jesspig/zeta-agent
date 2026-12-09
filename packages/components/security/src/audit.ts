@@ -119,6 +119,26 @@ export function chainDigest(hash: HashFn, entries: readonly AuditEntry[]): strin
   return hash(entries.map((entry) => entry.hash).join("|"));
 }
 
+/** 追加一条审计记录到内存链：推进 seq/prevHash，返回对外快照。 */
+export function appendAuditEntry(entries: AuditEntry[], record: AuditRecord, hash: HashFn): AuditEntry {
+  const seq = entries.length;
+  const prevHash = seq === 0 ? "0" : entries[seq - 1]!.hash;
+  const snapshot: AuditRecord = { ...record };
+  const entry: AuditEntry = {
+    seq,
+    record: snapshot,
+    prevHash,
+    hash: hash(fingerprint(seq, prevHash, snapshot)),
+  };
+  entries.push(entry);
+  return { ...entry, record: { ...snapshot } };
+}
+
+/** 只读快照：外部改动不能影响内部链。 */
+export function snapshotAuditEntries(entries: readonly AuditEntry[]): readonly AuditEntry[] {
+  return entries.map((entry) => ({ ...entry, record: { ...entry.record } }));
+}
+
 export function createHmacAuditSigner(secret: string): AuditSigner {
   if (typeof secret !== "string" || secret.length === 0) throw new Error("INVALID_SIGNING_SECRET");
   return (payload) => createHmac("sha256", secret).update(payload).digest("hex");
@@ -288,20 +308,10 @@ export function createAuditSink(options: AuditSinkOptions = {}): AuditSink {
 
   return {
     get entries(): readonly AuditEntry[] {
-      // 只暴露快照，外部改动不能影响内部链。
-      return entries.map((entry) => ({ ...entry, record: { ...entry.record } }));
+      return snapshotAuditEntries(entries);
     },
     append(record: AuditRecord): AuditEntry {
-      const seq = entries.length;
-      const prevHash = seq === 0 ? "0" : entries[seq - 1]!.hash;
-      const snapshot: AuditRecord = { ...record };
-      const entry: AuditEntry = {
-        seq,
-        record: snapshot,
-        prevHash,
-        hash: hash(fingerprint(seq, prevHash, snapshot)),
-      };
-      entries.push(entry);
+      const entry = appendAuditEntry(entries, record, hash);
       if (storage !== undefined) {
         const stored: StoredAuditLine = {
           entry,
@@ -309,7 +319,7 @@ export function createAuditSink(options: AuditSinkOptions = {}): AuditSink {
         };
         storage.append(JSON.stringify(stored));
       }
-      return { ...entry, record: { ...snapshot } };
+      return entry;
     },
     noteDrop(): void {
       drops += 1;

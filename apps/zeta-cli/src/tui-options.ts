@@ -1,26 +1,27 @@
-import type { AgentUsageTelemetry, RuntimeResources, RuntimeTuiOptions, SubmitMode } from "@zeta-agent/tui";
+import type { RuntimeTuiOptions, SubmitMode } from "@zeta-agent/tui";
 import type { Agent } from "@zeta-agent/agent";
 
-export interface TuiHostOptions {
-  readonly cwd?: string;
-  readonly model?: string;
-  readonly provider?: string;
-  readonly models?: readonly string[];
-  readonly onModelChange?: (model: string) => void;
-  readonly onConnect?: (url: string, key: string) => void;
-  readonly connection?: { readonly url?: string; readonly key?: string };
-  readonly reasoningEffort?: string;
-  readonly onEffortChange?: (effort: string) => void;
-  readonly onNewSession?: () => void | Promise<void>;
-  readonly resources?: RuntimeResources;
-  readonly commandCatalog?: RuntimeTuiOptions["commandCatalog"];
-  readonly onCommand?: (text: string) => boolean | void | Promise<boolean | void>;
-  readonly onAbort?: () => void;
-  readonly onSubmitError?: (error: unknown) => void;
-  readonly telemetry?: AgentUsageTelemetry;
-  /** 开启 Debug HUD（event-loop/cpu/rss/p99）。 */
-  readonly debugHud?: RuntimeTuiOptions["debugHud"];
-}
+/** 宿主可注入的 TUI 选项：直接复用运行时契约，避免维护一份平行字段表。 */
+type TuiHostOptions = Pick<
+  RuntimeTuiOptions,
+  | "cwd"
+  | "model"
+  | "provider"
+  | "models"
+  | "onModelChange"
+  | "onConnect"
+  | "connection"
+  | "reasoningEffort"
+  | "onEffortChange"
+  | "onNewSession"
+  | "resources"
+  | "commandCatalog"
+  | "onCommand"
+  | "onAbort"
+  | "onSubmitError"
+  | "telemetry"
+  | "debugHud"
+>;
 
 /** 把 agent 事件源与命令处理器封装为 CLI→TUI 共用的 options 契约（FR-12）。 */
 export function buildTuiOptions(

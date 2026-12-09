@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createVariableLayout, createMetricsSampler, visibleWindow } from "../packages/tui/src/index.ts";
 import { createBudgetTracker } from "../packages/agent-framework/src/index.ts";

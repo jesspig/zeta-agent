@@ -15,8 +15,9 @@ import {
   type StructuredResult,
 } from "@zeta-agent/security";
 import type { PluginTool } from "../facade";
+import { isRecord } from "../shared/guards";
 
-export interface ToolParameter {
+interface ToolParameter {
   readonly name: string;
   readonly type: "string" | "number" | "boolean";
   readonly description: string;
@@ -47,7 +48,7 @@ export interface ToolResourceLimits {
   readonly onLimit?: "truncate" | "fail";
 }
 
-export const DEFAULT_TOOL_LIMITS: Readonly<Required<Omit<ToolResourceLimits, "onLimit">>> & {
+const DEFAULT_TOOL_LIMITS: Readonly<Required<Omit<ToolResourceLimits, "onLimit">>> & {
   readonly onLimit: "truncate" | "fail";
 } = Object.freeze({
   maxReadBytes: 1024 * 1024,
@@ -69,7 +70,7 @@ function resolveLimits(limits: ToolResourceLimits | undefined) {
   };
 }
 
-export interface BuiltinToolOptions {
+interface BuiltinToolOptions {
   readonly securityBackend: ExecutionBackend;
   readonly allowedDirectories: readonly string[];
   /** 可选真实结构化后端；未注入时由 securityBackend 兼容解析得到。 */
@@ -93,11 +94,6 @@ function requireString(args: Args, key: string): string {
   const value = args[key];
   if (typeof value !== "string") throw new Error(`TOOL_INPUT_INVALID: ${key} must be a string`);
   return value;
-}
-
-function optionalString(args: Args, key: string, fallback: string): string {
-  const value = args[key];
-  return typeof value === "string" ? value : fallback;
 }
 
 function ok(extra: Readonly<Record<string, unknown>>): Record<string, unknown> {
@@ -140,10 +136,6 @@ function renderResult(value: unknown): string {
     return `ok (${Object.keys(value).join(", ")})`;
   }
   return JSON.stringify(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function evidenceOf(result: StructuredResult<unknown>): BackendEvidence {

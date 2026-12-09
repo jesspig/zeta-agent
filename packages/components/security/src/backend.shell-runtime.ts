@@ -1,51 +1,7 @@
-import {
-  closeSync,
-  constants as fsConstants,
-  fstatSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
-import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createNodeProcessLauncher, filterProcessEnv, type ProcessLauncher } from "@zeta-agent/process";
+
 import type { SpawnImpl } from "./backend.local-safe.types";
-import {
-  assertOperation,
-  assertShellEgress,
-  createStructuredExecutionBackend,
-  currentPlatform,
-  isCriticalLayerDegraded,
-  isStructuredExecutionBackend,
-  profileSupport,
-  type BackendEvidence,
-  type Capabilities,
-  type ExpectedStat,
-  type ExecutionBackend,
-  type FilePatch,
-  type FileStatSnapshot,
-  type LayerState,
-  type ListEntry,
-  type NodePlatform,
-  type OpenOptions,
-  type OpenedFile,
-  type OperationCapabilityReport,
-  type OperationName,
-  type ProcessHandle,
-  type ShellRequest,
-  type ShellResult,
-  type StructuredExecutionBackend,
-  type StructuredFileBackend,
-  type StructuredResult,
-  type StructuredShellBackend,
-} from "./backend";
-import { assertNofollow, confinedPath, countOccurrences, isInside, matchesExpected, replaceAll, safeFlags, snapshot } from "./path-boundary";
+import { type NodePlatform } from "./backend";
 
 export function buildShellEnv(
   base: Readonly<Record<string, string | undefined>>,
@@ -76,7 +32,7 @@ export function enforceOutputLimit(stdout: string, maxBytes: number): OutputLimi
   return { stdout: stdout.slice(0, cut), stderr: "", truncated: true };
 }
 
-export function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
+function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
   return (argv, options, sink) => {
     const [command, ...args] = argv;
     if (command === undefined) throw new Error("SHELL_ARGV_EMPTY");
@@ -118,5 +74,3 @@ export function spawnFromLauncher(launcher: ProcessLauncher): SpawnImpl {
 export function defaultSpawn(_platform: NodePlatform, launcher?: ProcessLauncher): SpawnImpl {
   return spawnFromLauncher(launcher ?? createNodeProcessLauncher());
 }
-
-/** 结构化文件/进程边界：所有文件 I/O 与进程生成都封装在此，工具层不持有宿主 I/O。 */

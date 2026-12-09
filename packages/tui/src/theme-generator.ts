@@ -248,7 +248,7 @@ export function buildSystemPalette(input: TerminalPaletteInput): {
   };
 }
 
-export interface ThemeReloader {
+interface ThemeReloader {
   readonly delayMs: number;
   notify(): void;
   dispose(): void;

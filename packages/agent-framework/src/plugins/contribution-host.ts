@@ -1,4 +1,5 @@
 import type { Disposer } from "@zeta-agent/framework";
+import { createTrackedDisposer } from "../disposer";
 import { DEFAULT_PLUGIN_REALM } from "./registry";
 import type { PluginContribution } from "./types";
 
@@ -100,14 +101,7 @@ export function createContributionHost(
     }
     const record: AppliedContribution = { item, ctx, dispose };
     applied.push(record);
-    let armed = true;
-    return () => {
-      if (!armed) return;
-      armed = false;
-      const index = applied.indexOf(record);
-      if (index >= 0) applied.splice(index, 1);
-      dispose();
-    };
+    return createTrackedDisposer(applied, record, dispose);
   }
 
   return {

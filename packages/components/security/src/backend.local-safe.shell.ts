@@ -1,52 +1,11 @@
 import {
-  closeSync,
-  constants as fsConstants,
-  fstatSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
-import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createNodeProcessLauncher, filterProcessEnv, type ProcessLauncher } from "@zeta-agent/process";
-import {
   assertOperation,
   assertShellEgress,
   assertWorkspaceConfined,
-  createStructuredExecutionBackend,
-  currentPlatform,
-  isCriticalLayerDegraded,
-  isStructuredExecutionBackend,
-  profileSupport,
-  type BackendEvidence,
-  type Capabilities,
-  type ExpectedStat,
-  type ExecutionBackend,
-  type FilePatch,
-  type FileStatSnapshot,
-  type LayerState,
-  type ListEntry,
-  type NodePlatform,
-  type OpenOptions,
-  type OpenedFile,
-  type OperationCapabilityReport,
-  type OperationName,
   type ProcessHandle,
-  type ShellRequest,
   type ShellResult,
-  type StructuredExecutionBackend,
-  type StructuredFileBackend,
-  type StructuredResult,
   type StructuredShellBackend,
 } from "./backend";
-import { assertNofollow, confinedPath, countOccurrences, isInside, matchesExpected, replaceAll, safeFlags, snapshot } from "./path-boundary";
-
 import type { LocalSafeContext } from "./backend.local-safe.context";
 import type { LocalSafeIO } from "./backend.local-safe.io";
 import { buildShellEnv, defaultSpawn, enforceOutputLimit } from "./backend.shell-runtime";

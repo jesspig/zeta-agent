@@ -8,7 +8,6 @@ import { createSharedApproval } from "../assembly/control-plane";
 import type { DecisionEnvelope } from "./permission";
 import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { SessionStore } from "../session/store";
-import type { TenantScope } from "../tenant/governance";
 import { resolveAssemblyProfile } from "../assembly/builtins";
 import { defaultSecurityBackend } from "./plugin-review";
 import { createContributionContext } from "./contribution-context";

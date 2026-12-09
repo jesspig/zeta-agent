@@ -9,7 +9,6 @@ import {
 } from "@zeta-agent/deploy";
 
 export const PROBE_NAMES = ["readiness", "liveness", "configDigest", "capability"] as const;
-export type ProbeName = (typeof PROBE_NAMES)[number];
 
 interface CapabilitySnapshot {
   readonly state: string;

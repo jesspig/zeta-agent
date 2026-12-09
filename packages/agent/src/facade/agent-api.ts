@@ -12,6 +12,11 @@ import type { Receipt } from "../plugins/effects/durable";
 
 /** Agent 对外门面：所有方法从共享上下文读取 per-agent 状态，保持原调用语义。 */
 export function createAgentApi(ctx: AgentContext): Agent {
+  const requireSessionStore = (operation: string) => {
+    const store = ctx.activeSessionStore;
+    if (store === undefined) throw new Error(`SESSION_STORE_REQUIRED: ${operation} 需要已绑定 SessionStore`);
+    return store;
+  };
   return {
     prompt(text, signal) {
       if (typeof text !== "string") return Promise.reject(new Error("prompt: expected a string"));
@@ -40,21 +45,15 @@ export function createAgentApi(ctx: AgentContext): Agent {
     get sessionStore() { return ctx.activeSessionStore; },
     attachSessionStore: (store) => ctx.rebindSessionStore(store),
     resumeSession: (frameId) => {
-      const store = ctx.activeSessionStore;
-      if (store === undefined) throw new Error("SESSION_STORE_REQUIRED: resume 需要已绑定 SessionStore");
-      ctx.rebindSessionStore(store.resume(frameId));
+      ctx.rebindSessionStore(requireSessionStore("resume").resume(frameId));
     },
     async forkSession(fromId) {
-      const store = ctx.activeSessionStore;
-      if (store === undefined) throw new Error("SESSION_STORE_REQUIRED: fork 需要已绑定 SessionStore");
-      const forked = await store.fork(fromId);
+      const forked = await requireSessionStore("fork").fork(fromId);
       ctx.rebindSessionStore(forked);
       return forked;
     },
     async truncateSession(frameId) {
-      const store = ctx.activeSessionStore;
-      if (store === undefined) throw new Error("SESSION_STORE_REQUIRED: truncate 需要已绑定 SessionStore");
-      const truncated = await store.truncate(frameId);
+      const truncated = await requireSessionStore("truncate").truncate(frameId);
       ctx.rebindSessionStore(truncated);
       return truncated;
     },
@@ -132,19 +131,17 @@ export function createAgentApi(ctx: AgentContext): Agent {
         if ((exportOptions.endpoint ?? "").length === 0) return () => {};
         ctx.observabilityExported = true;
         const endpoint = exportOptions.endpoint ?? "";
-        const exporter = endpoint.length > 0
-          ? createOtlpHttpExporter({
-              endpoint,
-              egress: ctx.egressPolicy,
-              ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
-              ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
-              ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
-            })
-          : undefined;
+        const exporter = createOtlpHttpExporter({
+          endpoint,
+          egress: ctx.egressPolicy,
+          ...(ctx.egressResolver === undefined ? {} : { dns: createDnsGate(ctx.egressPolicy, ctx.egressResolver) }),
+          ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
+          ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
+        });
         // format=file 走本地 spool 投影；format=otlp 需 endpoint（缺失即降级 file，如实报告）。
         const resolution = resolveLogSink({
           endpoint,
-          exporter: exporter ?? { export: () => ({ ok: true }) },
+          exporter,
           file: {
             write: (message) => {
               // 默认脱敏：redact 显式 false 才直出（opt-out 需显式）。
@@ -282,13 +279,7 @@ export function createAgentApi(ctx: AgentContext): Agent {
     providerBroker: ctx.providerBroker,
     registerProvider(id, streamFn, registrationOptions) {
       if (ctx.providerBroker === undefined) throw new Error("PROVIDER_BROKER_REQUIRED: 未注入 providerBroker");
-      const dispose = ctx.providerBroker.register(id, streamFn, registrationOptions);
-      let active = true;
-      return () => {
-        if (!active) return;
-        active = false;
-        dispose();
-      };
+      return ctx.providerBroker.register(id, streamFn, registrationOptions);
     },
     unregisterProvider(id) { ctx.providerBroker?.unregister(id); },
     setProviderRoutes(routes) { ctx.providerBroker?.setRoutes(routes); },

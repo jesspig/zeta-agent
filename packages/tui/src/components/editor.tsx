@@ -18,7 +18,7 @@ import type { EditorHandle, SubmitMode } from "./editor-state";
 export type { EditorHandle, SubmitMode, FollowUpEntry, FollowUpQueue } from "./editor-state";
 export { resolveSubmitMode, enqueueFollowUp, createFollowUpQueue, drainQueue, createEditorState } from "./editor-state";
 
-export interface ZetaEditorProps {
+interface ZetaEditorProps {
   readonly onSubmit?: (text: string, mode?: SubmitMode) => boolean | void | Promise<boolean | void>;
   /** 区分 steer / follow-up 的提交入口；缺省时两种模式都回落到 onSubmit。 */
   readonly onSubmitWithMode?: (text: string, mode: SubmitMode) => boolean | void | Promise<boolean | void>;
@@ -189,14 +189,18 @@ export function ZetaEditor(props: ZetaEditorProps) {
     area?.focus();
   });
 
+  const consume = (key: { preventDefault(): void; stopPropagation(): void }): void => {
+    key.preventDefault();
+    key.stopPropagation();
+  };
+
   useKeyboard((key) => {
     if (key.eventType === "release") return;
 
     // 候选列表打开时优先处理导航与确认。
     if (menuOpen()) {
       if (key.name === "up") {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         setSelected((index) => {
           const size = filtered().length;
           if (size === 0) return 0;
@@ -205,8 +209,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
         return;
       }
       if (key.name === "down") {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         setSelected((index) => {
           const size = filtered().length;
           if (size === 0) return 0;
@@ -215,27 +218,23 @@ export function ZetaEditor(props: ZetaEditorProps) {
         return;
       }
       if (key.name === "tab") {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         applySelected(false);
         return;
       }
       if ((key.name === "return" || key.name === "enter") && !key.shift) {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         if (applySelected(true)) return;
       }
       if (key.name === "escape") {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         setMenuOpen(false);
         return;
       }
     }
 
     if (key.name === "escape") {
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       // abort 时 follow-up 队列整队退回编辑器，不丢失排队输入。
       editorState.setValue(area?.plainText ?? text());
       const restored = editorState.abort();
@@ -248,15 +247,13 @@ export function ZetaEditor(props: ZetaEditorProps) {
       const mode = resolveSubmitMode(key);
       // Shift+Enter 保留为换行；Alt/Option+Enter 走 follow-up 队列。
       if (mode === null) return;
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       submitWithMode(mode);
       return;
     }
 
     if (key.name === "up" && (key.meta || key.option)) {
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       editorState.setValue(area?.plainText ?? "");
       if (editorState.handleKey(key)) setAreaText(editorState.value());
       return;
@@ -267,8 +264,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
       if (row === 0 && (area?.plainText.length ?? 0) > 0) {
         const previous = history.previous(area?.plainText ?? "");
         if (previous !== null) {
-          key.preventDefault();
-          key.stopPropagation();
+          consume(key);
           setAreaText(previous);
         }
       }
@@ -281,8 +277,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
       if ((area?.logicalCursor.row ?? 0) >= rows - 1) {
         const next = history.next();
         if (next !== null) {
-          key.preventDefault();
-          key.stopPropagation();
+          consume(key);
           setAreaText(next);
         }
       }
@@ -291,8 +286,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
 
     if (key.ctrl && key.shift && key.name.toLowerCase() === "c") {
       // 选择即复制：把当前输入/选区写入系统剪贴板（OSC 52）。
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       const selected = area?.plainText ?? text();
       if (selected.length > 0) osc.copySelection(selected);
       return;
@@ -300,15 +294,13 @@ export function ZetaEditor(props: ZetaEditorProps) {
 
     if (key.ctrl && key.name === "c") {
       // 与目标终端 UI 一致：Ctrl+C 清空编辑器（退出用 Ctrl+D）。
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       setAreaText("");
       return;
     }
 
     if (key.ctrl && key.name === "k") {
-      key.preventDefault();
-      key.stopPropagation();
+      consume(key);
       ring.kill(area?.plainText ?? "");
       setAreaText("");
       return;
@@ -317,8 +309,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
     if (key.ctrl && key.name === "y") {
       const yanked = ring.yankPop();
       if (yanked !== null) {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         insert(yanked);
       }
       return;
@@ -327,8 +318,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
     if (key.ctrl && key.name === "z") {
       const previous = undo.undo();
       if (previous !== null) {
-        key.preventDefault();
-        key.stopPropagation();
+        consume(key);
         setAreaText(previous);
       }
     }

@@ -7,8 +7,9 @@ import {
   type CasSessionLease,
   type SessionStoreOptions,
 } from "./store";
+import { acquireWithFaultInjection } from "./lease-fault";
 
-export interface JsonlLeaseOptions {
+interface JsonlLeaseOptions {
   readonly path: string;
   readonly leaseOwner: string;
   readonly leaseTtlMs: number;
@@ -17,7 +18,7 @@ export interface JsonlLeaseOptions {
   readonly faults?: SessionStoreOptions["faults"];
 }
 
-export interface JsonlLeaseHandle {
+interface JsonlLeaseHandle {
   acquireLeaseWithFault(): Promise<CasSessionLease>;
   releaseLease(): void;
   current(): CasSessionLease | undefined;
@@ -100,14 +101,7 @@ export function createJsonlLease(options: JsonlLeaseOptions): JsonlLeaseHandle {
   }
 
   async function acquireLeaseWithFault(): Promise<CasSessionLease> {
-    const lease = await acquireLease();
-    try {
-      await options.faults?.afterLeaseAcquire?.(lease);
-    } catch (error) {
-      releaseLease();
-      throw new SessionStoreError("SESSION_RETRYABLE", `租约切点失败：${String(error)}`);
-    }
-    return lease;
+    return acquireWithFaultInjection(acquireLease, releaseLease, options.faults);
   }
 
   function releaseLease(): void {

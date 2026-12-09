@@ -7,7 +7,7 @@ export interface CompletionResult {
   readonly stale: boolean;
 }
 
-export type CompletionProviders = Readonly<Record<string, CompletionProvider>>;
+type CompletionProviders = Readonly<Record<string, CompletionProvider>>;
 
 /** 连续子序列模糊匹配分数，越大越匹配。 */
 export function fuzzyScore(query: string, candidate: string): number {

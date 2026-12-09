@@ -1,5 +1,6 @@
 import type { ExportResult } from "./index";
-import type { SpoolEntry, TelemetrySpool } from "./spool";
+import { isExportResult } from "./otlp";
+import type { TelemetrySpool } from "./spool";
 
 export interface TelemetryExporter<T> {
   export(items: readonly T[]): void | ExportResult | Promise<ExportResult | void>;
@@ -62,11 +63,6 @@ interface Queued<T> {
 
 function asError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
-}
-
-function isExportResult(value: unknown): value is ExportResult {
-  return typeof value === "object" && value !== null && "ok" in value &&
-    typeof (value as { readonly ok?: unknown }).ok === "boolean";
 }
 
 function positiveInteger(value: number, name: string): number {

@@ -18,7 +18,6 @@ import type {
   LoopToolResult,
   ToolCompletionSink,
   ToolDeclarationDelta,
-  ToolExecutionUpdate,
   ToolResult as UnifiedToolResult,
 } from "../tools/types";
 
@@ -189,6 +188,40 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
     await emit({ type: "agent_end", messages: runtime.getState().messages.slice(initialMessageCount) });
   }
 
+  /** 声明的工具变更消息与 pending 消息共用同一对事件，顺序由调用方保证。 */
+  async function announceMessage(message: AgentMessage): Promise<void> {
+    await emit({ type: "message_start", message });
+    await emit({ type: "message_end", message });
+  }
+
+  async function emitToolStarts(calls: readonly ToolCall[]): Promise<void> {
+    for (const call of calls) {
+      await emit({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.args });
+    }
+  }
+
+  /** 完成事件的唯一构造点：sink 路径带 args，兼容路径不带，形状由调用方决定。 */
+  function toolUpdateEvent(toolCallId: string, toolName: string, args: unknown, partialResult: unknown): AgentEvent {
+    return { type: "tool_execution_update", toolCallId, toolName, args, partialResult };
+  }
+
+  function toolEndEvent(
+    result: { readonly callId: string; readonly isError?: boolean; readonly durationMs?: number },
+    toolName: string,
+    content: unknown,
+    args?: unknown
+  ): AgentEvent {
+    return {
+      type: "tool_execution_end",
+      toolCallId: result.callId,
+      toolName,
+      ...(args !== undefined ? { args } : {}),
+      result: content,
+      isError: result.isError ?? false,
+      ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+    };
+  }
+
   await emit({ type: "turn_start" });
 
   while (true) {
@@ -213,16 +246,10 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
       const declared = await runtime.declareToolChanges?.(signal);
       if (declared !== undefined) {
         const deltaMessages = "messages" in declared ? declared.messages : declared;
-        for (const message of deltaMessages) {
-          await emit({ type: "message_start", message });
-          await emit({ type: "message_end", message });
-        }
+        for (const message of deltaMessages) await announceMessage(message);
       }
 
-      for (const item of pending) {
-        await emit({ type: "message_start", message: item.body });
-        await emit({ type: "message_end", message: item.body });
-      }
+      for (const item of pending) await announceMessage(item.body);
       pending = [];
 
       turnCount += 1;
@@ -282,32 +309,16 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
           }));
         } else if (runtime.toolPipeline !== undefined) {
           const callsById = new Map(toolCalls.map((call) => [call.id, call]));
-          for (const call of toolCalls) {
-            await emit({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.args });
-          }
+          await emitToolStarts(toolCalls);
           // completion sink 在每个 finalize/cleanup 完成后立即发事件：end 顺序即完成顺序。
           const sink: ToolCompletionSink = async (result) => {
             const call = callsById.get(result.callId);
             const name = result.tool ?? call?.name ?? "";
             const args = result.args ?? call?.args ?? {};
             for (const update of result.updates ?? []) {
-              await emit({
-                type: "tool_execution_update",
-                toolCallId: result.callId,
-                toolName: name,
-                args,
-                partialResult: update.partialResult,
-              });
+              await emit(toolUpdateEvent(result.callId, name, args, update.partialResult));
             }
-            await emit({
-              type: "tool_execution_end",
-              toolCallId: result.callId,
-              toolName: name,
-              args,
-              result: result.message?.content ?? result.output,
-              isError: result.isError ?? false,
-              ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
-            });
+            await emit(toolEndEvent(result, name, result.message?.content ?? result.output, args));
           };
           const pipelineResults = await runtime.toolPipeline.executeBatch(toolCalls, signal, sink);
           results = pipelineResults.map((result) => result as ToolResult);
@@ -316,27 +327,12 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
         }
         // 兼容路径没有 completion sink：整批返回后按结果数组顺序补发事件。
         if (response.stopReason === "length" || runtime.toolPipeline === undefined) {
-          for (const call of toolCalls) {
-            await emit({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.args });
-          }
+          await emitToolStarts(toolCalls);
           for (const result of results) {
             for (const update of result.updates ?? []) {
-              await emit({
-                type: "tool_execution_update",
-                toolCallId: result.callId,
-                toolName: result.tool ?? "",
-                args: {},
-                partialResult: update.partialResult,
-              });
+              await emit(toolUpdateEvent(result.callId, result.tool ?? "", {}, update.partialResult));
             }
-            await emit({
-              type: "tool_execution_end",
-              toolCallId: result.callId,
-              toolName: result.tool ?? "",
-              result: result.message.content,
-              isError: result.isError ?? false,
-              ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
-            });
+            await emit(toolEndEvent(result, result.tool ?? "", result.message.content));
           }
         }
       }

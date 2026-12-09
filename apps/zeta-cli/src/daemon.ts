@@ -13,7 +13,7 @@ import {
 import type { CliArgs } from "./args";
 
 /** CLI 装配提供给控制面的最小 seam：T-10 protocol + 真实 SessionStore + T-20 探针。 */
-export interface CliDaemonBundle {
+interface CliDaemonBundle {
   readonly runtime: { readonly protocol: RuntimeProtocol };
   readonly probes: {
     readiness(): boolean;
@@ -41,7 +41,7 @@ export function createCliRpcRuntime(bundle: CliDaemonBundle): RpcRuntime {
   };
 }
 
-export interface CliDaemonOptions {
+interface CliDaemonOptions {
   readonly port?: number;
   readonly ipcPort?: number;
   readonly token?: string;

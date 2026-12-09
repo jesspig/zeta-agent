@@ -277,7 +277,7 @@ export function createProxy<T extends object>(node: ReflectNode): T {
       if (!found) throw new Error(UNDECLARED_ACCESS);
       return getCommitted(node, found);
     },
-    set: (target, property, value) => {
+    set: (_target, property, value) => {
       if (typeof property !== "symbol") return false;
       const found = findKey(node, property);
       if (!found) throw new Error(UNDECLARED_ACCESS);

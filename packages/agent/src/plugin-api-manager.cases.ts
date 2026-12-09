@@ -2,12 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   AgentPluginManager,
   defineAgentPlugin,
-  type AgentEvent,
-  type AgentMessage,
-  type CoreContextLike,
   type HookEntry,
 } from "@zeta-agent/agent-framework";
-import { createAgent, type AgentStreamChunk, type PluginApiSurface } from "./facade";
+import { createAgent, type AgentStreamChunk } from "./facade";
 
 /** 生产路径探针：所有注册与执行真实经过注入的 AgentPluginManager。 */
 class ProbeManager extends AgentPluginManager {
@@ -85,7 +82,6 @@ describe("T-07 生产路径单一 manager 探针", () => {
     agent.api.addWrap("probe-wrap", { handler: () => undefined });
   }
 
-
   test("真实回合中每条 hook 链都由 manager 驱动", async () => {
     const manager = new ProbeManager();
     let streams = 0;
@@ -120,7 +116,6 @@ describe("T-07 生产路径单一 manager 探针", () => {
     expect(manager.events).toContain("runEach:converter");
     expect(manager.events).toContain("chain:streamFn");
   });
-
 
   test("依赖环只让目标插件 FAILED，健康插件 hook 仍执行", async () => {
     const seen: string[] = [];

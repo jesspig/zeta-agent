@@ -1,5 +1,5 @@
 {
-  "note": "零回归基线：pass 与 files 均为精确值，只允许上调。",
-  "pass": 1721,
-  "files": 330
+  "note": "零回归基线：pass 与 files 均为精确值；退役测试专用死组件（markdown/thinking/tool-box）后由 1721/330 重定为 1707/325，新增测试只允许上调。",
+  "pass": 1707,
+  "files": 325
 }

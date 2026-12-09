@@ -1,13 +1,10 @@
 import type { AgentMessage, CompactionLineage, SemanticRecap } from "@zeta-agent/agent-framework";
-import { DURABLE_UNKNOWN_VOCABULARY, describeUnknownOutcome } from "@zeta-agent/security";
 
 /** 与 T-14 durable journal 共用同一套 unknown 词汇；不虚构 exactly-once。 */
 export { DURABLE_UNKNOWN_VOCABULARY, describeUnknownOutcome } from "@zeta-agent/security";
 
 export const SESSION_STORE_FORMAT = "zeta-session-store" as const;
 export const SESSION_STORE_VERSION = 1 as const;
-
-export type SessionFrameKind = "message" | "recap" | "fork" | "truncate";
 
 interface SessionFrameBase {
   readonly id: string;

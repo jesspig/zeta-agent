@@ -1,6 +1,7 @@
-import type {
-  PermissionBehavior,
-  PermissionVerdict,
+import {
+  stricterOf,
+  type PermissionBehavior,
+  type PermissionVerdict,
 } from "@zeta-agent/agent-framework";
 
 export type PermissionEffect = PermissionBehavior;
@@ -27,13 +28,6 @@ export type PermissionPolicy =
   | { readonly kind: "override"; readonly base: PermissionPolicy; readonly effect: PermissionBehavior; readonly reason?: string }
   | { readonly kind: "fallback"; readonly base: PermissionPolicy; readonly effect: PermissionBehavior; readonly reason?: string };
 
-const RANK: Readonly<Record<PermissionBehavior, number>> = {
-  PASSTHROUGH: 0,
-  ALLOW: 1,
-  ASK: 2,
-  DENY: 3,
-};
-
 function matches(value: string, expected: string | readonly string[] | undefined): boolean {
   if (expected === undefined) return true;
   return typeof expected === "string" ? value === expected : expected.includes(value);
@@ -50,13 +44,6 @@ function ruleVerdict(rule: PermissionPolicyRule, subject: PermissionSubject): Pe
   };
 }
 
-function stricter(left: PermissionVerdict, right: PermissionVerdict): PermissionVerdict {
-  if (RANK[right.behavior] > RANK[left.behavior]) return right;
-  if (RANK[left.behavior] > RANK[right.behavior]) return left;
-  // 同级保留带 reason 的一侧，保证拒绝原因不被静默丢弃。
-  return right.reason !== undefined ? right : left;
-}
-
 /** AST 求值：restrict 单调收紧；override 仅能提升非 bypass-immune 结果；fallback 只补 PASSTHROUGH。 */
 export function evaluatePermissionPolicy(
   policy: PermissionPolicy,
@@ -67,7 +54,7 @@ export function evaluatePermissionPolicy(
       return ruleVerdict(policy.rule, subject);
     case "restrict": {
       let winner: PermissionVerdict = { behavior: "PASSTHROUGH" };
-      for (const child of policy.of) winner = stricter(winner, evaluatePermissionPolicy(child, subject));
+      for (const child of policy.of) winner = stricterOf(winner, evaluatePermissionPolicy(child, subject));
       return winner;
     }
     case "override": {

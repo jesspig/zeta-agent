@@ -1,16 +1,10 @@
-import { decideEgress, resolveEgressTarget, type EgressPolicy, type EgressTarget } from "@zeta-agent/security";
+import { decideEgress, defaultHash, resolveEgressTarget, type EgressPolicy, type EgressTarget } from "@zeta-agent/security";
 
-export function stableHash(input: string): string {
-  let value = 2166136261;
-  for (let index = 0; index < input.length; index += 1) {
-    value ^= input.charCodeAt(index);
-    value = Math.imul(value, 16777619);
-  }
-  return (value >>> 0).toString(16);
-}
+/** 与审计链同源的 FNV-1a 指纹；转发给 security，避免同一算法两份实现。 */
+export const stableHash = defaultHash;
 
 /** 从发射工具参数推导 egress 目标；无法推导时 fail-closed 返回 undefined。 */
-export function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
+function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
   const target = args.target;
   if (typeof target === "object" && target !== null) {
     const record = target as { readonly host?: unknown; readonly port?: unknown };

@@ -31,7 +31,7 @@ const TURN_CONTINUE_DECISION = { action: "continue" } as const;
 const TURN_END_DECISION = { action: "end" } as const;
 
 /** 从真实工具声明投影 provider schema：builtin、插件、loadout 与 MCP 共用同一来源。 */
-export function toToolSchema(tool: PluginTool): AgentToolSchema {
+function toToolSchema(tool: PluginTool): AgentToolSchema {
   return {
     name: tool.name,
     description: tool.description ?? tool.name,
@@ -50,6 +50,15 @@ function isAgentRunErrorCode(value: unknown): value is AgentRunErrorCode {
   return value === AGENT_ERROR_CODES.PROVIDER_FAILED
     || value === AGENT_ERROR_CODES.TOOL_FAILED
     || value === AGENT_ERROR_CODES.RUN_FAILED;
+}
+
+/** 工具参数按 JSON 解析；流式拼装中途失败时退回空对象，由工具实现自行拒绝。 */
+function parseToolArguments(raw: string | undefined): unknown {
+  try {
+    return JSON.parse(raw ?? "{}") as unknown;
+  } catch {
+    return {};
+  }
 }
 
 /** 错误分类只读结构化字段；message 文本永不参与判定。 */
@@ -83,11 +92,6 @@ export function providerToolSchemas(ctx: AgentContext): AgentToolSchema[] {
   for (const entry of ctx.pluginTools.values()) add(entry.tool);
   for (const tool of ctx.declaredLoadout.values()) add(tool);
   return [...schemas.values()];
-}
-
-/** 把已拼接的文本投影为 message_update 所需的流式部分快照。 */
-function textSnapshot(content: string): AssistantMessageEvent {
-  return { type: "text_delta", delta: content };
 }
 
 export function startRun(ctx: AgentContext, userText: string | undefined, externalSignal?: AbortSignal): Promise<RunResult> {
@@ -290,12 +294,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       if (stopReason !== "error" && stopReason !== "aborted") {
         for (const call of streamedCalls) {
           const id = call.id ?? `call-${toolCalls.length + 1}`;
-          let args: unknown = {};
-          try {
-            args = JSON.parse(call.arguments ?? "{}") as unknown;
-          } catch {
-            // 参数流式拼装失败时按空对象处理，由工具实现拒绝。
-          }
+          const args = parseToolArguments(call.arguments);
           toolCalls.push({ id, name: call.name, args });
           records.push({ id, name: call.name, arguments: call.arguments ?? JSON.stringify(args) });
         }
@@ -305,12 +304,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
           for (const match of content.matchAll(TOOL_MARKER_RE)) {
             const name = match[1];
             if (name === undefined) continue;
-            let args: unknown = {};
-            try {
-              args = JSON.parse(match[2] ?? "{}") as unknown;
-            } catch {
-              // 参数非法时按空对象处理，由工具实现决定如何拒绝。
-            }
+            const args = parseToolArguments(match[2]);
             const id = `call-${toolCalls.length + 1}`;
             toolCalls.push({ id, name, args });
             records.push({ id, name, arguments: match[2] ?? "{}" });

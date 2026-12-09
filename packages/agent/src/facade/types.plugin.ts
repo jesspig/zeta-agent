@@ -2,7 +2,6 @@ import type {
   AgentEvent,
   AgentPlugin,
   AgentPluginApi,
-  HookChain,
   PluginMetadata,
   PluginStatus,
 } from "@zeta-agent/agent-framework";
