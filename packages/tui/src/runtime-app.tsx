@@ -317,6 +317,12 @@ export function ZetaApp(props: ZetaAppProps) {
                       commands={catalog()}
                       followUps={sharedFollowUps}
                       fileSearch={props.fileSearch}
+                      mentionSources={{ skills: props.resources?.skills }}
+                      cwd={props.cwd}
+                      onNotify={notify}
+                      onExit={props.onExit}
+                      onInterrupt={() => props.onAbort?.()}
+                      onOpenQueue={() => drafts.openQueue()}
                       status={status()}
                       placeholders={[
                         "输入消息，/ 查看命令",
