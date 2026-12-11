@@ -18,10 +18,12 @@ describe("T-12 状态栏/hud/OSC", () => {
       { width: 60, height: 3 },
     );
     try {
-      await setup.waitForFrame((frame) => frame.includes("gpt-4"));
+      await setup.waitForFrame((frame) => frame.includes("streaming"));
       const frame = setup.captureCharFrame();
       expect(frame).toContain("streaming");
       expect(frame).toContain("70%");
+      // 高保真模式下模型身份由编辑器元信息行承载，页脚不再重复显示模型名。
+      expect(frame).not.toContain("gpt-4");
     } finally {
       setup.renderer.destroy();
     }

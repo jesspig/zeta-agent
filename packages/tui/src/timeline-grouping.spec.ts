@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupTimelineEntries, type TimelineEntry } from "./timeline";
+import { groupTimelineEntries, mergeNotices, type TimelineEntry } from "./timeline";
 
 function tool(id: string, name: string, extra: Partial<TimelineEntry & object> = {}): TimelineEntry {
   return {
@@ -48,4 +48,19 @@ test("工具分组：单条保持原样，通知与消息打断分组", () => {
   if (group.kind !== "tool-group") throw new Error("expected group");
   expect(group.running).toBe(true);
   expect(groupTimelineEntries([])).toEqual([]);
+});
+
+test("通知合并：按产生位置插入，未标记位置的通知追加末尾", () => {
+  const entries: TimelineEntry[] = [
+    { kind: "user", id: "u1", text: "第一问" },
+    { kind: "assistant", id: "a1", text: "第一答", thinking: "", streaming: false },
+    { kind: "user", id: "u2", text: "第二问" },
+  ];
+  const merged = mergeNotices(entries, [
+    { kind: "notice", id: "n1", tone: "muted", text: "开头通知", atIndex: 0 },
+    { kind: "notice", id: "n2", tone: "muted", text: "中途通知", atIndex: 1 },
+    { kind: "notice", id: "n3", tone: "muted", text: "末尾通知" },
+  ]);
+  expect(merged.map((e) => e.id)).toEqual(["n1", "u1", "n2", "a1", "u2", "n3"]);
+  expect(mergeNotices(entries, [])).toEqual(entries);
 });

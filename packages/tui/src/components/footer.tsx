@@ -110,13 +110,9 @@ export function FooterView(props: FooterViewProps) {
     ].join(" ");
   };
 
+  // 右侧只保留状态与思考标记；供应商/模型身份由编辑器元信息行承载，避免同一信息在停靠区重复出现。
   const rightMetrics = () => {
-    const parts: string[] = [];
-    if (props.provider) parts.push(props.provider);
-    const model = props.modelId ?? props.model;
-    if (model) parts.push(model);
-    let identity = parts.join("/");
-    if (props.status) identity += ` ${statusLabel()}`;
+    let identity = props.status ? statusLabel() : "";
     if (props.thinking) identity += " thinking";
     return identity.trim();
   };

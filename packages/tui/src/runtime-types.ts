@@ -19,6 +19,8 @@ export type { PromptPart };
 export interface RuntimeMessage {
   readonly role: string;
   readonly content: unknown;
+  /** 通知产生时的时间线条目数；界面据此把通知插回当时位置，缺省追加末尾。 */
+  readonly atEntryIndex?: number;
 }
 
 type CommandHandler = (command: string) => boolean | void | Promise<boolean | void>;

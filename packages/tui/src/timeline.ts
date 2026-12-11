@@ -42,6 +42,30 @@ export interface TimelineNoticeEntry {
   readonly id: string;
   readonly tone: "muted" | "warning" | "error" | "success";
   readonly text: string;
+  /** 通知产生时时间线条目数；合并时插入到该位置之后，缺省表示追加到末尾。 */
+  readonly atIndex?: number;
+}
+
+/**
+ * 按产生时刻把通知合并进时间线：atIndex 为通知产生时的条目数，相同位置保持通知相对顺序；
+ * 未标记 atIndex 的通知追加到末尾（兼容直接注入的旧调用方）。
+ */
+export function mergeNotices(
+  entries: readonly TimelineEntry[],
+  notices: readonly TimelineNoticeEntry[],
+): readonly TimelineEntry[] {
+  if (notices.length === 0) return entries;
+  const out: TimelineEntry[] = [...entries];
+  const ordered = notices
+    .map((notice, index) => ({ notice, index, at: notice.atIndex ?? entries.length }))
+    .sort((a, b) => a.at - b.at || a.index - b.index);
+  let offset = 0;
+  for (const { notice, at } of ordered) {
+    const position = Math.min(at + offset, out.length);
+    out.splice(position, 0, notice);
+    offset++;
+  }
+  return out;
 }
 
 export type TimelineEntry =
