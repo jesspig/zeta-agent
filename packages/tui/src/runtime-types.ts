@@ -21,6 +21,8 @@ export interface RuntimeMessage {
   readonly content: unknown;
   /** 通知产生时的时间线条目数；界面据此把通知插回当时位置，缺省追加末尾。 */
   readonly atEntryIndex?: number;
+  /** 首页阶段（首条消息前）产生的通知；进入会话页后不再进入对话记录，避免把启动期状态误读为当前状态。 */
+  readonly homePhase?: boolean;
 }
 
 type CommandHandler = (command: string) => boolean | void | Promise<boolean | void>;

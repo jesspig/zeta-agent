@@ -93,6 +93,10 @@ export function ZetaApp(props: ZetaAppProps) {
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
   const modelLabel = () => effectiveModel();
+  const homeNotices = () =>
+    lines()
+      .filter((message) => message.role === "notice")
+      .map((message) => String(message.content));
   const handleSelectOption = (option: SelectOption) => {
     const openedKind = selectorOpen();
     if (openedKind === "stash" || openedKind === "queue") {
@@ -120,14 +124,17 @@ export function ZetaApp(props: ZetaAppProps) {
   props.onPush((message) => {
     const stamped =
       message.role === "notice" && message.atEntryIndex === undefined
-        ? { ...message, atEntryIndex: timelineLength() }
+        ? { ...message, atEntryIndex: timelineLength(), homePhase: route() === "home" }
         : message;
     setLines((current) => [...current, stamped]);
     if (message.role !== "notice") setRoute("session");
   });
 
   const notify = (text: string): void => {
-    setLines((current) => [...current, { role: "notice", content: text, atEntryIndex: timelineLength() }]);
+    setLines((current) => [
+      ...current,
+      { role: "notice", content: text, atEntryIndex: timelineLength(), homePhase: route() === "home" },
+    ]);
   };
 
   const drafts = createDraftController({
@@ -290,7 +297,7 @@ export function ZetaApp(props: ZetaAppProps) {
               <text> </text>
             </BoundSlot>
             <BoundSlot name="message" mode="replace">
-              <Show when={!isHome()} fallback={<HomeHero title={props.title} />}>
+              <Show when={!isHome()} fallback={<HomeHero title={props.title} notices={homeNotices()} />}>
               <Show
                 when={props.source}
                 fallback={<ZetaFrame title={props.title} lines={lines().map(messageLine)} />}
@@ -302,7 +309,7 @@ export function ZetaApp(props: ZetaAppProps) {
                     resources={props.resources}
                     resetKey={resetKey()}
                     notices={lines()
-                      .filter((message) => message.role === "notice")
+                      .filter((message) => message.role === "notice" && message.homePhase !== true)
                       .map((message, index) => ({
                         kind: "notice" as const,
                         id: `n${index}-${String(message.content)}`,
@@ -394,14 +401,7 @@ export function ZetaApp(props: ZetaAppProps) {
                   />
                 }
               >
-                <HomeFooterRow
-                  label={
-                    props.provider !== undefined && effectiveModel() !== undefined
-                      ? `${props.provider}/${effectiveModel()}`
-                      : (effectiveModel() ?? "本地会话")
-                  }
-                  version={props.title}
-                />
+                <HomeFooterRow label={props.cwd ?? "本地会话"} version={props.title} />
               </Show>
             </BoundSlot>
             <BoundSlot name="hud" mode="replace">
