@@ -7,6 +7,7 @@ import {
   applyMentionCandidate,
   filterFileCandidates,
   findMentionTrigger,
+  formatCandidateRow,
   toCommandCandidate,
   toFileCandidate,
   type CandidateItem,
@@ -20,6 +21,14 @@ import { truncateWithGap } from "./footer";
 import type { EditorHandle, SubmitMode } from "./editor-state";
 
 export type { EditorHandle, SubmitMode, FollowUpEntry, FollowUpQueue } from "./editor-state";
+
+/** 宿主 Shell 执行结果（IF-06）：成功标记与回显文本由宿主负责截断。 */
+export interface ShellRunResult {
+  readonly ok: boolean;
+  readonly output: string;
+}
+
+export type ShellCommandFn = (command: string) => Promise<ShellRunResult> | ShellRunResult;
 export { resolveSubmitMode, enqueueFollowUp, createFollowUpQueue, drainQueue, createEditorState } from "./editor-state";
 
 interface ZetaEditorProps {
@@ -37,6 +46,10 @@ interface ZetaEditorProps {
   readonly commands?: readonly SlashCommand[];
   /** 文件补全搜索（IF-05）；缺省时 @ 触发但候选为空态。 */
   readonly fileSearch?: FileSearchFn;
+  /** Shell 模式执行回调（IF-06）；缺省时感叹号提交报错并保留输入。 */
+  readonly onShellCommand?: ShellCommandFn;
+  /** Shell 结果回显回调：交给宿主以通知条目呈现。 */
+  readonly onShellResult?: (command: string, result: ShellRunResult) => void;
   /** 工作状态：在顶边框内显示 spinner 与标签。 */
   readonly status?: "idle" | "streaming" | "tool";
   /** 文本变化回调（用于外部感知是否为空等）。 */
@@ -79,12 +92,12 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const [placeholderIndex, setPlaceholderIndex] = createSignal(0);
   const [queuedCount, setQueuedCount] = createSignal(0);
   const [measuredWidth, setMeasuredWidth] = createSignal(0);
+  const [shellMode, setShellMode] = createSignal(false);
   const refreshQueuedCount = () => setQueuedCount(editorState.followUps.size());
   const placeholderPool = () =>
-    props.placeholders !== undefined && props.placeholders.length > 0
-      ? props.placeholders
-      : [props.placeholder ?? "输入消息，/ 查看命令"];
+    props.placeholders !== undefined && props.placeholders.length > 0 ? props.placeholders : [props.placeholder ?? "输入消息，/ 查看命令"];
   const currentPlaceholder = () => {
+    if (shellMode()) return "Shell 命令，Esc 退出";
     const pool = placeholderPool();
     return pool[placeholderIndex() % pool.length] ?? pool[0]!;
   };
@@ -93,12 +106,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
     dimensions().height >= 14 &&
     ((props.metaLabel !== undefined && props.metaLabel.length > 0) || queuedCount() > 0);
   const metaText = () => {
-    const right =
-      queuedCount() > 0
-        ? `排队 ${queuedCount()}`
-        : (props.status ?? "idle") !== "idle"
-          ? "Esc 中止"
-          : "";
+    const right = queuedCount() > 0 ? `排队 ${queuedCount()}` : (props.status ?? "idle") !== "idle" ? "Esc 中止" : "";
     return truncateWithGap(props.metaLabel ?? "", right, metaWidth());
   };
 
@@ -137,11 +145,17 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const syncText = (next: string): void => {
     setText(next);
     props.onChange?.(next);
-    if (findMentionTrigger(next) !== null && slashQuery(next) === null) {
+    if (!shellMode() && next === "!") {
+      setShellMode(true);
+      setAreaText("");
+      return;
+    }
+    if (!shellMode() && findMentionTrigger(next) !== null && slashQuery(next) === null) {
       setMenuOpen(true);
       setSelected(0);
       return;
     }
+    if (shellMode()) { setMenuOpen(false); setSelected(0); return; }
     const current = slashQuery(next);
     if (current === null || commands().length === 0) {
       setMenuOpen(false);
@@ -178,6 +192,25 @@ export function ZetaEditor(props: ZetaEditorProps) {
     const currentText = area?.plainText ?? text();
     const value = (overrideText ?? currentText).trim();
     if (value.length === 0) return;
+    const shellCommand = shellMode() ? value : value.startsWith("!") ? value.slice(1).trim() : null;
+    if (shellCommand !== null && shellCommand.length > 0) {
+      if (props.onShellCommand === undefined) {
+        props.onSubmitError?.(new Error("Shell 命令未接线"));
+        return;
+      }
+      setShellMode(true);
+      submitting = true;
+      try {
+        const result = await props.onShellCommand(shellCommand);
+        props.onShellResult?.(shellCommand, result);
+        if ((area?.plainText ?? text()) === currentText) setAreaText("");
+      } catch (error) {
+        props.onSubmitError?.(error);
+      } finally {
+        submitting = false;
+      }
+      return;
+    }
     const handler = props.onSubmitWithMode ?? props.onSubmit;
     if (handler === undefined) return;
     submitting = true;
@@ -271,6 +304,10 @@ export function ZetaEditor(props: ZetaEditorProps) {
 
     if (key.name === "escape") {
       consume(key);
+      if (shellMode()) {
+        setShellMode(false);
+        return;
+      }
       // abort 时 follow-up 队列整队退回编辑器，不丢失排队输入。
       editorState.setValue(area?.plainText ?? text());
       const restored = editorState.abort();
@@ -289,8 +326,12 @@ export function ZetaEditor(props: ZetaEditorProps) {
       return;
     }
 
+    if (shellMode() && key.name === "backspace" && (area?.plainText ?? text()).length === 0) { consume(key); setShellMode(false); return; }
+
     if (key.name === "up" && (key.meta || key.option)) {
       consume(key);
+      // Shell 模式下禁止取回排队提示词（与规格互斥一致）。
+      if (shellMode()) return;
       editorState.setValue(area?.plainText ?? "");
       if (editorState.handleKey(key)) {
         setAreaText(editorState.value());
@@ -373,24 +414,8 @@ export function ZetaEditor(props: ZetaEditorProps) {
     insert(folded.text);
   });
 
-  const commandRow = (item: CandidateItem, index: number) => {
-    const primary = item.primary;
-    const description = item.description;
-    const isSelected = index === selected();
-    const prefix = isSelected ? "→ " : "  ";
-    if (description === undefined || width() <= 40) {
-      return { prefix, primary, spacing: "", description: "" };
-    }
-    const primaryWidth = 32;
-    const truncatedPrimary = graphemeSafeTruncate(primary, primaryWidth - 2);
-    const available = Math.max(1, width() - prefix.length - primaryWidth - 2);
-    return {
-      prefix,
-      primary: truncatedPrimary,
-      spacing: " ".repeat(Math.max(1, primaryWidth - truncatedPrimary.length)),
-      description: graphemeSafeTruncate(description, available),
-    };
-  };
+  const commandRow = (item: CandidateItem, index: number) =>
+    formatCandidateRow(item, index === selected(), width());
 
   const visibleCommands = createMemo(() => {
     const items = menuItems();
@@ -409,7 +434,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
         setMeasuredWidth(this.width);
       }}
     >
-      <EditorBorder status={props.status ?? "idle"} width={width()} />
+      <EditorBorder status={props.status ?? "idle"} width={width()} shell={shellMode()} />
       <box>
         <textarea
           ref={(element) => {

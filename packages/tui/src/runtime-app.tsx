@@ -6,7 +6,7 @@ import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
 import type { SelectOption } from "./components/selectors/selectors";
-import { SelectorOverlay, SELECTOR_TITLES, buildSelectorOptions, type SelectorKind } from "./components/selector-overlay";
+import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
 import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
 import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
@@ -364,6 +364,11 @@ export function ZetaApp(props: ZetaAppProps) {
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
+                      onShellCommand={props.onShellCommand}
+                      onShellResult={(command, result) => {
+                        setRoute("session");
+                        if (props.onShellResult !== undefined) props.onShellResult(command, result);
+                        else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
                       onSubmitError={props.onSubmitError}
                       onHandle={props.onEditorHandle}
                     />
@@ -426,35 +431,19 @@ export function ZetaApp(props: ZetaAppProps) {
         <Show when={selectorOpen() !== undefined}>
           {() => {
             const kind = selectorOpen() as SelectorKind;
-            const built = buildSelectorOptions(kind, props.modelList, props.models);
-            const options = built.length > 0
-              ? built
-              : kind === "model"
-                ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
-                : [{ value: "default", label: "默认" }];
             return (
               <SelectorOverlay
                 kind={kind}
                 titles={SELECTOR_TITLES}
-                options={options}
+                modelIds={props.models}
                 modelOptions={props.modelList ?? []}
                 currentModel={props.currentModel ?? activeModel()}
                 effort={props.reasoningEffort ?? effort()}
                 connection={props.connection}
                 onSelectOption={handleSelectOption}
-                onSelectModel={(value) => {
-                  setActiveModel(value);
-                  setSelectorOpen(undefined);
-                  props.onModelChange?.(value);
-                }}
-                onEffort={(next) => {
-                  setEffort(next);
-                  props.onEffortChange?.(next);
-                }}
-                onConnectSubmit={(url, key) => {
-                  setSelectorOpen(undefined);
-                  props.onConnect?.(url, key);
-                }}
+                onSelectModel={(value) => { setActiveModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); }}
+                onEffort={(next) => { setEffort(next); props.onEffortChange?.(next); }}
+                onConnectSubmit={(url, key) => { setSelectorOpen(undefined); props.onConnect?.(url, key); }}
                 onOpenConnect={() => setSelectorOpen("connect")}
                 onCancel={() => setSelectorOpen(undefined)}
               />

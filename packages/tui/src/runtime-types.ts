@@ -6,7 +6,9 @@ import type { AgentSignals, EventSource } from "./signal";
 import type { SolidPlugin } from "./slots-native";
 import type { ZetaNativeSlots } from "./slots-native";
 import type { SlashCommand } from "./slash";
-import type { SubmitMode } from "./components/editor";
+import type { ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
+
+export type { ShellCommandFn, ShellRunResult };
 import type { AgentUsageTelemetry } from "./telemetry-types";
 import type { FileSearchFn } from "./candidates";
 
@@ -51,6 +53,10 @@ export interface RuntimeTuiOptions {
   /** Esc：中止当前运行。 */
   readonly onAbort?: () => void;
   readonly source?: EventSource;
+  /** Shell 模式执行回调（IF-06）；缺省时由 CLI 默认实现接管，测试可注入桩。 */
+  readonly onShellCommand?: ShellCommandFn;
+  /** Shell 结果回显回调；缺省时由界面以通知条目呈现执行结果。 */
+  readonly onShellResult?: (command: string, result: ShellRunResult) => void;
   /** 非本地命令的兜底处理（以 "/" 开头）。 */
   readonly commands?: CommandHandler;
   /** 本地命令未命中时的处理器。 */

@@ -1,4 +1,5 @@
 import { fuzzyScore } from "./completion";
+import { graphemeSafeTruncate } from "./paste";
 import { slashCommandDescription, slashCommandLabel, type SlashCommand } from "./slash";
 
 /** 文件候选：相对路径与类型标记，由宿主文件搜索返回（IF-05）。 */
@@ -74,6 +75,27 @@ export function filterFileCandidates(
     .filter((entry) => entry.score >= 0)
     .sort((a, b) => b.score - a.score || a.candidate.path.localeCompare(b.candidate.path))
     .map((entry) => entry.candidate);
+}
+
+/** 候选行版式：选中标记、主列截断与说明列对齐（与既有命令菜单行规格一致）。 */
+export function formatCandidateRow(
+  item: CandidateItem,
+  isSelected: boolean,
+  width: number,
+): { readonly prefix: string; readonly primary: string; readonly spacing: string; readonly description: string } {
+  const prefix = isSelected ? "→ " : "  ";
+  if (item.description === undefined || width <= 40) {
+    return { prefix, primary: item.primary, spacing: "", description: "" };
+  }
+  const primaryWidth = 32;
+  const truncatedPrimary = graphemeSafeTruncate(item.primary, primaryWidth - 2);
+  const available = Math.max(1, width - prefix.length - primaryWidth - 2);
+  return {
+    prefix,
+    primary: truncatedPrimary,
+    spacing: " ".repeat(Math.max(1, primaryWidth - truncatedPrimary.length)),
+    description: graphemeSafeTruncate(item.description, available),
+  };
 }
 
 /** 选中文件候选后的文本：替换 @查询段为 @路径加尾随空格，其余原文保留。 */

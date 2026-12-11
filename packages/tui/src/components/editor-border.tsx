@@ -4,7 +4,12 @@ import { useTheme } from "../theme-context";
 import { SPINNER_FRAME_MS, SPINNER_FRAMES } from "./loader";
 
 /** 编辑器顶边框：空闲时是一条横线；工作时内嵌 spinner 与状态文案。 */
-export function EditorBorder(props: { readonly status: "idle" | "streaming" | "tool"; readonly width: number }) {
+export function EditorBorder(props: {
+  readonly status: "idle" | "streaming" | "tool";
+  readonly width: number;
+  /** Shell 模式：空闲时也显示 Shell 标签并转动。 */
+  readonly shell?: boolean;
+}) {
   const theme = useTheme();
   const [frame, setFrame] = createSignal<string>(SPINNER_FRAMES[0]);
   const timeline = useTimeline({ duration: 800, loop: true, autoplay: true });
@@ -14,12 +19,13 @@ export function EditorBorder(props: { readonly status: "idle" | "streaming" | "t
     }
   });
   createEffect(() => {
-    if (props.status === "idle") timeline.pause();
+    if (props.status === "idle" && props.shell !== true) timeline.pause();
     else timeline.play();
   });
   onCleanup(() => timeline.pause());
 
   const label = () => {
+    if (props.shell === true) return "Shell";
     if (props.status === "tool") return "Running tool";
     if (props.status === "streaming") return "Working";
     return "";

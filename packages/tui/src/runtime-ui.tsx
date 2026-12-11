@@ -1,7 +1,7 @@
 import { useTerminalDimensions } from "@opentui/solid";
 import { For, Show, createSignal } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
-import type { EditorHandle, SubmitMode } from "./components/editor";
+import type { EditorHandle, ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
 import { DialogShell } from "./components/dialog-shell";
 import { atLeastWidth, truncateToWidth } from "./display-width";
 import { truncateWithGap } from "./components/footer";
@@ -115,6 +115,8 @@ export interface ZetaAppProps {
   readonly onPush: (sink: (message: RuntimeMessage) => void) => void;
   readonly onSubmit?: (text: string, mode?: SubmitMode) => boolean | void | Promise<boolean | void>;
   readonly onSubmitError?: (error: unknown) => void;
+  readonly onShellCommand?: ShellCommandFn;
+  readonly onShellResult?: (command: string, result: ShellRunResult) => void;
   readonly onEditorHandle?: (handle: EditorHandle) => void;
   readonly onExit: () => void;
   readonly onAbort?: () => void;

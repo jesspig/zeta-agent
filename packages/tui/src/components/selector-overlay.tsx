@@ -45,8 +45,8 @@ export function buildSelectorOptions(
 interface SelectorOverlayProps {
   readonly kind: SelectorKind;
   readonly titles: Readonly<Record<SelectorKind, string>>;
-  /** 当前 kind 的候选（模型 kind 在无模型列表时由调用方传入连接引导项）。 */
-  readonly options: readonly SelectOption[];
+  /** 纯 id 模型列表（无元数据时供通用选择列表回退）。 */
+  readonly modelIds?: readonly string[];
   readonly modelOptions: readonly RuntimeModelOption[];
   readonly currentModel: string | undefined;
   readonly effort: string | undefined;
@@ -93,7 +93,9 @@ export function SelectorOverlay(props: SelectorOverlayProps) {
       />
     );
   }
-  const shared = { options: props.options, onSelect: props.onSelectOption, onCancel: props.onCancel };
+  const built = buildSelectorOptions(props.kind, props.modelOptions, props.modelIds);
+  const options = built.length > 0 ? built : [{ value: "default", label: "默认" }];
+  const shared = { options, onSelect: props.onSelectOption, onCancel: props.onCancel };
   if (props.kind === "theme") return <ThemeSelector {...shared} title={props.titles.theme} />;
   return <SettingsSelector {...shared} title={props.titles.settings} />;
 }
