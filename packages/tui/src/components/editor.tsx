@@ -15,7 +15,7 @@ import {
 } from "../candidates";
 import { useTheme } from "../theme-context";
 import { EditorBorder } from "./editor-border";
-import { createEditorState, resolveSubmitMode } from "./editor-state";
+import { createEditorState, resolveSubmitMode, type FollowUpQueue } from "./editor-state";
 import { CandidateMenu } from "./candidate-menu";
 import { composeMetaLine, currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPoolOf } from "./editor-meta";
 import type { EditorHandle, SubmitMode } from "./editor-state";
@@ -73,6 +73,8 @@ interface ZetaEditorProps {
   readonly onEscape?: () => void;
   /** 供宿主读取/清空当前文本。 */
   readonly onHandle?: (handle: EditorHandle) => void;
+  /** 外部共享的 follow-up 队列；缺省时编辑器自持（对话框开关会重挂编辑器，宿主应注入共享实例以保队）。 */
+  readonly followUps?: FollowUpQueue;
 }
 
 interface TextAreaLike {
@@ -93,7 +95,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const dimensions = useTerminalDimensions();
   const width = createMemo(() => Math.max(20, dimensions().width));
   // 生产编辑器复用已实现的状态机：历史、follow-up 队列、abort 退回均由同一实例持有。
-  const editorState = createEditorState();
+  const editorState = createEditorState(props.followUps);
   const history = editorState.history;
   const ring = killRing();
   const undo = undoStack();
@@ -103,13 +105,12 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const [selected, setSelected] = createSignal(0);
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [placeholderIndex, setPlaceholderIndex] = createSignal(0);
-  const [queuedCount, setQueuedCount] = createSignal(0);
+  const [queuedCount, setQueuedCount] = createSignal(editorState.followUps.size());
   const [measuredWidth, setMeasuredWidth] = createSignal(0);
   const [shellMode, setShellMode] = createSignal(false);
   const [attachments, setAttachments] = createSignal<readonly ImageAttachment[]>([]);
   const addImageAttachment = (mimeType: string, bytes: Uint8Array) => {
-    setAttachments([...attachments(), makeImageAttachment(mimeType, bytes, attachments().length)]);
-    insert(IMAGE_CHIP);
+    setAttachments([...attachments(), makeImageAttachment(mimeType, bytes, attachments().length)]); insert(IMAGE_CHIP);
   };
   const refreshQueuedCount = () => setQueuedCount(editorState.followUps.size());
   const placeholderPool = () => placeholderPoolOf(props.placeholders, props.placeholder);
@@ -274,6 +275,11 @@ export function ZetaEditor(props: ZetaEditorProps) {
     setValue: (value) => setAreaText(value),
     onKey: () => false,
     addImageAttachment,
+    snapshotAttachments: () => attachments(),
+    restoreAttachments: (atts) => setAttachments([...atts]),
+    queueEntries: () => editorState.followUps.entries(),
+    takeQueuedAt: (index) => { const taken = editorState.followUps.removeAt(index); refreshQueuedCount(); return taken; },
+    dropQueuedAt: (index) => { const taken = editorState.followUps.removeAt(index); refreshQueuedCount(); return taken !== undefined; },
   });
   onMount(() => {
     area?.focus();

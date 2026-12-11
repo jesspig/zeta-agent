@@ -3,13 +3,15 @@ import { ModelPicker } from "./model-picker";
 import { SelectDialog, SettingsSelector, ThemeSelector, type SelectOption } from "./selectors/selectors";
 import type { RuntimeModelOption } from "../runtime-types";
 
-export type SelectorKind = "model" | "theme" | "settings" | "connect";
+export type SelectorKind = "model" | "theme" | "settings" | "connect" | "stash" | "queue";
 
 export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
   model: "选择模型",
   theme: "主题",
   settings: "设置",
   connect: "连接 API",
+  stash: "暂存草稿",
+  queue: "排队提示词",
 };
 
 /** 按 kind 构建候选列表：模型优先用带元数据的列表，其次用纯 id 列表，两者皆无时由界面层给连接引导项。 */
@@ -18,6 +20,7 @@ function buildSelectorOptions(
   modelList: readonly RuntimeModelOption[] | undefined,
   modelIds: readonly string[] | undefined,
 ): readonly SelectOption[] {
+  if (kind === "stash" || kind === "queue") return [];
   if (kind === "theme") {
     return [
       { value: "system", label: "system" },
@@ -47,6 +50,8 @@ interface SelectorOverlayProps {
   readonly titles: Readonly<Record<SelectorKind, string>>;
   /** 纯 id 模型列表（无元数据时供通用选择列表回退）。 */
   readonly modelIds?: readonly string[];
+  /** stash/queue 类动态列表的候选（由宿主按当前快照计算）。 */
+  readonly customOptions?: readonly SelectOption[];
   readonly modelOptions: readonly RuntimeModelOption[];
   readonly currentModel: string | undefined;
   readonly effort: string | undefined;
@@ -94,8 +99,15 @@ export function SelectorOverlay(props: SelectorOverlayProps) {
     );
   }
   const built = buildSelectorOptions(props.kind, props.modelOptions, props.modelIds);
-  const options = built.length > 0 ? built : [{ value: "default", label: "默认" }];
+  const options =
+    props.kind === "stash" || props.kind === "queue"
+      ? (props.customOptions ?? [])
+      : built.length > 0
+        ? built
+        : [{ value: "default", label: "默认" }];
   const shared = { options, onSelect: props.onSelectOption, onCancel: props.onCancel };
   if (props.kind === "theme") return <ThemeSelector {...shared} title={props.titles.theme} />;
+  if (props.kind === "stash") return <SelectDialog {...shared} title={props.titles.stash} />;
+  if (props.kind === "queue") return <SelectDialog {...shared} title={props.titles.queue} />;
   return <SettingsSelector {...shared} title={props.titles.settings} />;
 }

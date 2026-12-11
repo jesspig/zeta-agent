@@ -1,5 +1,5 @@
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
 import { ConfirmOverlay } from "./components/overlay";
@@ -8,11 +8,12 @@ import { CommandPaletteView, type Command } from "./command-palette";
 import type { SelectOption } from "./components/selectors/selectors";
 import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
 import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
-import { ZetaEditor, type SubmitMode } from "./components/editor";
+import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
+import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
-import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
-import { createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { createReactiveKeymap } from "./keymap";
+import { BUILTIN_SLASH_COMMANDS, createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
 import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
@@ -34,6 +35,11 @@ export function ZetaApp(props: ZetaAppProps) {
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
+  const [sessionEpoch, setSessionEpoch] = createSignal(0);
+  const [editorHandle, setEditorHandle] = createSignal<EditorHandle | undefined>(undefined);
+  const [editorMountSeq, setEditorMountSeq] = createSignal(0);
+  const [pendingRestore, setPendingRestore] = createSignal<DraftSnapshot | undefined>(undefined);
+  const sharedFollowUps = createFollowUpQueue();
   let degradedNotified = false;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
@@ -46,12 +52,12 @@ export function ZetaApp(props: ZetaAppProps) {
   // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const isHome = () => route() === "home";
+  const draftKey = () => (isHome() ? "home" : `session-${sessionEpoch()}`);
   // 侧边栏：宽 42 列，窄于 82 列时自动隐藏，开关状态仅内存、切换不卸载编辑器故草稿保留。
   const dimensions = useTerminalDimensions();
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   const [editorText, setEditorText] = createSignal("");
-  let lastCtrlC = 0;
 
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
@@ -69,19 +75,7 @@ export function ZetaApp(props: ZetaAppProps) {
   }
 
   const catalog = createMemo<readonly SlashCommand[]>(() => {
-    const builtin: SlashCommand[] = [
-      { name: "help", description: "显示帮助与快捷键" },
-      { name: "clear", description: "清空当前会话视图" },
-      { name: "new", description: "新建会话" },
-      { name: "model", description: "选择模型", argumentHint: "[model]" },
-      { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
-      { name: "settings", description: "打开设置" },
-      { name: "connect", description: "设置 API 并拉取模型列表" },
-      { name: "sidebar", description: "切换侧边栏" },
-      { name: "compact", description: "压缩会话上下文" },
-      { name: "export", description: "导出会话" },
-      { name: "quit", description: "退出" },
-    ];
+    const builtin = BUILTIN_SLASH_COMMANDS;
     const seen = new Set(builtin.map((command) => command.name));
     const extra = (props.commandCatalog ?? []).filter((command) => !seen.has(command.name));
     return [...builtin, ...extra];
@@ -92,8 +86,13 @@ export function ZetaApp(props: ZetaAppProps) {
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
   const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
-
   const handleSelectOption = (option: SelectOption) => {
+    const openedKind = selectorOpen();
+    if (openedKind === "stash" || openedKind === "queue") {
+      drafts.handleDialogSelect(openedKind, option.value);
+      setSelectorOpen(undefined);
+      return;
+    }
     if (option.value === "__connect__") {
       setSelectorOpen("connect");
       return;
@@ -119,6 +118,17 @@ export function ZetaApp(props: ZetaAppProps) {
     setLines((current) => [...current, { role: "notice", content: text }]);
   };
 
+  const drafts = createDraftController({
+    draftKey,
+    editorText: () => editorText(),
+    editorHandle: () => editorHandle(),
+    editorMountSeq: () => editorMountSeq(),
+    pendingRestore: () => pendingRestore(),
+    setPendingRestore: (s) => setPendingRestore(s),
+    notify,
+    openSelector: (kind) => setSelectorOpen(kind),
+  });
+
   const runLocalCommand = (input: string): boolean => {
     const trimmed = input.trim();
     const match = /^\/([A-Za-z0-9_-]+)(?::|\s+)?(.*)$/.exec(trimmed);
@@ -137,6 +147,7 @@ export function ZetaApp(props: ZetaAppProps) {
         // 视图总是清空；宿主回调负责清空真正的会话上下文（agent.reset）。
         setLines([]);
         setResetKey((value) => value + 1);
+        setSessionEpoch((value) => value + 1);
         if (props.onNewSession !== undefined) void props.onNewSession();
         notify("✓ New session started");
         return true;
@@ -175,6 +186,11 @@ export function ZetaApp(props: ZetaAppProps) {
       case "sidebar":
         setSidebarOpen((open) => !open);
         return true;
+      case "stash": drafts.stashCurrent(); return true;
+      case "stash-pop": drafts.popStash(); return true;
+      case "stash-list": drafts.openStashList(); return true;
+      case "queue": drafts.openQueue(); return true;
+      case "queue-drop": drafts.dropFirstQueued(); return true;
       default:
         return false;
     }
@@ -217,89 +233,18 @@ export function ZetaApp(props: ZetaAppProps) {
   };
   const commands = createZetaCommands(commandDeps);
 
-  useKeyboard((key) => {
-    if (key.eventType === "release" || isImeCompositionKey(key)) return;
-
-    // 与目标终端 UI 一致：Ctrl+C 清空输入；空输入下 500ms 内二次按下退出。
-    if (key.ctrl && key.name === "c") {
-      if (editorText().trim().length === 0) {
-        const now = Date.now();
-        if (now - lastCtrlC < 500) {
-          key.preventDefault();
-          key.stopPropagation();
-          props.onExit();
-          return;
-        }
-        lastCtrlC = now;
-      } else {
-        lastCtrlC = 0;
-      }
-    }
-    const combo = resolveKittyCombo(key);
-    const fed = keymap.feed(combo);
-    if (fed.consumed) {
-      key.preventDefault();
-      key.stopPropagation();
-      if (fed.action !== undefined) commands.dispatch(fed.action);
-      return;
-    }
-    const action = keymap.resolve(combo)?.action;
-    if (action !== undefined && commands.dispatch(action)) {
-      key.preventDefault();
-      key.stopPropagation();
-      return;
-    }
-    if (action === "exit") {
-      if (editorText().trim().length === 0) {
-        key.preventDefault();
-        key.stopPropagation();
-        props.onExit();
-      }
-      return;
-    }
-    if (action === "confirm") {
-      key.preventDefault();
-      key.stopPropagation();
-      setOverlayOpen((open) => !open);
-      return;
-    }
-    if (action === "palette") {
-      key.preventDefault();
-      key.stopPropagation();
-      setPaletteOpen((open) => !open);
-      return;
-    }
-    if (action === "abort") {
-      if (helpOpen()) {
-        key.preventDefault();
-        key.stopPropagation();
-        setHelpOpen(false);
-        return;
-      }
-      if (overlayOpen()) {
-        key.preventDefault();
-        key.stopPropagation();
-        setOverlayOpen(false);
-        return;
-      }
-      // 选择器/命令面板自行处理 Esc；编辑器负责关闭候选并触发 onAbort。
-      return;
-    }
-    if (overlayOpen() && (key.name === "return" || key.name === "enter")) {
-      key.preventDefault();
-      key.stopPropagation();
-      setOverlayOpen(false);
-      props.onExit();
-      return;
-    }
-    if (action === "model-selector") {
-      key.preventDefault();
-      key.stopPropagation();
-      setSelectorOpen((kind) => (kind === "model" ? undefined : "model"));
-      return;
-    }
-    // 连接对话框统一由 /connect 命令打开，不再占用 Ctrl+K。
-  });
+  useKeyboard(createRootKeyHandler({
+    keymap, commands,
+    editorText: () => editorText(),
+    onExit: () => props.onExit(),
+    toggleOverlay: () => setOverlayOpen((o) => !o),
+    togglePalette: () => setPaletteOpen((o) => !o),
+    toggleModelSelector: () => setSelectorOpen((k) => (k === "model" ? undefined : "model")),
+    closeHelp: () => setHelpOpen(false),
+    closeOverlay: () => setOverlayOpen(false),
+    isHelpOpen: () => helpOpen(),
+    isOverlayOpen: () => overlayOpen(),
+  }));
 
   return (
     <>
@@ -350,6 +295,7 @@ export function ZetaApp(props: ZetaAppProps) {
               <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
                     <ZetaEditor
                       commands={catalog()}
+                      followUps={sharedFollowUps}
                       fileSearch={props.fileSearch}
                       status={status()}
                       placeholders={[
@@ -379,7 +325,7 @@ export function ZetaApp(props: ZetaAppProps) {
                         if (props.onShellResult !== undefined) props.onShellResult(command, result);
                         else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
                       onSubmitError={props.onSubmitError}
-                      onHandle={props.onEditorHandle}
+                      onHandle={(h) => { setEditorHandle(h); setEditorMountSeq((s) => s + 1); props.onEditorHandle?.(h); }}
                     />
               </Show>
             </BoundSlot>
@@ -445,6 +391,9 @@ export function ZetaApp(props: ZetaAppProps) {
                 kind={kind}
                 titles={SELECTOR_TITLES}
                 modelIds={props.models}
+                customOptions={
+                  kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined
+                }
                 modelOptions={props.modelList ?? []}
                 currentModel={props.currentModel ?? activeModel()}
                 effort={props.reasoningEffort ?? effort()}
