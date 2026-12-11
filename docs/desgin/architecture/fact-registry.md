@@ -24,7 +24,7 @@
 
 | 类别 | 范围 | 确立的设计契约 |
 | --- | --- | --- |
-| 官方在线文档与包元数据 | 终端 UI 绑定与构建工具的 API、版本、配置说明 | `@opentui/solid` 版本与 peer、槽位 API、preload、测试渲染接口；`turbo.json` 的 `dependsOn`/`outputs`/`dev` 配置 |
+| 官方在线文档与包元数据 | 终端 UI 绑定与构建工具的 API、版本、配置说明 | `@opentui/solid` 与 `@opentui/keymap` 的版本与 peer、槽位 API、键位层 API、preload、测试渲染接口；`turbo.json` 的 `dependsOn`/`outputs`/`dev` 配置 |
 
 ### 三级来源（线索）
 
