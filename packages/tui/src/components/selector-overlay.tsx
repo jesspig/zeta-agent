@@ -1,0 +1,62 @@
+import { ConnectDialog } from "./connect-dialog";
+import { ModelPicker } from "./model-picker";
+import { SelectDialog, SettingsSelector, ThemeSelector, type SelectOption } from "./selectors/selectors";
+import type { RuntimeModelOption } from "../runtime-types";
+
+export type SelectorKind = "model" | "theme" | "settings" | "connect";
+
+export interface SelectorOverlayProps {
+  readonly kind: SelectorKind;
+  readonly titles: Readonly<Record<SelectorKind, string>>;
+  /** 当前 kind 的候选（模型 kind 在无模型列表时由调用方传入连接引导项）。 */
+  readonly options: readonly SelectOption[];
+  readonly modelOptions: readonly RuntimeModelOption[];
+  readonly currentModel: string | undefined;
+  readonly effort: string | undefined;
+  readonly connection: { readonly url?: string; readonly key?: string } | undefined;
+  readonly onSelectOption: (option: SelectOption) => void;
+  readonly onSelectModel: (value: string) => void;
+  readonly onEffort: (next: string) => void;
+  readonly onConnectSubmit: (url: string, key: string) => void;
+  readonly onOpenConnect: () => void;
+  readonly onCancel: () => void;
+}
+
+/** 选择器浮层：按 kind 分发到连接框、模型选择器或通用选择列表，壳形态由各组件的 DialogShell 提供。 */
+export function SelectorOverlay(props: SelectorOverlayProps) {
+  if (props.kind === "connect") {
+    return (
+      <ConnectDialog
+        initialUrl={props.connection?.url}
+        initialKey={props.connection?.key}
+        onSubmit={props.onConnectSubmit}
+        onCancel={props.onCancel}
+      />
+    );
+  }
+  if (props.kind === "model") {
+    if (props.modelOptions.length === 0) {
+      return (
+        <SelectDialog
+          title="选择模型"
+          options={[{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]}
+          onSelect={() => props.onOpenConnect()}
+          onCancel={props.onCancel}
+        />
+      );
+    }
+    return (
+      <ModelPicker
+        models={props.modelOptions}
+        current={props.currentModel}
+        effort={props.effort}
+        onSelect={props.onSelectModel}
+        onEffort={props.onEffort}
+        onCancel={props.onCancel}
+      />
+    );
+  }
+  const shared = { options: props.options, onSelect: props.onSelectOption, onCancel: props.onCancel };
+  if (props.kind === "theme") return <ThemeSelector {...shared} title={props.titles.theme} />;
+  return <SettingsSelector {...shared} title={props.titles.settings} />;
+}

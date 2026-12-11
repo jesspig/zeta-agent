@@ -2,12 +2,12 @@ import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
-import { ConnectDialog } from "./components/connect-dialog";
-import { ModelPicker } from "./components/model-picker";
 import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
-import { SelectDialog, SettingsSelector, ThemeSelector, type SelectOption } from "./components/selectors/selectors";
+import type { SelectOption } from "./components/selectors/selectors";
+import { SelectorOverlay, type SelectorKind } from "./components/selector-overlay";
+import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
 import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
@@ -33,7 +33,6 @@ export function ZetaApp(props: ZetaAppProps) {
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
-  type SelectorKind = "model" | "theme" | "settings" | "connect";
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
@@ -128,79 +127,21 @@ export function ZetaApp(props: ZetaAppProps) {
   ];
   const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
 
-  /** 选择器浮层内容：经统一对话框壳居中呈现，挂载点在 overlay 槽位（根级），停靠区让位给编辑器显隐。 */
-  const renderSelector = () => {
-    const kind = selectorOpen() as SelectorKind;
-    const options = DEMO_OPTIONS()[kind];
-    const shared = {
-      options:
-        options.length > 0
-          ? options
-          : kind === "model"
-            ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
-            : [{ value: "default", label: "默认" }],
-      onSelect: (option: SelectOption) => {
-        if (option.value === "__connect__") {
-          setSelectorOpen("connect");
-          return;
-        }
-        setSelectorOpen(undefined);
-        if (kind === "theme") {
-          const next = option.value as TuiThemeName;
-          setThemeName(next);
-          theme.setActive(next);
-        } else if (kind === "model") {
-          setActiveModel(option.value);
-          props.onModelChange?.(option.value);
-        }
-      },
-      onCancel: () => setSelectorOpen(undefined),
-    };
-    if (kind === "connect") {
-      return (
-        <ConnectDialog
-          initialUrl={props.connection?.url}
-          initialKey={props.connection?.key}
-          onSubmit={(url, key) => {
-            setSelectorOpen(undefined);
-            props.onConnect?.(url, key);
-          }}
-          onCancel={() => setSelectorOpen(undefined)}
-        />
-      );
+  const handleSelectOption = (option: SelectOption) => {
+    if (option.value === "__connect__") {
+      setSelectorOpen("connect");
+      return;
     }
-    if (kind === "model") {
-      const models = props.modelList ?? [];
-      if (models.length === 0) {
-        return (
-          <SelectDialog
-            title="选择模型"
-            options={[{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]}
-            onSelect={() => setSelectorOpen("connect")}
-            onCancel={() => setSelectorOpen(undefined)}
-          />
-        );
-      }
-      return (
-        <ModelPicker
-          models={models}
-          current={props.currentModel ?? activeModel()}
-          effort={props.reasoningEffort ?? effort()}
-          onSelect={(value) => {
-            setActiveModel(value);
-            setSelectorOpen(undefined);
-            props.onModelChange?.(value);
-          }}
-          onEffort={(next) => {
-            setEffort(next);
-            props.onEffortChange?.(next);
-          }}
-          onCancel={() => setSelectorOpen(undefined)}
-        />
-      );
+    const kind = selectorOpen();
+    setSelectorOpen(undefined);
+    if (kind === "theme") {
+      const next = option.value as TuiThemeName;
+      setThemeName(next);
+      theme.setActive(next);
+    } else if (kind === "model") {
+      setActiveModel(option.value);
+      props.onModelChange?.(option.value);
     }
-    if (kind === "theme") return <ThemeSelector {...shared} title={SELECTOR_TITLES[kind]} />;
-    return <SettingsSelector {...shared} title={SELECTOR_TITLES[kind]} />;
   };
 
   props.onPush((message) => {
@@ -474,43 +415,65 @@ export function ZetaApp(props: ZetaAppProps) {
       />
         </box>
         <Show when={sidebarVisible()}>
-          <box
-            width={42}
-            flexShrink={0}
-            flexDirection="column"
-            backgroundColor={theme.color("bgRaised")}
-            border={["left"]}
-            borderColor={theme.color("borderMuted")}
-            paddingLeft={2}
-            paddingRight={2}
-            paddingTop={1}
-          >
-            <text fg={theme.color("accent")}>{props.title}</text>
-            <box height={1} />
-            <BoundSlot name="sidebar" mode="replace">
-              <box flexDirection="column">
-                <text fg={theme.color("muted")}>模型</text>
-                <text>{modelLabel() ?? "未指定"}</text>
-                <box height={1} />
-                <text fg={theme.color("muted")}>提供方</text>
-                <text>{props.provider ?? "本地"}</text>
-                <box height={1} />
-                <text fg={theme.color("muted")}>目录</text>
-                <text>{props.cwd ?? "~"}</text>
-                <box height={1} />
-                <text fg={theme.color("muted")}>消息条数</text>
-                <text>{String(lines().length)}</text>
-              </box>
-            </BoundSlot>
-            <box flexGrow={1} />
-            <BoundSlot name="sidebarFooter" mode="replace">
-              <text fg={theme.color("muted")}>{`状态 ${status()}`}</text>
-            </BoundSlot>
-          </box>
+          <SessionSidebar
+            title={props.title}
+            content={(
+              <BoundSlot name="sidebar" mode="replace">
+                <SidebarRows
+                  modelLabel={modelLabel()}
+                  provider={props.provider}
+                  cwd={props.cwd}
+                  messageCount={lines().length}
+                />
+              </BoundSlot>
+            )}
+            footer={(
+              <BoundSlot name="sidebarFooter" mode="replace">
+                <text fg={theme.color("muted")}>{`状态 ${status()}`}</text>
+              </BoundSlot>
+            )}
+          />
         </Show>
       </box>
       <BoundSlot name="overlay" mode="replace">
-        <Show when={selectorOpen() !== undefined}>{() => renderSelector()}</Show>
+        <Show when={selectorOpen() !== undefined}>
+          {() => {
+            const kind = selectorOpen() as SelectorKind;
+            const raw = DEMO_OPTIONS()[kind];
+            const options = raw.length > 0
+              ? raw
+              : kind === "model"
+                ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
+                : [{ value: "default", label: "默认" }];
+            return (
+              <SelectorOverlay
+                kind={kind}
+                titles={SELECTOR_TITLES}
+                options={options}
+                modelOptions={props.modelList ?? []}
+                currentModel={props.currentModel ?? activeModel()}
+                effort={props.reasoningEffort ?? effort()}
+                connection={props.connection}
+                onSelectOption={handleSelectOption}
+                onSelectModel={(value) => {
+                  setActiveModel(value);
+                  setSelectorOpen(undefined);
+                  props.onModelChange?.(value);
+                }}
+                onEffort={(next) => {
+                  setEffort(next);
+                  props.onEffortChange?.(next);
+                }}
+                onConnectSubmit={(url, key) => {
+                  setSelectorOpen(undefined);
+                  props.onConnect?.(url, key);
+                }}
+                onOpenConnect={() => setSelectorOpen("connect")}
+                onCancel={() => setSelectorOpen(undefined)}
+              />
+            );
+          }}
+        </Show>
         <Show when={overlayOpen()}>
           <ConfirmOverlay
             message="确定退出？"
