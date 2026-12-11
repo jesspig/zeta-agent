@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import { createKeymap } from "../keymap";
 import { useTheme } from "../theme-context";
@@ -69,6 +69,18 @@ export function ModelPicker(props: ModelPickerProps) {
   });
 
   const selected = (): RuntimeModelOption | undefined => matches()[cursor()];
+
+  // 打开时把光标放在当前模型上并滚动到可见窗口，否则高亮恒在首行、与实际选中模型不一致。
+  let cursorPlaced = false;
+  createEffect(() => {
+    if (cursorPlaced) return;
+    cursorPlaced = true;
+    const idx = matches().findIndex((m) => m.value === props.current);
+    if (idx > 0) {
+      setCursor(idx);
+      setScrollTop(idx >= MAX_VISIBLE ? idx - MAX_VISIBLE + 1 : 0);
+    }
+  });
 
   // 滚动窗口：保证光标始终可见，列表超出可视行时可上下浏览。
   const visible = createMemo(() => {
@@ -212,9 +224,12 @@ export function ModelPicker(props: ModelPickerProps) {
       <For each={visible()}>
         {(model, index) => {
           const absolute = () => scrollTop() + index();
+          const isCursor = () => absolute() === cursor();
+          const isCurrent = () => props.current !== undefined && model.value === props.current;
+          const marker = () => (isCurrent() ? "● " : isCursor() ? "> " : "  ");
           return (
-            <text fg={absolute() === cursor() ? theme.color("accent") : theme.color("text")}>
-              {`${absolute() === cursor() ? "> " : "  "}${row(model)}`}
+            <text fg={isCursor() ? theme.color("accent") : theme.color("text")}>
+              {`${marker()}${row(model)}`}
             </text>
           );
         }}

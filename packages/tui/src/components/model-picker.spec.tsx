@@ -45,6 +45,41 @@ test("模型选择器多列展示名称/上下文/价格", async () => {
   }
 });
 
+test("打开时光标落在当前模型且当前行带标记，直接回车选中当前模型", async () => {
+  let selected = "";
+  const models: RuntimeModelOption[] = [
+    { value: "model-a", name: "Model Alpha", context: "128K", price: "-", effort: [], group: "g" },
+    { value: "model-b", name: "Model Beta", context: "128K", price: "-", effort: [], group: "g" },
+    { value: "model-c", name: "Model Gamma", context: "128K", price: "-", effort: [], group: "g" },
+  ];
+  const setup = await testRender(
+    () => (
+      <ThemeProvider initial="dark">
+        <ModelPicker
+          models={models}
+          current="model-c"
+          effort={undefined}
+          onSelect={(value) => { selected = value; }}
+          onEffort={() => {}}
+          onCancel={() => {}}
+        />
+      </ThemeProvider>
+    ),
+    { width: 100, height: 20 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("●"));
+    const frame = setup.captureCharFrame();
+    const gammaLine = frame.split("\n").find((line) => line.includes("Model Gamma"));
+    expect(gammaLine).toContain("●");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame(() => selected.length > 0);
+    expect(selected).toBe("model-c");
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
 test("右键调高思考强度先暂存显示，确认模型后才提交", async () => {
   const { setup, effort } = await renderPicker();
   try {

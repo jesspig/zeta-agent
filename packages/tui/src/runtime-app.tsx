@@ -32,6 +32,10 @@ export function ZetaApp(props: ZetaAppProps) {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
+  // 单一事实源：用户在选择器中选过的模型优先于宿主滞后推送的 currentModel，
+  // 否则界面显示的与实际请求模型可能不一致（宿主信号不会被选择动作回写）。
+  const [pickedModel, setPickedModel] = createSignal<string | undefined>(undefined);
+  const effectiveModel = () => pickedModel() ?? props.currentModel ?? activeModel() ?? props.model;
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
   const [sessionEpoch, setSessionEpoch] = createSignal(0);
@@ -88,7 +92,7 @@ export function ZetaApp(props: ZetaAppProps) {
     ...catalog().map((command) => ({ id: command.name, title: `${command.name} — ${command.description ?? ""}` })),
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
-  const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
+  const modelLabel = () => effectiveModel();
   const handleSelectOption = (option: SelectOption) => {
     const openedKind = selectorOpen();
     if (openedKind === "stash" || openedKind === "queue") {
@@ -108,6 +112,7 @@ export function ZetaApp(props: ZetaAppProps) {
       theme.setActive(next);
     } else if (kind === "model") {
       setActiveModel(option.value);
+      setPickedModel(option.value);
       props.onModelChange?.(option.value);
     }
   };
@@ -192,6 +197,7 @@ export function ZetaApp(props: ZetaAppProps) {
         const candidates = known.length > 0 ? known : (props.models ?? []);
         if (rest.length > 0 && candidates.includes(rest)) {
           setActiveModel(rest);
+          setPickedModel(rest);
           props.onModelChange?.(rest);
           notify(`model: ${rest}`);
         } else {
@@ -380,19 +386,19 @@ export function ZetaApp(props: ZetaAppProps) {
                 fallback={
                   <FooterBridge
                     source={props.source}
-                    model={props.currentModel ?? activeModel() ?? props.model ?? "zeta"}
+                    model={effectiveModel() ?? "zeta"}
                     pwd={props.cwd}
                     provider={props.provider}
-                    modelId={props.currentModel ?? activeModel() ?? props.model}
+                    modelId={effectiveModel()}
                     telemetry={props.telemetry}
                   />
                 }
               >
                 <HomeFooterRow
                   label={
-                    props.provider !== undefined && (props.currentModel ?? activeModel() ?? props.model) !== undefined
-                      ? `${props.provider}/${props.currentModel ?? activeModel() ?? props.model}`
-                      : (props.currentModel ?? activeModel() ?? props.model ?? "本地会话")
+                    props.provider !== undefined && effectiveModel() !== undefined
+                      ? `${props.provider}/${effectiveModel()}`
+                      : (effectiveModel() ?? "本地会话")
                   }
                   version={props.title}
                 />
@@ -440,11 +446,11 @@ export function ZetaApp(props: ZetaAppProps) {
                   kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined
                 }
                 modelOptions={props.modelList ?? []}
-                currentModel={props.currentModel ?? activeModel()}
+                currentModel={effectiveModel()}
                 effort={props.reasoningEffort ?? effort()}
                 connection={props.connection}
                 onSelectOption={handleSelectOption}
-                onSelectModel={(value) => { setActiveModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); }}
+                onSelectModel={(value) => { setActiveModel(value); setPickedModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); }}
                 onEffort={(next) => { setEffort(next); props.onEffortChange?.(next); }}
                 onConnectSubmit={(url, key) => { setSelectorOpen(undefined); props.onConnect?.(url, key); }}
                 onOpenConnect={() => setSelectorOpen("connect")}
