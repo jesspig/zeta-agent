@@ -18,7 +18,7 @@ function bus() {
 }
 
 describe("U-03 真实状态栏", () => {
-  test("status/statusMessage 随 agent 事件变化，不再恒为 ready/idle", async () => {
+  test("工作状态不再于页脚显示（由输入框顶边承载），页脚恒显 ctx", async () => {
     const source = bus();
     const setup = await testRender(() => <FooterBridge source={source} />, {
       width: 60,
@@ -26,18 +26,21 @@ describe("U-03 真实状态栏", () => {
     });
     try {
       await setup.renderOnce();
-      expect(setup.captureCharFrame()).toContain("idle");
-      expect(setup.captureCharFrame()).not.toContain("ready");
+      expect(setup.captureCharFrame()).toContain("ctx 0%");
+      expect(setup.captureCharFrame()).not.toContain("idle");
 
       source.emit({ type: "agent_start" });
-      await setup.waitForFrame((frame) => frame.includes("streaming"));
+      await setup.renderOnce();
+      expect(setup.captureCharFrame()).not.toContain("streaming");
 
       source.emit({ type: "turn_start" });
-      await setup.waitForFrame((frame) => frame.includes("working"));
+      await setup.renderOnce();
+      expect(setup.captureCharFrame()).not.toContain("working");
 
       source.emit({ type: "turn_end", message: { role: "assistant", content: "ok" } as never, toolResults: [] });
       source.emit({ type: "agent_end", messages: [] });
-      await setup.waitForFrame((frame) => frame.includes("idle") && !frame.includes("working"));
+      await setup.renderOnce();
+      expect(setup.captureCharFrame()).toContain("ctx 0%");
     } finally {
       setup.renderer.destroy();
     }
