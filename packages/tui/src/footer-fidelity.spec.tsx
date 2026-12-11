@@ -77,7 +77,7 @@ describe("T-04 Footer 高保真", () => {
 
       const [row1, row2] = lines as [string, string];
       expect(row1).toContain("~/project");
-      expect(row1).toContain("(main)");
+      expect(row1).toContain(":main");
       expect(row1).toContain("zeta");
 
       expect(row2).toContain("↑");

@@ -1,5 +1,6 @@
 import type { JSX } from "@opentui/solid";
 import { useTheme } from "../theme-context";
+import { abbreviateFooterPath } from "./footer";
 
 interface SessionSidebarProps {
   readonly title: string;
@@ -50,7 +51,7 @@ export function SidebarRows(props: SidebarRowsProps) {
       <text>{props.provider ?? "本地"}</text>
       <box height={1} />
       <text fg={theme.color("muted")}>目录</text>
-      <text>{props.cwd ?? "~"}</text>
+      <text>{abbreviateFooterPath(props.cwd ?? "~")}</text>
       <box height={1} />
       <text fg={theme.color("muted")}>消息条数</text>
       <text>{String(props.messageCount)}</text>
