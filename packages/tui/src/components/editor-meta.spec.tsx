@@ -25,6 +25,23 @@ test("元信息行：有标签且高度足够时渲染，矮屏隐藏", async ()
   }
 });
 
+test("圆角输入框：边框为圆角矩形且模型信息在框内右下角", async () => {
+  const setup = await testRender(
+    () => <ZetaEditor metaLabel="probe-provider · probe-model" onSubmit={() => {}} />,
+    { width: 80, height: 20 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("probe-model"));
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain("╭");
+    expect(frame).toContain("╰");
+    const metaLine = frame.split("\n").find((line) => line.includes("probe-model")) ?? "";
+    expect(metaLine.indexOf("probe-model")).toBeGreaterThan(30);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
 test("占位轮换：成功提交后切换下一项占位", async () => {
   const setup = await testRender(
     () => <ZetaEditor placeholders={["占位甲内容", "占位乙内容"]} onSubmit={() => {}} />,

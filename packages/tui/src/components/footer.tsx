@@ -126,12 +126,8 @@ export function FooterView(props: FooterViewProps) {
     ].join(" ");
   };
 
-  // 右侧只保留状态与思考标记；供应商/模型身份由编辑器元信息行承载，避免同一信息在停靠区重复出现。
-  const rightMetrics = () => {
-    let identity = props.status ? statusLabel() : "";
-    if (props.thinking) identity += " thinking";
-    return identity.trim();
-  };
+  // 右侧只保留重试提示：工作状态（Working/Running tool）由输入框顶边承载，
+  // 供应商/模型由输入框底边承载，页脚不再重复这两类信息。
 
   if (!hiFi()) {
     return (
@@ -158,8 +154,8 @@ export function FooterView(props: FooterViewProps) {
   const secondLine = () => {
     const stats = leftMetrics();
     const ctx = `ctx ${props.budget.percent}%${stats.length > 0 ? "" : " (auto)"}`;
-    const statusNote = props.retry ?? props.statusText;
-    const right = `${ctx}  ${rightMetrics()}${statusNote ? ` ${statusNote}` : ""}`.trim();
+    const retrySuffix = props.retry !== undefined && props.retry !== "working" ? props.retry : "";
+    const right = retrySuffix.length > 0 ? `${ctx}  ${retrySuffix}` : ctx;
     if (stats.length === 0) return composeRow("", right, width());
     return composeRow(stats, right, width());
   };

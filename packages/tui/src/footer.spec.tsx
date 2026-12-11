@@ -29,9 +29,10 @@ describe("T-12 状态栏/hud/OSC", () => {
       { width: 60, height: 3 },
     );
     try {
-      await setup.waitForFrame((frame) => frame.includes("streaming"));
+      await setup.waitForFrame((frame) => frame.includes("70%"));
       const frame = setup.captureCharFrame();
-      expect(frame).toContain("streaming");
+      // 工作状态由输入框顶边承载，页脚不再重复显示 streaming。
+      expect(frame).not.toContain("streaming");
       expect(frame).toContain("70%");
       // 高保真模式下模型身份由编辑器元信息行承载，页脚不再重复显示模型名。
       expect(frame).not.toContain("gpt-4");

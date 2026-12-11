@@ -3,11 +3,12 @@ import { useTimeline } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 import { SPINNER_FRAME_MS, SPINNER_FRAMES } from "./loader";
 
-/** 编辑器顶边框：空闲时是一条横线；工作时内嵌 spinner 与状态文案。 */
+/**
+ * 输入框内状态行：工作或 Shell 状态时在框内顶行显示转动标记与标签；
+ * 空闲普通态渲染零高度，不占用输入框内空间。
+ */
 export function EditorBorder(props: {
   readonly status: "idle" | "streaming" | "tool";
-  readonly width: number;
-  /** Shell 模式：空闲时也显示 Shell 标签并转动。 */
   readonly shell?: boolean;
 }) {
   const theme = useTheme();
@@ -30,17 +31,11 @@ export function EditorBorder(props: {
     if (props.status === "streaming") return "Working";
     return "";
   };
-  const prefix = () => (label().length > 0 ? `── ${frame()} ${label()} ` : "");
-  const remainder = () => Math.max(0, props.width - prefix().length);
   return (
-    <box height={1}>
-      <Show when={label().length > 0} fallback={<text fg={theme.color("borderMuted")}>{"─".repeat(props.width)}</text>}>
-        <text>
-          <span style={{ fg: theme.color("borderMuted") }}>{"── "}</span>
-          <span style={{ fg: theme.color("spinner") }}>{`${frame()} ${label()}`}</span>
-          <span style={{ fg: theme.color("borderMuted") }}>{` ${"─".repeat(Math.max(0, remainder() - 1))}`}</span>
-        </text>
-      </Show>
-    </box>
+    <Show when={label().length > 0} fallback={<box height={0} />}>
+      <text>
+        <span style={{ fg: theme.color("spinner") }}>{`${frame()} ${label()}`}</span>
+      </text>
+    </Show>
   );
 }

@@ -50,7 +50,7 @@ describe("T-04 Footer 高保真", () => {
     expect(contextColorToken(91)).toBe("error");
   });
 
-  test("双行结构：pwd(home折叠)+git分支 / 指标+上下文+右对齐状态", async () => {
+  test("双行结构：pwd(home折叠)+git分支 / 指标+上下文+右对齐重试标记", async () => {
     const setup = await testRender(
       () => (
         <FooterView
@@ -65,6 +65,7 @@ describe("T-04 Footer 高保真", () => {
           provider="anthropic"
           modelId="claude-sonnet"
           thinking
+          retry="retry"
           statusText="indexing files"
         />
       ),
@@ -87,11 +88,12 @@ describe("T-04 Footer 高保真", () => {
       expect(row2).toContain("CH");
       expect(row2).toContain("$");
       expect(row2).toContain("ctx 70%");
-      // 模型与供应商身份改由编辑器元信息行承载，页脚右端只保留状态与思考标记。
+      // 模型/供应商/工作状态分别由输入框底边与顶边承载，页脚右端只保留重试标记。
       expect(row2).not.toContain("claude-sonnet");
       expect(row2).not.toContain("anthropic");
-      expect(row2).toContain("streaming");
-      expect(row2).toContain("thinking");
+      expect(row2).not.toContain("streaming");
+      expect(row2).not.toContain("thinking");
+      expect(row2).toContain("retry");
     } finally {
       setup.renderer.destroy();
     }
