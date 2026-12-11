@@ -98,6 +98,27 @@ export function formatCandidateRow(
   };
 }
 
+/**
+ * 文件搜索会话：序号守卫保证快速连打时只有最新查询的结果生效；
+ * stale 为 true 表示结果已过期，调用方不应上屏。
+ */
+export function createMentionSearcher(searchFn: FileSearchFn | undefined) {
+  let seq = 0;
+  return async (
+    query: string,
+  ): Promise<{ readonly items: readonly FileCandidate[]; readonly stale: boolean }> => {
+    const id = ++seq;
+    if (searchFn === undefined) return { items: [], stale: false };
+    try {
+      const found = await searchFn(query);
+      if (id !== seq) return { items: [], stale: true };
+      return { items: filterFileCandidates(found, query), stale: false };
+    } catch {
+      return { items: [], stale: id !== seq };
+    }
+  };
+}
+
 /** 选中文件候选后的文本：替换 @查询段为 @路径加尾随空格，其余原文保留。 */
 export function applyMentionCandidate(text: string, trigger: MentionTrigger, candidate: FileCandidate): string {
   return `${text.slice(0, trigger.start)}@${candidate.path} ${text.slice(trigger.end)}`;

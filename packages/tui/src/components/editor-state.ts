@@ -7,6 +7,8 @@ export interface EditorHandle {
   value(): string;
   setValue(value: string): void;
   onKey(key: KeyEvent): boolean;
+  /** 以编程方式登记一张图片附件并在光标处插入筹码（宿主注入与测试缝）。 */
+  addImageAttachment?(mimeType: string, bytes: Uint8Array): void;
 }
 
 /** T-08 提交语义：Enter=steer（当前轮），Alt/Option+Enter=follow-up（下一轮排队）。 */

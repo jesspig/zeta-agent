@@ -34,6 +34,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
+  let degradedNotified = false;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
@@ -364,6 +365,14 @@ export function ZetaApp(props: ZetaAppProps) {
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
+                      onSubmitParts={props.onSubmitParts}
+                      onAttachmentDegraded={(count) => {
+                        if (props.onAttachmentDegraded !== undefined) props.onAttachmentDegraded(count);
+                        else if (!degradedNotified) {
+                          degradedNotified = true;
+                          notify("当前通道不支持直接识图，图片已转为引用");
+                        }
+                      }}
                       onShellCommand={props.onShellCommand}
                       onShellResult={(command, result) => {
                         setRoute("session");

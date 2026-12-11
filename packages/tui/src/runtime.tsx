@@ -19,7 +19,7 @@ import type { AgentUsageTelemetry } from "./telemetry-types";
 import type { RuntimeMessage, RuntimeModelOption, RuntimeTuiHandle, RuntimeTuiOptions } from "./runtime-types";
 import { createUsageTracker, initialTelemetry } from "./usage";
 
-export type { RuntimeMessage, RuntimeTuiHandle, RuntimeTuiOptions, RuntimeResources, RuntimeModelOption, ShellCommandFn, ShellRunResult } from "./runtime-types";
+export type { RuntimeMessage, RuntimeTuiHandle, RuntimeTuiOptions, RuntimeResources, RuntimeModelOption, ShellCommandFn, ShellRunResult, PromptPart } from "./runtime-types";
 export { ZetaFrame, type ZetaFrameProps, type ZetaAppProps } from "./runtime-ui";
 export { ZetaApp } from "./runtime-app";
 export { createTuiSubmitHandler, createZetaAppElement, subscribeHostResize } from "./runtime-render";

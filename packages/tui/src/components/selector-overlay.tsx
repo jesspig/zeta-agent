@@ -13,7 +13,7 @@ export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
 };
 
 /** 按 kind 构建候选列表：模型优先用带元数据的列表，其次用纯 id 列表，两者皆无时由界面层给连接引导项。 */
-export function buildSelectorOptions(
+function buildSelectorOptions(
   kind: SelectorKind,
   modelList: readonly RuntimeModelOption[] | undefined,
   modelIds: readonly string[] | undefined,

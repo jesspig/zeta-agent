@@ -11,8 +11,10 @@ import type { ShellCommandFn, ShellRunResult, SubmitMode } from "./components/ed
 export type { ShellCommandFn, ShellRunResult };
 import type { AgentUsageTelemetry } from "./telemetry-types";
 import type { FileSearchFn } from "./candidates";
+import type { PromptPart } from "./components/editor";
 
 export type { FileCandidate, FileSearchFn } from "./candidates";
+export type { PromptPart };
 
 export interface RuntimeMessage {
   readonly role: string;
@@ -57,6 +59,9 @@ export interface RuntimeTuiOptions {
   readonly onShellCommand?: ShellCommandFn;
   /** Shell 结果回显回调；缺省时由界面以通知条目呈现执行结果。 */
   readonly onShellResult?: (command: string, result: ShellRunResult) => void;
+  /** 部件提交回调（IF-07）；缺省时附件降级为文本引用（通道不支持原生识图期间的默认路径）。 */
+  readonly onSubmitParts?: (parts: readonly PromptPart[], mode: SubmitMode) => boolean | void | Promise<boolean | void>;
+  readonly onAttachmentDegraded?: (count: number) => void;
   /** 非本地命令的兜底处理（以 "/" 开头）。 */
   readonly commands?: CommandHandler;
   /** 本地命令未命中时的处理器。 */

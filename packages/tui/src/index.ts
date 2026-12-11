@@ -4,6 +4,7 @@ export * from "./signal";
 export * from "./timeline";
 export * from "./slash";
 export * from "./candidates";
+export * from "./attachments";
 export * from "./tool-view";
 export * from "./markdown-blocks";
 export * from "./virtual";
