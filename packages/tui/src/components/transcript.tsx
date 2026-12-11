@@ -1,5 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
-import { TextAttributes } from "@opentui/core";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import type { AgentMessage } from "@zeta-agent/agent";
 import { createAgentSignals, type EventSource } from "../signal";
@@ -7,20 +6,10 @@ import {
   applyTimelineEvent,
   createTimelineState,
   groupTimelineEntries,
-  type TimelineAssistantEntry,
   type TimelineDisplayEntry,
-  type TimelineEntry,
   type TimelineNoticeEntry,
   type TimelineState,
-  type TimelineToolEntry,
-  type TimelineToolGroupEntry,
-  type TimelineUserEntry,
 } from "../timeline";
-import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
-import { atLeastWidth, truncateRuns } from "../display-width";
-import { parseMarkdown } from "../markdown-blocks";
-import { extractMarkdownLinks } from "../osc";
-import { useOsc } from "../osc-context";
 import { useTheme } from "../theme-context";
 import {
   captureScrollAnchor,
@@ -30,14 +19,12 @@ import {
   type ScrollAnchor,
 } from "../virtual";
 import { estimateTextHeight, VirtualList } from "./virtual-list";
+import { AssistantMessage, Notice, StartupHeader, ToolBlock, ToolGroupBlock, UserMessage, type TranscriptResources } from "./transcript-entries";
+export { MarkdownView } from "./transcript-entries";
+export type { TranscriptResources } from "./transcript-entries";
+import { findEntryIndices, stepFindHit } from "../find";
 
 
-export interface TranscriptResources {
-  readonly models?: readonly string[];
-  readonly prompts?: readonly string[];
-  readonly extensions?: readonly string[];
-  readonly skills?: readonly string[];
-}
 
 interface TranscriptProps {
   readonly source: EventSource;
@@ -69,256 +56,14 @@ function estimateEntryHeight(
   return estimateTextHeight(text, width) + chrome;
 }
 
-function formatDurationMs(ms: number): string {
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
-}
-
-/** 推理摘要：首个非空行（最小模式单行呈现用）。 */
-function thinkingSummary(text: string): string {
-  const first = text.split("\n").map((line) => line.trim()).find((line) => line.length > 0);
-  return first === undefined || first.length === 0 ? "Thinking..." : first;
-}
-
-/** 一行样式化文本：run → span，保留主题 token 与粗斜体属性。 */
-function StyledLineText(props: { readonly line: StyledLine }) {
-  const theme = useTheme();
-  return (
-    <text>
-      <For each={props.line}>
-        {(run: StyledRun) => {
-          return (
-            <span style={{ fg: run.token === undefined ? undefined : theme.color(run.token), bold: run.bold, italic: run.italic }}>
-              {run.text}
-            </span>
-          );
-        }}
-      </For>
-    </text>
-  );
-}
-
-/** 一段 Markdown：逐行投影为样式化文本。 */
-export function MarkdownView(props: { readonly text: string; readonly italic?: boolean; readonly token?: StyledRun["token"] }) {
-  const theme = useTheme();
-  const osc = useOsc();
-  const dimensions = useTerminalDimensions();
-  const width = () => atLeastWidth(dimensions().width);
-  const lines = createMemo(() => parseMarkdown(props.text));
-  // 产线触发 OSC 8：每显示一条 Markdown 链接，就向终端登记对应 URL 的超链接。
-  createEffect(() => {
-    for (const url of extractMarkdownLinks(props.text)) osc.link(url);
-  });
-  return (
-    <box flexDirection="column">
-      <For each={lines()}>
-        {(line) => {
-          const fitted = () => truncateRuns(line, width());
-          return (
-            <text>
-              <Show when={fitted().runs.length > 0} fallback={<span style={{}}>{" "}</span>}>
-                <For each={fitted().runs}>
-                  {(run) => (
-                    <span style={{ fg: theme.color(run.token ?? props.token ?? "text"), bold: run.bold, italic: props.italic }}>
-                      {run.text}
-                    </span>
-                  )}
-                </For>
-                <Show when={fitted().truncated}><span>…</span></Show>
-              </Show>
-            </text>
-          );
-        }}
-      </For>
-    </box>
-  );
-}
-
-function UserMessage(props: { readonly entry: TimelineUserEntry }) {
-  const theme = useTheme();
-  return (
-    <box
-      flexDirection="column"
-      width="100%"
-      backgroundColor={theme.color("userMessageBg")}
-      paddingLeft={1}
-      paddingRight={1}
-      paddingTop={1}
-      paddingBottom={1}
-    >
-      <MarkdownView text={props.entry.text} token="userMessageText" />
-    </box>
-  );
-}
-
-function ThinkingRun(props: { readonly text: string; readonly expanded: boolean; readonly streaming: boolean }) {
-  const theme = useTheme();
-  return (
-    <Show
-      when={props.expanded}
-      fallback={
-        <text fg={theme.color("thinkingText")} attributes={TextAttributes.ITALIC}>
-          {thinkingSummary(props.text)}
-        </text>
-      }
-    >
-      <box flexDirection="column">
-        <MarkdownView text={props.text} italic={true} token="thinkingText" />
-      </box>
-    </Show>
-  );
-}
-
-function AssistantMessage(props: { readonly entry: TimelineAssistantEntry; readonly thinkingExpanded: boolean }) {
-  return (
-    <box flexDirection="column" paddingLeft={1} paddingRight={1} marginBottom={1}>
-      <Show when={props.entry.thinking.trim().length > 0}>
-        <ThinkingRun
-          text={props.entry.thinking}
-          expanded={props.thinkingExpanded}
-          streaming={props.entry.streaming}
-        />
-        <Show when={props.entry.text.trim().length > 0}>
-          <text>{" "}</text>
-        </Show>
-      </Show>
-      <Show when={props.entry.text.trim().length > 0}>
-        <MarkdownView
-          text={props.entry.text}
-          token={props.entry.text.trimStart().startsWith("Error:") ? "error" : "text"}
-        />
-      </Show>
-    </box>
-  );
-}
-
-function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly expanded: boolean; readonly cwd?: string }) {
-  const theme = useTheme();
-  const view = createMemo(() => presentTool(props.entry, { cwd: props.cwd, expanded: props.expanded }));
-  const background = () => {
-    if (props.entry.status === "running") return theme.color("toolPendingBg");
-    if (props.entry.status === "error") return theme.color("toolErrorBg");
-    return theme.color("toolSuccessBg");
-  };
-  return (
-    <box
-      flexDirection="column"
-      width="100%"
-      backgroundColor={background()}
-      paddingLeft={1}
-      paddingRight={1}
-      paddingTop={1}
-      paddingBottom={1}
-      marginBottom={1}
-    >
-      <StyledLineText line={view().header} />
-      <Show when={view().body.length > 0}>
-        <text> </text>
-        <For each={view().body}>{(line) => <StyledLineText line={line} />}</For>
-      </Show>
-      <Show when={view().note !== undefined}>
-        <text> </text>
-        <StyledLineText line={view().note!} />
-      </Show>
-    </box>
-  );
-}
-
-/**
- * 工具组行：折叠时只显示摘要头（标签、条数、耗时），展开后逐条渲染子工具卡片；
- * 全局工具展开（Ctrl+O）时组行强制展开。组行高度不随流式子条目更新而丢展开态（以组 id 为键）。
- */
-function ToolGroupBlock(props: {
-  readonly group: TimelineToolGroupEntry;
-  readonly expanded: boolean;
-  readonly toolsExpanded: boolean;
-  readonly cwd?: string;
-  readonly onToggle: () => void;
-}) {
-  const theme = useTheme();
-  const background = () => {
-    if (props.group.hasError) return theme.color("toolErrorBg");
-    if (props.group.running) return theme.color("toolPendingBg");
-    return theme.color("toolSuccessBg");
-  };
-  const header = () =>
-    `${props.expanded ? "▾" : "▸"} ${props.group.label}（${props.group.count} 项）` +
-    `${props.group.durationMs > 0 ? ` · ${formatDurationMs(props.group.durationMs)}` : ""}` +
-    `${props.group.running ? " · 运行中" : ""}`;
-  return (
-    <box flexDirection="column" marginBottom={1}>
-      <box
-        flexDirection="column"
-        backgroundColor={background()}
-        paddingLeft={1}
-        paddingRight={1}
-        paddingTop={1}
-        paddingBottom={1}
-        onMouseUp={() => props.onToggle()}
-      >
-        <text fg={theme.color("toolTitle")}>{header()}</text>
-      </box>
-      <Show when={props.expanded}>
-        <box flexDirection="column" paddingLeft={2}>
-          <For each={props.group.tools}>
-            {(tool) => <ToolBlock entry={tool} expanded={props.toolsExpanded} cwd={props.cwd} />}
-          </For>
-        </box>
-      </Show>
-    </box>
-  );
-}
-
-function Notice(props: { readonly entry: TimelineNoticeEntry }) {
-  const theme = useTheme();
-  return (
-    <box flexDirection="column" paddingLeft={1} paddingRight={1} marginBottom={1}>
-      <text fg={theme.color(props.entry.tone)}>{props.entry.text}</text>
-    </box>
-  );
-}
-
-function StartupHeader(props: { readonly resources?: TranscriptResources }) {
-  const theme = useTheme();
-  const rows = createMemo<readonly { readonly text: string; readonly token: "muted" | "warning" | "info" | "success" }[]>(() => {
-    const resources = props.resources;
-    const out: { text: string; token: "muted" | "warning" | "info" | "success" }[] = [];
-    if ((resources?.models?.length ?? 0) > 0) {
-      out.push({ text: `[Models] ${resources!.models!.join(", ")}`, token: "muted" });
-    }
-    if ((resources?.prompts?.length ?? 0) > 0) {
-      out.push({ text: `[Prompts] ${resources!.prompts!.map((name) => `/${name}`).join(", ")}`, token: "warning" });
-    }
-    if ((resources?.skills?.length ?? 0) > 0) {
-      out.push({ text: `[Skills] ${resources!.skills!.join(", ")}`, token: "info" });
-    }
-    if ((resources?.extensions?.length ?? 0) > 0) {
-      out.push({ text: `[Extensions] ${resources!.extensions!.join(", ")}`, token: "info" });
-    }
-    if (out.length > 0) out.push({ text: " ", token: "muted" });
-    out.push({ text: "✓ New session started", token: "success" });
-    return out;
-  });
-  return (
-    <box flexDirection="column" marginBottom={1}>
-      <text>
-        <For each={rows()}>
-          {(row, index) => (
-            <span style={{ fg: theme.color(row.token) }}>
-              {row.text + (index() < rows().length - 1 ? "\n" : "")}
-            </span>
-          )}
-        </For>
-      </text>
-    </box>
-  );
-}
-
 /**
  * 对话视口：单一时间线内联渲染用户消息、思考、助手正文与工具执行。
  * Ctrl+O 全局展开/折叠工具输出，Ctrl+T 全局展开/折叠思考块（与目标终端 UI 一致）。
  */
 export function Transcript(props: TranscriptProps) {
-  const signals = createAgentSignals(props.source);
+  const theme = useTheme();
+  // 种子时间线：历史消息先填入信号时间线，实时事件在其上追加，避免首事件冲掉历史条目。
+  const signals = createAgentSignals(props.source, createTimelineState(props.initialMessages ?? []));
   const dimensions = useTerminalDimensions();
   const [state, setState] = createSignal<TimelineState>(createTimelineState(props.initialMessages ?? []));
   const [toolsExpanded, setToolsExpanded] = createSignal(false);
@@ -362,6 +107,57 @@ export function Transcript(props: TranscriptProps) {
 
   useKeyboard((key) => {
     if (key.eventType === "release") return;
+    if (key.ctrl && key.name === "f") {
+      key.preventDefault();
+      key.stopPropagation();
+      setFindOpen((open) => !open);
+      return;
+    }
+    if (findOpen()) {
+      if (key.name === "escape") {
+        key.preventDefault();
+        key.stopPropagation();
+        setFindOpen(false);
+        return;
+      }
+      if (key.name === "return" || key.name === "enter") {
+        key.preventDefault();
+        key.stopPropagation();
+        jumpToHit(key.shift ? -1 : 1);
+        return;
+      }
+      if (key.name === "up" || key.name === "down") {
+        key.preventDefault();
+        key.stopPropagation();
+        jumpToHit(key.name === "up" ? -1 : 1);
+        return;
+      }
+      if (key.name === "backspace") {
+        key.preventDefault();
+        key.stopPropagation();
+        setFindQuery((value) => value.slice(0, -1));
+        return;
+      }
+      const typed = key.sequence !== undefined && key.sequence.length === 1 ? key.sequence : key.name;
+      if (typed.length === 1 && !key.ctrl && !key.meta) {
+        key.preventDefault();
+        key.stopPropagation();
+        setFindQuery((value) => value + typed);
+        return;
+      }
+    }
+    if (key.ctrl && key.name === "home") {
+      key.preventDefault();
+      key.stopPropagation();
+      scrollToDisplayIndex(0);
+      return;
+    }
+    if (key.ctrl && key.name === "end") {
+      key.preventDefault();
+      key.stopPropagation();
+      scrollToLast();
+      return;
+    }
     if (key.name === "pageup" || (key.ctrl && key.name === "up")) {
       key.preventDefault();
       key.stopPropagation();
@@ -402,6 +198,37 @@ export function Transcript(props: TranscriptProps) {
   const virtualized = createMemo(() => layout().totalHeight > viewport() * 2);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [followBottom, setFollowBottom] = createSignal(true);
+  const [findOpen, setFindOpen] = createSignal(false);
+  const [findQuery, setFindQuery] = createSignal("");
+  const [hitIndex, setHitIndex] = createSignal(0);
+  const hits = createMemo(() => findEntryIndices(displayEntries(), findQuery()));
+  // 跳转后保持视口：条目变化时优先保住跳转位置，不被底部跟随或旧锚点拉走（AC-13）。
+  let jumpHold = false;
+  const scrollToDisplayIndex = (index: number): void => {
+    const target = Math.max(0, Math.min(maxScroll(), layout().offsetOf(index) - Math.floor(viewport() / 2)));
+    setScrollTop(target);
+    setFollowBottom(isAtBottom(layout(), target, viewport()));
+    jumpHold = !isAtBottom(layout(), target, viewport());
+    previousAnchor = captureScrollAnchor(layout(), keys(), target);
+  };
+  const scrollToLast = (): void => {
+    setScrollTop(maxScroll());
+    setFollowBottom(true);
+    jumpHold = false;
+    previousAnchor = captureScrollAnchor(layout(), keys(), maxScroll());
+  };
+  const jumpToHit = (delta: number): void => {
+    const currentHits = hits();
+    if (currentHits.length === 0) return;
+    const next = stepFindHit(hitIndex(), delta, currentHits.length);
+    setHitIndex(next);
+    scrollToDisplayIndex(currentHits[next]!);
+  };
+  createEffect(on(findQuery, (q) => {
+    setHitIndex(0);
+    const currentHits = findEntryIndices(displayEntries(), q);
+    if (currentHits.length > 0) scrollToDisplayIndex(currentHits[0]!);
+  }));
 
   let previousKeys: readonly string[] = [];
   let previousAnchor: ScrollAnchor | undefined;
@@ -410,6 +237,14 @@ export function Transcript(props: TranscriptProps) {
     const currentLayout = layout();
     const height = viewport();
     const top = untrack(() => scrollTop());
+    if (jumpHold && currentLayout.totalHeight > height * 2) {
+      if (isAtBottom(currentLayout, top, height)) jumpHold = false;
+      else {
+        previousAnchor = captureScrollAnchor(currentLayout, currentKeys, top);
+        previousKeys = currentKeys;
+        return;
+      }
+    }
     const following = untrack(() => followBottom());
     let next = 0;
     // 短会话走完整渲染：滚动偏移恒为 0，保持既有逐条布局与帧快照。
@@ -432,6 +267,7 @@ export function Transcript(props: TranscriptProps) {
     const next = Math.max(0, Math.min(maxScroll(), untrack(() => scrollTop()) + delta));
     setScrollTop(next);
     setFollowBottom(isAtBottom(layout(), next, viewport()));
+    jumpHold = !isAtBottom(layout(), next, viewport());
   };
 
   const renderEntry = (entry: TimelineDisplayEntry): JSX.Element => {
@@ -456,7 +292,18 @@ export function Transcript(props: TranscriptProps) {
 
   void width;
   return (
-    <scrollbox flexGrow={1} stickyScroll={true} stickyStart="bottom">
+    <box flexDirection="column" flexGrow={1} minHeight={0}>
+      <Show when={findOpen()}>
+        <box height={1} flexShrink={0} paddingLeft={1}>
+          <text>
+            <span style={{ fg: theme.color("accent") }}>{`查找: ${findQuery()}`}</span>
+            <span style={{ fg: theme.color("muted") }}>
+              {`  ${hits().length > 0 ? `${hitIndex() + 1}/${hits().length}` : "无结果"}  [Enter] 下一个 [Esc] 关闭`}
+            </span>
+          </text>
+        </box>
+      </Show>
+      <scrollbox flexGrow={1} stickyScroll={true} stickyStart="bottom">
       <box flexDirection="column" width="100%">
         <Show when={!hasConversation()}>
           <StartupHeader resources={props.resources} />
@@ -474,7 +321,8 @@ export function Transcript(props: TranscriptProps) {
         </VirtualList>
         <For each={props.notices ?? []}>{(notice) => <Notice entry={notice} />}</For>
       </box>
-    </scrollbox>
+      </scrollbox>
+    </box>
   );
 }
 

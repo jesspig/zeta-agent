@@ -6,6 +6,7 @@ export * from "./slash";
 export * from "./candidates";
 export * from "./attachments";
 export * from "./draft-store";
+export * from "./find";
 export * from "./tool-view";
 export * from "./markdown-blocks";
 export * from "./virtual";
