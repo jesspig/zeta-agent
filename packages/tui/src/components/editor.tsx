@@ -17,7 +17,7 @@ import { useTheme } from "../theme-context";
 import { EditorBorder } from "./editor-border";
 import { createEditorState, resolveSubmitMode, type FollowUpQueue } from "./editor-state";
 import { CandidateMenu } from "./candidate-menu";
-import { composeMetaLine, currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPoolOf } from "./editor-meta";
+import { composeBorderMetaLine, currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPoolOf } from "./editor-meta";
 import type { EditorHandle, SubmitMode } from "./editor-state";
 import {
   IMAGE_CHIP,
@@ -117,7 +117,10 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const currentPlaceholder = () => currentPlaceholderText(shellMode(), placeholderPool(), placeholderIndex());
   const metaWidth = () => (measuredWidth() > 0 ? measuredWidth() : width());
   const metaVisible = () => metaRowVisible(dimensions().height, props.metaLabel, queuedCount(), attachments().length);
-  const metaText = () => composeMetaLine(props.metaLabel, metaRightLabel(queuedCount(), attachments().length, props.status), metaWidth());
+  const borderLine = () =>
+    metaVisible()
+      ? composeBorderMetaLine(props.metaLabel ?? "", metaRightLabel(queuedCount(), attachments().length, props.status), metaWidth())
+      : "─".repeat(width());
 
   const commands = createMemo<readonly SlashCommand[]>(() => props.commands ?? []);
   const query = createMemo(() => slashQuery(text()));
@@ -483,14 +486,9 @@ export function ZetaEditor(props: ZetaEditorProps) {
           }}
         />
       </box>
-      <box height={1}>
-        <text fg={theme.color("borderMuted")}>{"─".repeat(width())}</text>
+      <box height={1} flexShrink={0}>
+        <text fg={theme.color(metaVisible() ? "muted" : "borderMuted")}>{borderLine()}</text>
       </box>
-      <Show when={metaVisible()}>
-        <box height={1} flexShrink={0}>
-          <text fg={theme.color("muted")}>{metaText()}</text>
-        </box>
-      </Show>
       <Show when={menuOpen()}>
         <CandidateMenu items={menuItems()} selected={selected()} width={width()} />
       </Show>

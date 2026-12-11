@@ -67,6 +67,24 @@ test("路由帧：首页页脚宽分档显隐", async () => {
   }
 });
 
+test("路由帧：首页字标与输入框成组居中（不在屏幕最底部）", async () => {
+  const setup = await testRender(
+    () => <ZetaApp title="zeta" messages={[]} onPush={noop} onSubmit={noop} onExit={noop} />,
+    { width: 100, height: 30 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("输入消息"));
+    const rows = setup.captureCharFrame().split("\n");
+    const logoRow = rows.findIndex((line) => line.includes("█"));
+    const editorRow = rows.findIndex((line) => line.includes("输入消息"));
+    expect(logoRow).toBeGreaterThanOrEqual(0);
+    expect(editorRow).toBeGreaterThan(logoRow);
+    expect(editorRow).toBeLessThan(24);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
 test("路由帧：事件到达后切入会话页", async () => {
   const user = { role: "user" as const, content: "路由探针消息" };
   const assistant = { role: "assistant" as const, content: "路由探针回复" };

@@ -49,6 +49,22 @@ export function formatTokens(value: number): string {
   return `${Math.round(value / 1_000_000)}M`;
 }
 
+/**
+ * 路径简略显示：保留结尾三段（如 …/Projects/VibeCoding/zeta-agent），
+ * 家目录折叠路径保留 ~ 前缀与末尾两段；段数不多时原样返回。
+ * 分隔符统一输出为 `/`（Windows 路径同样折叠反斜杠）。
+ */
+export function abbreviateFooterPath(path: string): string {
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return trimmed;
+  const parts = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (parts[0] === "~") {
+    return parts.length <= 3 ? trimmed : `~/${parts.slice(-2).join("/")}`;
+  }
+  if (parts.length <= 3) return trimmed;
+  return `…/${parts.slice(-3).join("/")}`;
+}
+
 /** 仅在路径位于 home 之内时折叠为 ~，避免误伤无关绝对路径。 */
 export function foldHome(path: string, home: string): string {
   if (home.length === 0) return path;
@@ -131,9 +147,9 @@ export function FooterView(props: FooterViewProps) {
   }
 
   const firstLine = () => {
-    const path = foldHome(props.pwd ?? "~", props.home ?? "");
+    const path = abbreviateFooterPath(foldHome(props.pwd ?? "~", props.home ?? ""));
     const b = branch();
-    let base = b ? `${path} (${b})` : path;
+    let base = b ? `${path}:${b}` : path;
     if (props.session) base += ` • ${props.session}`;
     // 按终端显示列截断（CJK/emoji 记 2 列），避免路径换行挤占停靠区高度。
     return truncateToWidth(base, width());

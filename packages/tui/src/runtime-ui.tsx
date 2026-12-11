@@ -4,7 +4,7 @@ import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, PromptPart, ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
 import { DialogShell } from "./components/dialog-shell";
 import { atLeastWidth, truncateToWidth } from "./display-width";
-import { truncateWithGap } from "./components/footer";
+import { abbreviateFooterPath, truncateWithGap } from "./components/footer";
 import { Wordmark } from "./components/wordmark";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
@@ -45,7 +45,7 @@ export function HomeFooterRow(props: { readonly label: string; readonly version:
   const boxWidth = () => measuredWidth() > 0 ? measuredWidth() : dimensions().width;
   const text = () =>
     truncateWithGap(
-      props.label,
+      abbreviateFooterPath(props.label),
       dimensions().width >= 64 ? props.version : "",
       // 扣除左右内边距（各 2 列），避免组装宽溢出容器换行。
       atLeastWidth(Math.max(10, boxWidth() - 4)),

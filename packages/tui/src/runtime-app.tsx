@@ -62,6 +62,8 @@ export function ZetaApp(props: ZetaAppProps) {
   const dimensions = useTerminalDimensions();
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
+  // 首页成组居中仅在纵向空间充足时启用，矮屏恢复全高布局避免英雄区被裁。
+  const homeCentered = () => isHome() && dimensions().height >= 18;
   const [editorText, setEditorText] = createSignal("");
   const [timelineLength, setTimelineLength] = createSignal(0);
 
@@ -287,7 +289,8 @@ export function ZetaApp(props: ZetaAppProps) {
       <BoundSlot name="header" mode="replace">
         <text> </text>
       </BoundSlot>
-      <box flexDirection="row" width="100%" flexGrow={1} minHeight={0}>
+      <box flexDirection="column" width="100%" flexGrow={1} minHeight={0}>
+      <box flexDirection="row" width="100%" flexGrow={homeCentered() ? undefined : 1} height={homeCentered() ? "62%" : undefined} minHeight={0}>
         <box flexGrow={1} minWidth={0} flexDirection="column">
       <ViewportLayout
         transcript={
@@ -432,6 +435,7 @@ export function ZetaApp(props: ZetaAppProps) {
             )}
           />
         </Show>
+      </box>
       </box>
       <BoundSlot name="overlay" mode="replace">
         <Show when={selectorOpen() !== undefined}>

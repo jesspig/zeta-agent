@@ -2,8 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { contextBudget, renderHudPanel } from "./hud";
 import { createOscReporter, oscSequence } from "./osc";
-import { FooterView } from "./components/footer";
+import { FooterView, abbreviateFooterPath } from "./components/footer";
 import { resolveDualMode } from "./dual-mode";
+
+describe("路径简略显示", () => {
+  test("长路径只保留结尾三段，家目录保留 ~ 与末尾两段，短路径原样", () => {
+    expect(abbreviateFooterPath("C:\\Users\\jesspig\\Documents\\Projects\\VibeCoding\\zeta-agent")).toBe(
+      "…/Projects/VibeCoding/zeta-agent",
+    );
+    expect(abbreviateFooterPath("~/a/b/c/d")).toBe("~/c/d");
+    expect(abbreviateFooterPath("~/project")).toBe("~/project");
+    expect(abbreviateFooterPath("本地会话")).toBe("本地会话");
+  });
+});
 
 describe("T-12 状态栏/hud/OSC", () => {
   test("footer 显示模型/状态/上下文预算字段", async () => {
