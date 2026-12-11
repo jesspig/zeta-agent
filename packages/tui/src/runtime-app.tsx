@@ -12,7 +12,7 @@ import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
-import { messageLine, HelpOverlay, ZetaFrame } from "./runtime-ui";
+import { messageLine, HelpOverlay, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
@@ -42,6 +42,9 @@ export function ZetaApp(props: ZetaAppProps) {
   });
   onCleanup(() => slotHost.dispose());
   const [status, setStatus] = createSignal<"idle" | "streaming" | "tool">("idle");
+  // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
+  const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
+  const isHome = () => route() === "home";
   const [editorText, setEditorText] = createSignal("");
   let lastCtrlC = 0;
 
@@ -49,8 +52,12 @@ export function ZetaApp(props: ZetaAppProps) {
     const signals = createAgentSignals(props.source);
     onMount(() => {
       const off = signals.status.subscribe((value) => setStatus(value));
+      const offTimeline = signals.timeline.subscribe((value) => {
+        if (value.entries.length > 0) setRoute("session");
+      });
       onCleanup(() => {
         off();
+        offTimeline();
         signals.dispose();
       });
     });
@@ -115,7 +122,10 @@ export function ZetaApp(props: ZetaAppProps) {
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
 
-  props.onPush((message) => setLines((current) => [...current, message]));
+  props.onPush((message) => {
+    setLines((current) => [...current, message]);
+    if (message.role !== "notice") setRoute("session");
+  });
 
   const notify = (text: string): void => {
     setLines((current) => [...current, { role: "notice", content: text }]);
@@ -185,13 +195,17 @@ export function ZetaApp(props: ZetaAppProps) {
     if (value.startsWith("/")) {
       if (runLocalCommand(value)) return true;
       if (props.onCommand !== undefined) {
-        return (await props.onCommand(value)) !== false;
+        const handled = (await props.onCommand(value)) !== false;
+        if (handled) setRoute("session");
+        return handled;
       }
       notify(`未知命令：${value}（/help 查看可用命令）`);
       return false;
     }
     if (props.onSubmit === undefined) return false;
-    return (await props.onSubmit(value, mode)) !== false;
+    const accepted = (await props.onSubmit(value, mode)) !== false;
+    if (accepted) setRoute("session");
+    return accepted;
   };
 
   // 键位响应式热更新：宿主调用 handle.setKeyBindings 后下一次按键即按新表解析。
@@ -285,6 +299,7 @@ export function ZetaApp(props: ZetaAppProps) {
               <text> </text>
             </BoundSlot>
             <BoundSlot name="message" mode="replace">
+              <Show when={!isHome()} fallback={<HomeHero title={props.title} />}>
               <Show
                 when={props.source}
                 fallback={<ZetaFrame title={props.title} lines={lines().map(messageLine)} />}
@@ -306,11 +321,13 @@ export function ZetaApp(props: ZetaAppProps) {
                   />
                 )}
               </Show>
+              </Show>
             </BoundSlot>
           </box>
         }
         dock={
-          <>
+          <box width="100%" alignItems={isHome() ? "center" : "stretch"}>
+            <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
             <BoundSlot name="editor" mode="replace">
               <Show
                 when={selectorOpen() !== undefined}
@@ -417,7 +434,8 @@ export function ZetaApp(props: ZetaAppProps) {
             <BoundSlot name="hud" mode="replace">
               <text> </text>
             </BoundSlot>
-          </>
+            </box>
+          </box>
         }
       />
       <BoundSlot name="overlay" mode="replace">

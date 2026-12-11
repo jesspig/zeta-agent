@@ -16,6 +16,16 @@ export function messageLine(message: RuntimeMessage): string {
   return `${message.role}: ${String(message.content)}`;
 }
 
+/** 首页占位英雄区：T-02 起由自创块字标组件替代其内容，本组件只保居中布局契约。 */
+export function HomeHero(props: { readonly title: string }) {
+  const theme = useTheme();
+  return (
+    <box flexGrow={1} alignItems="center" justifyContent="center">
+      <text fg={theme.color("accent")}>{props.title}</text>
+    </box>
+  );
+}
+
 export interface ZetaFrameProps {
   readonly title: string;
   readonly lines: readonly string[];
