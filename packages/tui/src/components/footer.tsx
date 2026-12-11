@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { useTerminalDimensions } from "@opentui/solid";
 import { atLeastWidth, displayWidth, truncateToWidth } from "../display-width";
 import type { ContextBudget } from "../hud";
@@ -87,7 +88,9 @@ import { detectGitBranch } from "../git-branch";
 export function FooterView(props: FooterViewProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
-  const width = () => atLeastWidth(dimensions().width, 20);
+  // 容器实测宽优先：侧边栏在场时主列窄于终端宽，按终端宽组装的行会被截断。
+  const [measuredWidth, setMeasuredWidth] = createSignal(0);
+  const width = () => atLeastWidth(measuredWidth() > 0 ? measuredWidth() : dimensions().width, 20);
   const hiFi = () => isHighFidelity(props);
   const branch = () => props.branch ?? detectGitBranch(props.pwd);
 
@@ -150,7 +153,14 @@ export function FooterView(props: FooterViewProps) {
   };
 
   return (
-    <box flexDirection="column" flexShrink={0} height={2}>
+    <box
+      flexDirection="column"
+      flexShrink={0}
+      height={2}
+      onSizeChange={function (this: { readonly width: number }) {
+        setMeasuredWidth(this.width);
+      }}
+    >
       <text fg={theme.color("footerText")}>{firstLine()}</text>
       <text fg={theme.color(contextColorToken(props.budget.percent))}>{secondLine()}</text>
     </box>

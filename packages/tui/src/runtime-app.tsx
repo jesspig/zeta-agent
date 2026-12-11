@@ -1,4 +1,4 @@
-import { useKeyboard, useRenderer } from "@opentui/solid";
+import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
@@ -45,6 +45,10 @@ export function ZetaApp(props: ZetaAppProps) {
   // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const isHome = () => route() === "home";
+  // 侧边栏：宽 42 列，窄于 82 列时自动隐藏，开关状态仅内存、切换不卸载编辑器故草稿保留。
+  const dimensions = useTerminalDimensions();
+  const [sidebarOpen, setSidebarOpen] = createSignal(true);
+  const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   const [editorText, setEditorText] = createSignal("");
   let lastCtrlC = 0;
 
@@ -108,6 +112,7 @@ export function ZetaApp(props: ZetaAppProps) {
       { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
       { name: "settings", description: "打开设置" },
       { name: "connect", description: "设置 API 并拉取模型列表" },
+      { name: "sidebar", description: "切换侧边栏" },
       { name: "compact", description: "压缩会话上下文" },
       { name: "export", description: "导出会话" },
       { name: "quit", description: "退出" },
@@ -121,6 +126,7 @@ export function ZetaApp(props: ZetaAppProps) {
     ...catalog().map((command) => ({ id: command.name, title: `${command.name} — ${command.description ?? ""}` })),
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
+  const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
 
   props.onPush((message) => {
     setLines((current) => [...current, message]);
@@ -183,6 +189,9 @@ export function ZetaApp(props: ZetaAppProps) {
         return true;
       case "connect":
         setSelectorOpen("connect");
+        return true;
+      case "sidebar":
+        setSidebarOpen((open) => !open);
         return true;
       default:
         return false;
@@ -291,6 +300,8 @@ export function ZetaApp(props: ZetaAppProps) {
       <BoundSlot name="header" mode="replace">
         <text> </text>
       </BoundSlot>
+      <box flexDirection="row" width="100%" flexGrow={1} minHeight={0}>
+        <box flexGrow={1} minWidth={0} flexDirection="column">
       <ViewportLayout
         transcript={
           <box flexDirection="column" flexGrow={1}>
@@ -452,6 +463,43 @@ export function ZetaApp(props: ZetaAppProps) {
           </box>
         }
       />
+        </box>
+        <Show when={sidebarVisible()}>
+          <box
+            width={42}
+            flexShrink={0}
+            flexDirection="column"
+            backgroundColor={theme.color("surface")}
+            border={["left"]}
+            borderColor={theme.color("borderMuted")}
+            paddingLeft={2}
+            paddingRight={2}
+            paddingTop={1}
+          >
+            <text fg={theme.color("accent")}>{props.title}</text>
+            <box height={1} />
+            <BoundSlot name="sidebar" mode="replace">
+              <box flexDirection="column">
+                <text fg={theme.color("muted")}>模型</text>
+                <text>{modelLabel() ?? "未指定"}</text>
+                <box height={1} />
+                <text fg={theme.color("muted")}>提供方</text>
+                <text>{props.provider ?? "本地"}</text>
+                <box height={1} />
+                <text fg={theme.color("muted")}>目录</text>
+                <text>{props.cwd ?? "~"}</text>
+                <box height={1} />
+                <text fg={theme.color("muted")}>消息条数</text>
+                <text>{String(lines().length)}</text>
+              </box>
+            </BoundSlot>
+            <box flexGrow={1} />
+            <BoundSlot name="sidebarFooter" mode="replace">
+              <text fg={theme.color("muted")}>{`状态 ${status()}`}</text>
+            </BoundSlot>
+          </box>
+        </Show>
+      </box>
       <BoundSlot name="overlay" mode="replace">
         <Show when={overlayOpen()}>
           <ConfirmOverlay
@@ -474,6 +522,10 @@ export function ZetaApp(props: ZetaAppProps) {
             commands={paletteCommands()}
             onRun={(command: Command) => {
               setPaletteOpen(false);
+              if (command.id === "sidebar") {
+                setSidebarOpen((open) => !open);
+                return;
+              }
               submit(`/${command.id}`);
             }}
             onCancel={() => setPaletteOpen(false)}

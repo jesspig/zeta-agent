@@ -85,7 +85,7 @@ test("路由帧：事件到达后切入会话页", async () => {
   try {
     await setup.renderOnce();
     emitAll();
-    await setup.waitForFrame((frame) => frame.includes("路由探针回复"));
+    await setup.waitForFrame((frame) => frame.includes("路由探针回复") && frame.includes("ctx"));
     const frame = setup.captureCharFrame();
     expect(frame).toContain("路由探针回复");
     expect(frame).toContain("ctx");

@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, SubmitMode } from "./components/editor";
 import { clampWidth } from "./components/layout";
@@ -34,16 +34,26 @@ export function HomeHero(props: { readonly title: string }) {
 export function HomeFooterRow(props: { readonly label: string; readonly version: string }) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
+  const [measuredWidth, setMeasuredWidth] = createSignal(0);
   const visible = () => dimensions().width >= 44 && dimensions().height >= 14;
+  const boxWidth = () => measuredWidth() > 0 ? measuredWidth() : dimensions().width;
   const text = () =>
     truncateWithGap(
       props.label,
       dimensions().width >= 64 ? props.version : "",
-      atLeastWidth(dimensions().width),
+      atLeastWidth(boxWidth()),
     );
   return (
     <Show when={visible()} fallback={<box height={0} />}>
-      <box width="100%" paddingLeft={2} paddingRight={2} flexShrink={0}>
+      <box
+        width="100%"
+        paddingLeft={2}
+        paddingRight={2}
+        flexShrink={0}
+        onSizeChange={function (this: { readonly width: number }) {
+          setMeasuredWidth(this.width);
+        }}
+      >
         <text fg={theme.color("muted")}>{text()}</text>
       </box>
     </Show>
