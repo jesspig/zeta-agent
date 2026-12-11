@@ -101,15 +101,7 @@ export function createDraftController(deps: DraftControllerDeps) {
     const text = deps.editorText();
     store.save(deps.draftKey(), { text, attachments: deps.editorHandle()?.snapshotAttachments?.() ?? [] });
   });
-  createEffect(on(deps.editorMountSeq, (_seq, prev) => {
-    if (prev === undefined) return;
-    const snap = deps.pendingRestore();
-    const h = deps.editorHandle();
-    if (snap === undefined || h === undefined) return;
-    deps.setPendingRestore(undefined);
-    h.setValue(snap.text);
-    h.restoreAttachments?.(snap.attachments);
-  }));
+  // 待还原快照由宿主在编辑器挂载时刻经 onHandle 应用（新实例就绪后写入），本控制器只负责登记。
   const queuePendingRestore = (text: string, atts: readonly ImageAttachment[]) => {
     const cur = deps.editorText();
     deps.setPendingRestore({ text: cur.length > 0 ? `${cur}\n${text}` : text, attachments: atts });

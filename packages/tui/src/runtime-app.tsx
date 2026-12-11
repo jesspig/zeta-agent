@@ -1,7 +1,6 @@
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
-import type { ApprovalUiChannel } from "./approval-ui";
 import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
@@ -39,8 +38,10 @@ export function ZetaApp(props: ZetaAppProps) {
   const [editorHandle, setEditorHandle] = createSignal<EditorHandle | undefined>(undefined);
   const [editorMountSeq, setEditorMountSeq] = createSignal(0);
   const [pendingRestore, setPendingRestore] = createSignal<DraftSnapshot | undefined>(undefined);
+  let seqAtApproval = -1;
   const sharedFollowUps = createFollowUpQueue();
   let degradedNotified = false;
+  const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
@@ -128,6 +129,21 @@ export function ZetaApp(props: ZetaAppProps) {
     notify,
     openSelector: (kind) => setSelectorOpen(kind),
   });
+  // 审批处理完毕后把保存的草稿还原到重挂载的编辑器（停靠区替换期间编辑器被卸载）：
+  // 若编辑器已在效应运行前重挂载则直接写入当前 handle，否则登记标志等下一次挂载。
+  createEffect(on(approvalPending, (now, prev) => {
+    if (now && !prev) seqAtApproval = editorMountSeq();
+    if (prev === true && !now) {
+      const snap = drafts.store.load(draftKey());
+      if (snap === undefined) return;
+      const h = editorHandle();
+      if (h !== undefined && editorMountSeq() > seqAtApproval) {
+        h.setValue(snap.text);
+        h.restoreAttachments?.(snap.attachments);
+      }
+      // 尚未重挂载时由 onHandle 的通用恢复在挂载微任务中落地同一快照。
+    }
+  }));
 
   const runLocalCommand = (input: string): boolean => {
     const trimmed = input.trim();
@@ -292,6 +308,7 @@ export function ZetaApp(props: ZetaAppProps) {
           <box width="100%" alignItems={isHome() ? "center" : "stretch"}>
             <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
             <BoundSlot name="editor" mode="replace">
+              <Show when={!approvalPending()} fallback={props.approvalUi !== undefined ? <ApprovalOverlay channel={props.approvalUi} /> : <text> </text>}>
               <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
                     <ZetaEditor
                       commands={catalog()}
@@ -325,8 +342,29 @@ export function ZetaApp(props: ZetaAppProps) {
                         if (props.onShellResult !== undefined) props.onShellResult(command, result);
                         else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
                       onSubmitError={props.onSubmitError}
-                      onHandle={(h) => { setEditorHandle(h); setEditorMountSeq((s) => s + 1); props.onEditorHandle?.(h); }}
+                      onHandle={(h) => {
+                        setEditorHandle(h);
+                        setEditorMountSeq((s) => s + 1);
+                        props.onEditorHandle?.(h);
+                        // 挂载后微任务补写：此时 textarea 已就绪，待还原快照与审批后草稿在此落地。
+                        queueMicrotask(() => {
+                          const pending = untrack(() => pendingRestore());
+                          if (pending !== undefined) {
+                            setPendingRestore(undefined);
+                            h.setValue(pending.text);
+                            h.restoreAttachments?.(pending.attachments);
+                            return;
+                          }
+                          // 通用恢复：编辑器重挂载后从草稿存储还原当前键快照，使对话框开关不丢草稿。
+                          const snap = drafts.store.load(draftKey());
+                          if (snap !== undefined && snap.text !== h.value()) {
+                            h.setValue(snap.text);
+                            h.restoreAttachments?.(snap.attachments);
+                          }
+                        });
+                      }}
                     />
+              </Show>
               </Show>
             </BoundSlot>
             <BoundSlot name="footer" mode="replace">
@@ -417,9 +455,6 @@ export function ZetaApp(props: ZetaAppProps) {
             }}
             onCancel={() => setOverlayOpen(false)}
           />
-        </Show>
-        <Show when={props.approvalUi}>
-          {(channel: () => ApprovalUiChannel) => <ApprovalOverlay channel={channel()} />}
         </Show>
         <Show when={helpOpen()}>
           <HelpOverlay onClose={() => setHelpOpen(false)} />
