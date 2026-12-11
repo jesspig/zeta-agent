@@ -1,8 +1,8 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, SubmitMode } from "./components/editor";
-import { clampWidth } from "./components/layout";
+import { DialogShell } from "./components/dialog-shell";
 import { atLeastWidth, truncateToWidth } from "./display-width";
 import { truncateWithGap } from "./components/footer";
 import { Wordmark } from "./components/wordmark";
@@ -100,26 +100,10 @@ const HELP_TEXT: readonly string[] = [
 
 export function HelpOverlay(_props: { readonly onClose: () => void }) {
   const theme = useTheme();
-  const dimensions = useTerminalDimensions();
-  const width = createMemo(() => Math.min(clampWidth(64, dimensions().width - 4), Math.max(20, dimensions().width - 4)));
   return (
-    <box
-      position="absolute"
-      left={2}
-      bottom={6}
-      width={width()}
-      flexDirection="column"
-      backgroundColor={theme.color("bgRaised")}
-      border={true}
-      borderColor={theme.color("borderAccent")}
-      paddingLeft={1}
-      paddingRight={1}
-      paddingTop={1}
-      paddingBottom={1}
-    >
+    <DialogShell title="快捷键" hint="Esc 关闭" kind="wide">
       <For each={HELP_TEXT}>{(line) => <text fg={theme.color(line.startsWith("  ") ? "text" : "mdHeading")}>{line}</text>}</For>
-      <text fg={theme.color("dim")}>Esc 关闭</text>
-    </box>
+    </DialogShell>
   );
 }
 

@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { useKeyboard, usePaste, useTerminalDimensions } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 import { clampWidth } from "./layout";
+import { DialogShell } from "./dialog-shell";
 
 const DEFAULT_WIDTH = 56;
 
@@ -76,7 +77,7 @@ export function ConnectDialog(props: ConnectDialogProps) {
   });
 
   return (
-    <box flexDirection="column" border={true} title="连接 API" width={width()} height={7}>
+    <DialogShell title="连接 API" width={width()}>
       <text fg={field() === "url" ? theme.color("accent") : theme.color("muted")}>
         {`Base URL: ${field() === "url" ? masked(url()) : url() || "(输入 API 基址)"}`}
       </text>
@@ -84,6 +85,6 @@ export function ConnectDialog(props: ConnectDialogProps) {
         {`API Key : ${field() === "key" ? masked(key()) : key().length > 0 ? "••••••" : "(输入密钥)"}`}
       </text>
       <text fg={theme.color("muted")}>{"[Tab] 切换字段  [Enter] 提交  [Esc] 取消"}</text>
-    </box>
+    </DialogShell>
   );
 }
