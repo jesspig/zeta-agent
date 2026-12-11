@@ -1,9 +1,11 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { For, createMemo } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, SubmitMode } from "./components/editor";
 import { clampWidth } from "./components/layout";
 import { atLeastWidth, truncateToWidth } from "./display-width";
+import { truncateWithGap } from "./components/footer";
+import { Wordmark } from "./components/wordmark";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
 import type { EventSource } from "./signal";
@@ -16,13 +18,35 @@ export function messageLine(message: RuntimeMessage): string {
   return `${message.role}: ${String(message.content)}`;
 }
 
-/** 首页占位英雄区：T-02 起由自创块字标组件替代其内容，本组件只保居中布局契约。 */
+/** 首页英雄区：自创块字标居中呈现，下方一行标题供识别当前会话位置。 */
 export function HomeHero(props: { readonly title: string }) {
   const theme = useTheme();
   return (
     <box flexGrow={1} alignItems="center" justifyContent="center">
-      <text fg={theme.color("accent")}>{props.title}</text>
+      <Wordmark />
+      <box height={1} />
+      <text fg={theme.color("muted")}>{props.title}</text>
     </box>
+  );
+}
+
+/** 首页页脚行：左侧连接与模型标签、右侧版本标识；窄宽或低高时整行隐藏，右标识宽小于 64 时隐藏。 */
+export function HomeFooterRow(props: { readonly label: string; readonly version: string }) {
+  const theme = useTheme();
+  const dimensions = useTerminalDimensions();
+  const visible = () => dimensions().width >= 44 && dimensions().height >= 14;
+  const text = () =>
+    truncateWithGap(
+      props.label,
+      dimensions().width >= 64 ? props.version : "",
+      atLeastWidth(dimensions().width),
+    );
+  return (
+    <Show when={visible()} fallback={<box height={0} />}>
+      <box width="100%" paddingLeft={2} paddingRight={2} flexShrink={0}>
+        <text fg={theme.color("muted")}>{text()}</text>
+      </box>
+    </Show>
   );
 }
 

@@ -41,6 +41,32 @@ test("路由帧：空会话显示首页英雄区与编辑器", async () => {
   }
 });
 
+test("路由帧：首页页脚宽分档显隐", async () => {
+  const wide = await testRender(
+    () => <ZetaApp title="zeta-home-wide" messages={[]} onPush={noop} onSubmit={noop} onExit={noop} />,
+    { width: 100, height: 30 },
+  );
+  try {
+    await wide.renderOnce();
+    const frame = wide.captureCharFrame();
+    expect(frame).toContain("本地会话");
+    expect(frame).toContain("zeta-home-wide");
+  } finally {
+    wide.renderer.destroy();
+  }
+  const narrow = await testRender(
+    () => <ZetaApp title="zeta-home-irrelevant" messages={[]} onPush={noop} onSubmit={noop} onExit={noop} />,
+    { width: 30, height: 30 },
+  );
+  try {
+    await narrow.renderOnce();
+    const frame = narrow.captureCharFrame();
+    expect(frame).not.toContain("本地会话");
+  } finally {
+    narrow.renderer.destroy();
+  }
+});
+
 test("路由帧：事件到达后切入会话页", async () => {
   const user = { role: "user" as const, content: "路由探针消息" };
   const assistant = { role: "assistant" as const, content: "路由探针回复" };

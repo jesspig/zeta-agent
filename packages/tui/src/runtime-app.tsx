@@ -12,7 +12,7 @@ import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
-import { messageLine, HelpOverlay, HomeHero, ZetaFrame } from "./runtime-ui";
+import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
@@ -422,14 +422,28 @@ export function ZetaApp(props: ZetaAppProps) {
             </Show>
             </BoundSlot>
             <BoundSlot name="footer" mode="replace">
-              <FooterBridge
-                source={props.source}
-                model={props.currentModel ?? activeModel() ?? props.model ?? "zeta"}
-                pwd={props.cwd}
-                provider={props.provider}
-                modelId={props.currentModel ?? activeModel() ?? props.model}
-                telemetry={props.telemetry}
-              />
+              <Show
+                when={isHome()}
+                fallback={
+                  <FooterBridge
+                    source={props.source}
+                    model={props.currentModel ?? activeModel() ?? props.model ?? "zeta"}
+                    pwd={props.cwd}
+                    provider={props.provider}
+                    modelId={props.currentModel ?? activeModel() ?? props.model}
+                    telemetry={props.telemetry}
+                  />
+                }
+              >
+                <HomeFooterRow
+                  label={
+                    props.provider !== undefined && (props.currentModel ?? activeModel() ?? props.model) !== undefined
+                      ? `${props.provider}/${props.currentModel ?? activeModel() ?? props.model}`
+                      : (props.currentModel ?? activeModel() ?? props.model ?? "本地会话")
+                  }
+                  version={props.title}
+                />
+              </Show>
             </BoundSlot>
             <BoundSlot name="hud" mode="replace">
               <text> </text>
