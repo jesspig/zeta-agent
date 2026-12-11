@@ -38,7 +38,8 @@ TUI 依赖的公开 API 契约（[engineering §3.3](../architecture/engineering
 
 | 事实 | 说明 |
 | --- | --- |
-| `@opentui/solid` 0.9.3 | `solid-js` peer `^1.9.12`，建议 ≥1.9.16（Seroval 安全公告） |
+| `@opentui/solid` 0.9.9 | `solid-js` peer `^1.9.12`，建议 ≥1.9.16（Seroval 安全公告） |
+| `@opentui/keymap` 0.9.9 | 分层键位库；业务模块只经 `keymap-seam.ts` 接入，不直接 import |
 | 安装/配置 | `bun install solid-js@^1.9 @opentui/solid`；`tsconfig`: `jsx:"preserve"`, `jsxImportSource:"@opentui/solid"`；`bunfig.toml`: `preload=["@opentui/solid/preload"]` |
 | 入口 | `await render(() => <App />)`；`render` 不返回 disposer，渲染器销毁负责 dispose Solid root |
 | Hooks | `useRenderer()`, `useKeyboard(handler, {release?})`, `onResize`, `onFocus/onBlur`, `useTerminalDimensions()`, `usePaste`, `useSelectionHandler`, `useTimeline()` |
@@ -99,7 +100,7 @@ function createTui(options?: { backend?: RendererBackend }): TuiHandle;
   - `OpenTuiBackend.render(frame)`：**无终端环境下的稳定字符串快照投影**——对 `FrameState.lines/hud` 做定宽裁剪/补齐后 `join("\n")` 得到 `Frame.snapshot`，**不调用任何 OpenTUI/native API**。供快照断言与无 TTY 场景使用，不声称是原生渲染。
   - `OpenTuiBackend.testRender(node)`：包装 `@opentui/solid` 官方 `testRender`（`renderOnce` → `captureCharFrame` → `renderer.destroy`），用于真实帧快照稳定性测试。
   - `renderTui(options)`：OpenTUI 官方 `render()` + 自建 `CliRenderer` + Solid signal + `<box>/<scrollbox>/<text>/<input>` 终端原生绘制；返回 `RuntimeTuiHandle`（`appendMessage` / `waitForExit` / `destroy`）。CLI 交互 TUI 走此路径。
-- **边界**：业务组件（`slots/signal/virtual/hud/frame-state/backend`）零直接 import `@opentui/solid`，由 `scripts/guard-architecture.mjs` 静态守护。运行时插件 API（`@opentui/core/runtime-plugin`、`@opentui/solid/runtime-plugin-support`）仅允许在受控 seam 文件 `runtime-plugin-loader.tsx`/`slots-native.tsx` 中直接 import，由 `scripts/guard-architecture.mjs` 守护。
+- **边界**：业务组件（`slots/signal/virtual/hud/frame-state/backend`）零直接 import `@opentui/solid`，由 `scripts/guard-architecture.mjs` 静态守护。键位库 `@opentui/keymap` 仅允许在受控 seam `keymap-seam.ts` 与其契约测试 `keymap-seam.spec.ts` 中直接 import。运行时插件 API（`@opentui/core/runtime-plugin`、`@opentui/solid/runtime-plugin-support`）仅允许在受控 seam 文件 `runtime-plugin-loader.tsx`/`slots-native.tsx` 中直接 import，由 `scripts/guard-architecture.mjs` 守护。
 
 ## 4 AgentEvent → Solid signal 映射
 

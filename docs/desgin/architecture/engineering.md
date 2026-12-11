@@ -37,7 +37,7 @@
 终端 UI 绑定的契约如下：
 
 - 终端 UI 核心提供组件树渲染、Flexbox 布局、终端输入处理与按 cell 增量更新；TypeScript 绑定为 `@opentui/solid`。
-- 版本锁定：`@opentui/solid` 与 core 同为 `^0.9.3`，`solid-js` peer `^1.9.12`（安全基线 ≥1.9.16）；安装命令 `bun install solid-js@^1.9 @opentui/solid`。
+- 版本锁定：`@opentui/solid`、core 与 `@opentui/keymap` 同为 `^0.9.9`，`solid-js` peer `^1.9.12`（安全基线 ≥1.9.16）；安装命令 `bun install solid-js@^1.9 @opentui/solid @opentui/keymap`。
 - 配置：TS `jsx: "preserve"`, `jsxImportSource: "@opentui/solid"`；Bun `bunfig.toml` 加 `preload = ["@opentui/solid/preload"]`。
 - 入口：`import { render } from "@opentui/solid"; await render(() => <App />)`；`render` 不返回 disposer，渲染器销毁负责 dispose Solid root 与 `onCleanup`。
 - Hooks：`useRenderer()`, `useKeyboard()`, `onResize()`, `onFocus/blur`, `useTerminalDimensions()`, `usePaste`, `useSelectionHandler`, `useTimeline()`；特殊组件 `Portal`, `Dynamic`。
@@ -56,7 +56,7 @@
 | typescript | `^5.9.2` | 类型检查基线 |
 | turbo | 具体版本写入 lockfile | 构建图可复现 |
 | solid-js | `^1.9.16` | 安全基线 |
-| @opentui/solid + core | `^0.9.3`，同版本对齐 | 两者同步发布 |
+| @opentui/solid + core + keymap | `^0.9.9`，同版本对齐 | 同一发布族，键位库经受控 seam 接入 |
 
 
 ## 7 包包名与版本策略

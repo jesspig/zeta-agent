@@ -142,7 +142,8 @@ export function findDisallowedComponentSubpaths(workspaceRoot = root) {
   return violations;
 }
 
-const opentuiSeamAllowlist = new Set(["slots-native.tsx"]);
+const opentuiSeamAllowlist = new Set(["slots-native.tsx"])
+const keymapSeamAllowlist = new Set(["keymap-seam.ts", "keymap-seam.spec.ts"])
 
 const ignoredDirectories = new Set(["node_modules", "dist", ".git", ".worktrees", ".turbo"]);
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
@@ -440,6 +441,15 @@ export function guardArchitecture(workspaceRoot = root) {
           }
           if (isBusinessModule && (spec === "@opentui/solid" || spec.startsWith("@opentui/solid/"))) {
             violations.push(`${rel}:${index + 1}: 业务组件禁止直接 import "${spec}"（须经 RendererBackend seam）`);
+          }
+          if (
+            opentuiBusinessCheck &&
+            (spec === "@opentui/keymap" || spec.startsWith("@opentui/keymap/")) &&
+            !keymapSeamAllowlist.has(file.split(sep).pop())
+          ) {
+            violations.push(
+              `${rel}:${index + 1}: 键位库仅允许在受控 seam（${[...keymapSeamAllowlist].join(", ")}）中直接 import`,
+            )
           }
           if (
             opentuiBusinessCheck &&
