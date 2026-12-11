@@ -13,6 +13,7 @@ import {
 import { useTheme } from "../theme-context";
 import { SPINNER_FRAME_MS, SPINNER_FRAMES } from "./loader";
 import { createEditorState, resolveSubmitMode } from "./editor-state";
+import { truncateWithGap } from "./footer";
 import type { EditorHandle, SubmitMode } from "./editor-state";
 
 export type { EditorHandle, SubmitMode, FollowUpEntry, FollowUpQueue } from "./editor-state";
@@ -25,6 +26,10 @@ interface ZetaEditorProps {
   /** 宿主拒绝或提交失败时保留草稿，并把错误交给宿主展示。 */
   readonly onSubmitError?: (error: unknown) => void;
   readonly placeholder?: string;
+  /** 占位轮换池；非空时覆盖 placeholder，成功提交后轮换下一项。 */
+  readonly placeholders?: readonly string[];
+  /** 编辑器下方元信息标签（供应商、模型、思考强度档位拼接结果）；空时不渲染元信息行。 */
+  readonly metaLabel?: string;
   /** 斜杠命令候选来源；缺省时不显示候选列表。 */
   readonly commands?: readonly SlashCommand[];
   /** 工作状态：在顶边框内显示 spinner 与标签。 */
@@ -103,6 +108,31 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const [text, setText] = createSignal("");
   const [selected, setSelected] = createSignal(0);
   const [menuOpen, setMenuOpen] = createSignal(false);
+  const [placeholderIndex, setPlaceholderIndex] = createSignal(0);
+  const [queuedCount, setQueuedCount] = createSignal(0);
+  const [measuredWidth, setMeasuredWidth] = createSignal(0);
+  const refreshQueuedCount = () => setQueuedCount(editorState.followUps.size());
+  const placeholderPool = () =>
+    props.placeholders !== undefined && props.placeholders.length > 0
+      ? props.placeholders
+      : [props.placeholder ?? "输入消息，/ 查看命令"];
+  const currentPlaceholder = () => {
+    const pool = placeholderPool();
+    return pool[placeholderIndex() % pool.length] ?? pool[0]!;
+  };
+  const metaWidth = () => (measuredWidth() > 0 ? measuredWidth() : width());
+  const metaVisible = () =>
+    dimensions().height >= 14 &&
+    ((props.metaLabel !== undefined && props.metaLabel.length > 0) || queuedCount() > 0);
+  const metaText = () => {
+    const right =
+      queuedCount() > 0
+        ? `排队 ${queuedCount()}`
+        : (props.status ?? "idle") !== "idle"
+          ? "Esc 中止"
+          : "";
+    return truncateWithGap(props.metaLabel ?? "", right, metaWidth());
+  };
 
   const commands = createMemo<readonly SlashCommand[]>(() => props.commands ?? []);
   const query = createMemo(() => slashQuery(text()));
@@ -159,6 +189,8 @@ export function ZetaEditor(props: ZetaEditorProps) {
       if (accepted === false) return;
       editorState.setValue(value);
       editorState.submitWithMode(mode);
+      refreshQueuedCount();
+      setPlaceholderIndex((index) => (index + 1) % Math.max(1, placeholderPool().length));
       if ((area?.plainText ?? text()) === currentText) setAreaText("");
     } catch (error) {
       props.onSubmitError?.(error);
@@ -238,6 +270,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
       // abort 时 follow-up 队列整队退回编辑器，不丢失排队输入。
       editorState.setValue(area?.plainText ?? text());
       const restored = editorState.abort();
+      refreshQueuedCount();
       if (restored !== (area?.plainText ?? text())) setAreaText(restored);
       props.onEscape?.();
       return;
@@ -255,7 +288,10 @@ export function ZetaEditor(props: ZetaEditorProps) {
     if (key.name === "up" && (key.meta || key.option)) {
       consume(key);
       editorState.setValue(area?.plainText ?? "");
-      if (editorState.handleKey(key)) setAreaText(editorState.value());
+      if (editorState.handleKey(key)) {
+        setAreaText(editorState.value());
+        refreshQueuedCount();
+      }
       return;
     }
 
@@ -362,7 +398,13 @@ export function ZetaEditor(props: ZetaEditorProps) {
   });
 
   return (
-    <box flexDirection="column" flexShrink={0}>
+    <box
+      flexDirection="column"
+      flexShrink={0}
+      onSizeChange={function (this: { readonly width: number }) {
+        setMeasuredWidth(this.width);
+      }}
+    >
       <EditorBorder status={props.status ?? "idle"} width={width()} />
       <box>
         <textarea
@@ -371,7 +413,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
           }}
           focused={true}
           width="100%"
-          placeholder={props.placeholder ?? "输入消息，/ 查看命令"}
+          placeholder={currentPlaceholder()}
           textColor={theme.color("text")}
           placeholderColor={theme.color("dim")}
           cursorColor={theme.color("accent")}
@@ -390,6 +432,11 @@ export function ZetaEditor(props: ZetaEditorProps) {
       <box height={1}>
         <text fg={theme.color("borderMuted")}>{"─".repeat(width())}</text>
       </box>
+      <Show when={metaVisible()}>
+        <box height={1} flexShrink={0}>
+          <text fg={theme.color("muted")}>{metaText()}</text>
+        </box>
+      </Show>
       <Show when={menuOpen() && filtered().length > 0}>
         <box flexDirection="column">
           <For each={visibleCommands().items}>

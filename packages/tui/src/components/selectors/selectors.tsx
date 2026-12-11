@@ -5,6 +5,7 @@ import { useTheme } from "../../theme-context";
 import { clampHeight, clampWidth } from "../layout";
 import { fuzzyScore } from "../../completion";
 import { graphemeSafeTruncate } from "../../paste";
+import { DialogShell } from "../dialog-shell";
 
 const DEFAULT_WIDTH = 40;
 const MAX_VISIBLE = 10;
@@ -108,14 +109,7 @@ export function SelectDialog(props: SelectDialogProps) {
   });
 
   return (
-    <box
-      flexDirection="column"
-      border={true}
-      title={props.title}
-      bottomTitle={hint()}
-      width={width()}
-      height={height()}
-    >
+    <DialogShell title={props.title} hint={hint()} width={width()} height={height()}>
       <text fg={theme.color("accent")}>
         {`> ${query() || (props.placeholder ?? "搜索…")}`}
       </text>
@@ -129,7 +123,7 @@ export function SelectDialog(props: SelectDialogProps) {
           );
         }}
       </For>
-    </box>
+    </DialogShell>
   );
 }
 

@@ -1,6 +1,8 @@
 import { For, createMemo, createSignal } from "solid-js";
-import { useKeyboard } from "@opentui/solid";
+import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import { fuzzyScore } from "./completion";
+import { DialogShell } from "./components/dialog-shell";
+import { useTheme } from "./theme-context";
 
 export interface Command {
   readonly id: string;
@@ -54,10 +56,22 @@ export interface CommandPaletteViewProps {
 
 /** 可交互命令面板：↑↓ 导航、Enter 执行、Esc 取消、普通字符增量搜索。 */
 export function CommandPaletteView(props: CommandPaletteViewProps) {
+  const theme = useTheme();
   const palette = createCommandPalette(props.commands);
   const [query, setQuery] = createSignal("");
   const [cursor, setCursor] = createSignal(0);
   const results = createMemo(() => palette.filter(query()));
+  // 窗口化：对话框总高 = 结果行 + 查询行 + 边框两行 + 底部提示行，矮屏时按终端高截断可见行并随光标滚动。
+  const dimensions = useTerminalDimensions();
+  const visibleCount = createMemo(() => Math.max(1, Math.min(results().length, dimensions().height - 5)));
+  const visible = createMemo(() => {
+    const count = visibleCount();
+    const start = Math.min(Math.max(0, cursor() - count + 1), Math.max(0, results().length - count));
+    return results().slice(start, start + count).map((command, index) => ({
+      command,
+      selected: start + index === cursor(),
+    }));
+  });
 
   useKeyboard((key) => {
     if (key.eventType === "release") return;
@@ -74,7 +88,7 @@ export function CommandPaletteView(props: CommandPaletteViewProps) {
       key.stopPropagation();
       const command = results()[cursor()];
       if (command !== undefined) props.onRun(command);
-    } else if (key.ctrl && key.name === "c") {
+    } else if ((key.ctrl && key.name === "c") || key.name === "escape") {
       key.preventDefault();
       key.stopPropagation();
       props.onCancel();
@@ -92,15 +106,15 @@ export function CommandPaletteView(props: CommandPaletteViewProps) {
   });
 
   return (
-    <box flexDirection="column" border={true} title="命令面板">
-      <text fg="#d29922">{`> ${query()}`}</text>
-      <For each={results()}>
-        {(command, index) => (
-          <text fg={index() === cursor() ? "#7ee787" : "#c9d1d9"}>
-            {`${index() === cursor() ? "> " : "  "}${command.id}: ${command.title}`}
+    <DialogShell title="命令面板" hint="[↑↓] 选择  [Enter] 执行  [Esc] 取消">
+      <text fg={theme.color("warning")}>{`> ${query()}`}</text>
+      <For each={visible()}>
+        {(row) => (
+          <text fg={row.selected ? theme.color("success") : theme.color("text")}>
+            {`${row.selected ? "> " : "  "}${row.command.id}: ${row.command.title}`}
           </text>
         )}
       </For>
-    </box>
+    </DialogShell>
   );
 }

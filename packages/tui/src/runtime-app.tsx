@@ -1,18 +1,18 @@
-import { useKeyboard, useRenderer } from "@opentui/solid";
+import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import type { ApprovalUiChannel } from "./approval-ui";
-import { ConnectDialog } from "./components/connect-dialog";
-import { ModelPicker } from "./components/model-picker";
 import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
-import { SelectDialog, SettingsSelector, ThemeSelector, type SelectOption } from "./components/selectors/selectors";
+import type { SelectOption } from "./components/selectors/selectors";
+import { SelectorOverlay, SELECTOR_TITLES, buildSelectorOptions, type SelectorKind } from "./components/selector-overlay";
+import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
 import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
-import { messageLine, HelpOverlay, ZetaFrame } from "./runtime-ui";
+import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
@@ -33,7 +33,6 @@ export function ZetaApp(props: ZetaAppProps) {
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
-  type SelectorKind = "model" | "theme" | "settings" | "connect";
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
@@ -42,6 +41,13 @@ export function ZetaApp(props: ZetaAppProps) {
   });
   onCleanup(() => slotHost.dispose());
   const [status, setStatus] = createSignal<"idle" | "streaming" | "tool">("idle");
+  // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
+  const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
+  const isHome = () => route() === "home";
+  // 侧边栏：宽 42 列，窄于 82 列时自动隐藏，开关状态仅内存、切换不卸载编辑器故草稿保留。
+  const dimensions = useTerminalDimensions();
+  const [sidebarOpen, setSidebarOpen] = createSignal(true);
+  const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   const [editorText, setEditorText] = createSignal("");
   let lastCtrlC = 0;
 
@@ -49,48 +55,16 @@ export function ZetaApp(props: ZetaAppProps) {
     const signals = createAgentSignals(props.source);
     onMount(() => {
       const off = signals.status.subscribe((value) => setStatus(value));
+      const offTimeline = signals.timeline.subscribe((value) => {
+        if (value.entries.length > 0) setRoute("session");
+      });
       onCleanup(() => {
         off();
+        offTimeline();
         signals.dispose();
       });
     });
   }
-
-  const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
-    model: "选择模型",
-    theme: "主题",
-    settings: "设置",
-    connect: "连接 API",
-  };
-
-  const modelOptions = (): readonly SelectOption[] => {
-    const provided = props.modelList;
-    if (provided !== undefined && provided.length > 0) {
-      return provided.map((option) => ({
-        value: option.value,
-        label: option.label ?? option.value,
-        ...(option.description !== undefined ? { description: option.description } : {}),
-      }));
-    }
-    const ids = props.models ?? [];
-    if (ids.length > 0) return ids.map((id) => ({ value: id, label: id }));
-    // 未配置 API/Key 时不显示任何模型（无模型目录兜底）。
-    return [];
-  };
-
-  const DEMO_OPTIONS = (): Readonly<Record<SelectorKind, readonly SelectOption[]>> => ({
-    model: modelOptions(),
-    connect: [],
-    theme: [
-      { value: "system", label: "system" },
-      { value: "dark", label: "dark" },
-      { value: "light", label: "light" },
-    ],
-    settings: [
-      { value: "editor", label: "编辑器" },
-      { value: "keymap", label: "快捷键" },
-    ],
-  });
 
   const catalog = createMemo<readonly SlashCommand[]>(() => {
     const builtin: SlashCommand[] = [
@@ -101,6 +75,7 @@ export function ZetaApp(props: ZetaAppProps) {
       { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
       { name: "settings", description: "打开设置" },
       { name: "connect", description: "设置 API 并拉取模型列表" },
+      { name: "sidebar", description: "切换侧边栏" },
       { name: "compact", description: "压缩会话上下文" },
       { name: "export", description: "导出会话" },
       { name: "quit", description: "退出" },
@@ -114,8 +89,29 @@ export function ZetaApp(props: ZetaAppProps) {
     ...catalog().map((command) => ({ id: command.name, title: `${command.name} — ${command.description ?? ""}` })),
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
+  const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
 
-  props.onPush((message) => setLines((current) => [...current, message]));
+  const handleSelectOption = (option: SelectOption) => {
+    if (option.value === "__connect__") {
+      setSelectorOpen("connect");
+      return;
+    }
+    const kind = selectorOpen();
+    setSelectorOpen(undefined);
+    if (kind === "theme") {
+      const next = option.value as TuiThemeName;
+      setThemeName(next);
+      theme.setActive(next);
+    } else if (kind === "model") {
+      setActiveModel(option.value);
+      props.onModelChange?.(option.value);
+    }
+  };
+
+  props.onPush((message) => {
+    setLines((current) => [...current, message]);
+    if (message.role !== "notice") setRoute("session");
+  });
 
   const notify = (text: string): void => {
     setLines((current) => [...current, { role: "notice", content: text }]);
@@ -174,6 +170,9 @@ export function ZetaApp(props: ZetaAppProps) {
       case "connect":
         setSelectorOpen("connect");
         return true;
+      case "sidebar":
+        setSidebarOpen((open) => !open);
+        return true;
       default:
         return false;
     }
@@ -185,13 +184,17 @@ export function ZetaApp(props: ZetaAppProps) {
     if (value.startsWith("/")) {
       if (runLocalCommand(value)) return true;
       if (props.onCommand !== undefined) {
-        return (await props.onCommand(value)) !== false;
+        const handled = (await props.onCommand(value)) !== false;
+        if (handled) setRoute("session");
+        return handled;
       }
       notify(`未知命令：${value}（/help 查看可用命令）`);
       return false;
     }
     if (props.onSubmit === undefined) return false;
-    return (await props.onSubmit(value, mode)) !== false;
+    const accepted = (await props.onSubmit(value, mode)) !== false;
+    if (accepted) setRoute("session");
+    return accepted;
   };
 
   // 键位响应式热更新：宿主调用 handle.setKeyBindings 后下一次按键即按新表解析。
@@ -277,6 +280,8 @@ export function ZetaApp(props: ZetaAppProps) {
       <BoundSlot name="header" mode="replace">
         <text> </text>
       </BoundSlot>
+      <box flexDirection="row" width="100%" flexGrow={1} minHeight={0}>
+        <box flexGrow={1} minWidth={0} flexDirection="column">
       <ViewportLayout
         transcript={
           <box flexDirection="column" flexGrow={1}>
@@ -285,6 +290,7 @@ export function ZetaApp(props: ZetaAppProps) {
               <text> </text>
             </BoundSlot>
             <BoundSlot name="message" mode="replace">
+              <Show when={!isHome()} fallback={<HomeHero title={props.title} />}>
               <Show
                 when={props.source}
                 fallback={<ZetaFrame title={props.title} lines={lines().map(messageLine)} />}
@@ -306,121 +312,132 @@ export function ZetaApp(props: ZetaAppProps) {
                   />
                 )}
               </Show>
+              </Show>
             </BoundSlot>
           </box>
         }
         dock={
-          <>
+          <box width="100%" alignItems={isHome() ? "center" : "stretch"}>
+            <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
             <BoundSlot name="editor" mode="replace">
-              <Show
-                when={selectorOpen() !== undefined}
-                fallback={
-                  <Show when={!paletteOpen() && !overlayOpen() && !helpOpen()}>
+              <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
                     <ZetaEditor
                       commands={catalog()}
                       status={status()}
-                      placeholder="输入消息，/ 查看命令"
+                      placeholders={[
+                        "输入消息，/ 查看命令",
+                        "问问这个项目的技术栈",
+                        "帮我修复一个小问题",
+                      ]}
+                      metaLabel={
+                        [
+                          props.provider,
+                          modelLabel(),
+                          effort(),
+                        ]
+                          .filter((part) => part !== undefined && part.length > 0)
+                          .join(" · ") || undefined
+                      }
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
                       onSubmitError={props.onSubmitError}
                       onHandle={props.onEditorHandle}
                     />
-                  </Show>
-                }
-              >
-              {() => {
-                const kind = selectorOpen() as SelectorKind;
-                const options = DEMO_OPTIONS()[kind];
-                const shared = {
-                  options:
-                    options.length > 0
-                      ? options
-                      : kind === "model"
-                        ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
-                        : [{ value: "default", label: "默认" }],
-                  onSelect: (option: SelectOption) => {
-                    if (option.value === "__connect__") {
-                      setSelectorOpen("connect");
-                      return;
-                    }
-                    setSelectorOpen(undefined);
-                    if (kind === "theme") {
-                      const next = option.value as TuiThemeName;
-                      setThemeName(next);
-                      theme.setActive(next);
-                    } else if (kind === "model") {
-                      setActiveModel(option.value);
-                      props.onModelChange?.(option.value);
-                    }
-                  },
-                  onCancel: () => setSelectorOpen(undefined),
-                };
-                if (kind === "connect") {
-                  return (
-                    <ConnectDialog
-                      initialUrl={props.connection?.url}
-                      initialKey={props.connection?.key}
-                      onSubmit={(url, key) => {
-                        setSelectorOpen(undefined);
-                        props.onConnect?.(url, key);
-                      }}
-                      onCancel={() => setSelectorOpen(undefined)}
-                    />
-                  );
-                }
-                if (kind === "model") {
-                  const models = props.modelList ?? [];
-                  if (models.length === 0) {
-                    return (
-                      <SelectDialog
-                        title="选择模型"
-                        options={[{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]}
-                        onSelect={() => setSelectorOpen("connect")}
-                        onCancel={() => setSelectorOpen(undefined)}
-                      />
-                    );
-                  }
-                  return (
-                    <ModelPicker
-                      models={models}
-                      current={props.currentModel ?? activeModel()}
-                      effort={props.reasoningEffort ?? effort()}
-                      onSelect={(value) => {
-                        setActiveModel(value);
-                        setSelectorOpen(undefined);
-                        props.onModelChange?.(value);
-                      }}
-                      onEffort={(next) => {
-                        setEffort(next);
-                        props.onEffortChange?.(next);
-                      }}
-                      onCancel={() => setSelectorOpen(undefined)}
-                    />
-                  );
-                }
-                if (kind === "theme") return <ThemeSelector {...shared} title={SELECTOR_TITLES[kind]} />;
-                return <SettingsSelector {...shared} title={SELECTOR_TITLES[kind]} />;
-              }}
-            </Show>
+              </Show>
             </BoundSlot>
             <BoundSlot name="footer" mode="replace">
-              <FooterBridge
-                source={props.source}
-                model={props.currentModel ?? activeModel() ?? props.model ?? "zeta"}
-                pwd={props.cwd}
-                provider={props.provider}
-                modelId={props.currentModel ?? activeModel() ?? props.model}
-                telemetry={props.telemetry}
-              />
+              <Show
+                when={isHome()}
+                fallback={
+                  <FooterBridge
+                    source={props.source}
+                    model={props.currentModel ?? activeModel() ?? props.model ?? "zeta"}
+                    pwd={props.cwd}
+                    provider={props.provider}
+                    modelId={props.currentModel ?? activeModel() ?? props.model}
+                    telemetry={props.telemetry}
+                  />
+                }
+              >
+                <HomeFooterRow
+                  label={
+                    props.provider !== undefined && (props.currentModel ?? activeModel() ?? props.model) !== undefined
+                      ? `${props.provider}/${props.currentModel ?? activeModel() ?? props.model}`
+                      : (props.currentModel ?? activeModel() ?? props.model ?? "本地会话")
+                  }
+                  version={props.title}
+                />
+              </Show>
             </BoundSlot>
             <BoundSlot name="hud" mode="replace">
               <text> </text>
             </BoundSlot>
-          </>
+            </box>
+          </box>
         }
       />
+        </box>
+        <Show when={sidebarVisible()}>
+          <SessionSidebar
+            title={props.title}
+            content={(
+              <BoundSlot name="sidebar" mode="replace">
+                <SidebarRows
+                  modelLabel={modelLabel()}
+                  provider={props.provider}
+                  cwd={props.cwd}
+                  messageCount={lines().length}
+                />
+              </BoundSlot>
+            )}
+            footer={(
+              <BoundSlot name="sidebarFooter" mode="replace">
+                <text fg={theme.color("muted")}>{`状态 ${status()}`}</text>
+              </BoundSlot>
+            )}
+          />
+        </Show>
+      </box>
       <BoundSlot name="overlay" mode="replace">
+        <Show when={selectorOpen() !== undefined}>
+          {() => {
+            const kind = selectorOpen() as SelectorKind;
+            const built = buildSelectorOptions(kind, props.modelList, props.models);
+            const options = built.length > 0
+              ? built
+              : kind === "model"
+                ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
+                : [{ value: "default", label: "默认" }];
+            return (
+              <SelectorOverlay
+                kind={kind}
+                titles={SELECTOR_TITLES}
+                options={options}
+                modelOptions={props.modelList ?? []}
+                currentModel={props.currentModel ?? activeModel()}
+                effort={props.reasoningEffort ?? effort()}
+                connection={props.connection}
+                onSelectOption={handleSelectOption}
+                onSelectModel={(value) => {
+                  setActiveModel(value);
+                  setSelectorOpen(undefined);
+                  props.onModelChange?.(value);
+                }}
+                onEffort={(next) => {
+                  setEffort(next);
+                  props.onEffortChange?.(next);
+                }}
+                onConnectSubmit={(url, key) => {
+                  setSelectorOpen(undefined);
+                  props.onConnect?.(url, key);
+                }}
+                onOpenConnect={() => setSelectorOpen("connect")}
+                onCancel={() => setSelectorOpen(undefined)}
+              />
+            );
+          }}
+        </Show>
         <Show when={overlayOpen()}>
           <ConfirmOverlay
             message="确定退出？"
@@ -442,6 +459,10 @@ export function ZetaApp(props: ZetaAppProps) {
             commands={paletteCommands()}
             onRun={(command: Command) => {
               setPaletteOpen(false);
+              if (command.id === "sidebar") {
+                setSidebarOpen((open) => !open);
+                return;
+              }
               submit(`/${command.id}`);
             }}
             onCancel={() => setPaletteOpen(false)}

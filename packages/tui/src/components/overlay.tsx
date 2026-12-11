@@ -1,4 +1,5 @@
 import { useTheme } from "../theme-context";
+import { DialogShell } from "./dialog-shell";
 
 interface ConfirmOverlayProps {
   readonly message: string;
@@ -10,9 +11,9 @@ interface ConfirmOverlayProps {
 export function ConfirmOverlay(props: ConfirmOverlayProps) {
   const theme = useTheme();
   return (
-    <box border={true} title="确认">
+    <DialogShell title="确认" kind="compact">
       <text>{props.message}</text>
       <text fg={theme.color("muted")}>[Enter] 确认  [Esc] 取消</text>
-    </box>
+    </DialogShell>
   );
 }

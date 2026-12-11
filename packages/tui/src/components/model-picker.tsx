@@ -6,6 +6,7 @@ import { clampHeight, clampWidth } from "./layout";
 import { fuzzyScore } from "../completion";
 import { graphemeSafeTruncate } from "../paste";
 import type { RuntimeModelOption } from "../runtime-types";
+import { DialogShell } from "./dialog-shell";
 
 const MIN_WIDTH = 78;
 const MAX_VISIBLE = 12;
@@ -201,7 +202,7 @@ export function ModelPicker(props: ModelPickerProps) {
   };
 
   return (
-    <box flexDirection="column" border={true} title="选择模型" bottomTitle={hint()} width={width()} height={height()}>
+    <DialogShell title="选择模型" hint={hint()} width={width()} height={height()}>
       <text fg={theme.color("muted")}>
         {`搜索: ${query() || "输入过滤…"}    分组: ${groups().map((g) => (g === group() ? `[${g}]` : g)).join(" ")}`}
       </text>
@@ -226,6 +227,6 @@ export function ModelPicker(props: ModelPickerProps) {
       <Show when={(selected()?.effort?.length ?? 0) > 0}>
         <text fg={theme.color("thinking")}>{`  思考强度: ← ${activeEffortLabel(selected()!)} →`}</text>
       </Show>
-    </box>
+    </DialogShell>
   );
 }

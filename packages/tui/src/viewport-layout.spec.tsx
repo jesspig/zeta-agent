@@ -142,7 +142,18 @@ describe("T-02 视口布局重构", () => {
   });
 
   test("RED-6 ZetaApp 提供 source 时富消息列表仍渲染于 transcript 上层", async () => {
-    const source = { subscribe: () => () => {} };
+    const listeners = new Set<(event: import("@zeta-agent/agent").AgentEvent) => void>();
+    const source = {
+      subscribe(listener: (event: import("@zeta-agent/agent").AgentEvent) => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    };
+    const emit = (event: import("@zeta-agent/agent").AgentEvent) => {
+      for (const listener of [...listeners]) listener(event);
+    };
     const setup = await testRender(
       () => (
         <ZetaApp title="zeta" messages={[]} source={source} onPush={() => {}} onExit={() => {}} />
@@ -150,9 +161,15 @@ describe("T-02 视口布局重构", () => {
       { width: 40, height: 14 },
     );
     try {
-      await setup.waitForFrame((frame) => frame.includes("New session started"));
+      // FR-01：空会话为首页路由；首条消息事件后切入会话页，消息行须位于 footer 之上。
+      const user = { role: "user" as const, content: "source-上层探针" };
+      emit({ type: "agent_start" });
+      emit({ type: "message_start", message: user });
+      emit({ type: "message_end", message: user });
+      emit({ type: "agent_end", messages: [user] });
+      await setup.waitForFrame((frame) => frame.includes("source-上层探针"));
       const frame = setup.captureCharFrame();
-      const idleRow = lineAt(frame, "New session started");
+      const idleRow = lineAt(frame, "source-上层探针");
       const footerRow = lineAt(frame, "ctx");
       expect(idleRow).toBeLessThan(footerRow);
     } finally {
