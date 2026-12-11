@@ -16,22 +16,22 @@ async function renderWordmark(width: number, height: number): Promise<string> {
   }
 }
 
-test("字标三档：宽 ≥44 双段并排占四行", async () => {
+test("字标三档：宽 ≥44 双段并排占七行", async () => {
   const frame = await renderWordmark(60, 20);
   expect(frame).toContain("█");
-  expect(nonEmptyRows(frame)).toBe(4);
+  expect(nonEmptyRows(frame)).toBe(7);
 });
 
-test("字标三档：宽 22–43 上下叠排占八行", async () => {
+test("字标三档：宽 22–43 上下叠排占十四行", async () => {
   const frame = await renderWordmark(30, 24);
   expect(frame).toContain("█");
-  expect(nonEmptyRows(frame)).toBe(8);
+  expect(nonEmptyRows(frame)).toBe(14);
 });
 
-test("字标三档：宽小于 22 只显后段四行", async () => {
+test("字标三档：宽小于 22 只显后段七行", async () => {
   const frame = await renderWordmark(18, 20);
   expect(frame).toContain("█");
-  expect(nonEmptyRows(frame)).toBe(4);
+  expect(nonEmptyRows(frame)).toBe(7);
 });
 
 test("字标三档：高小于 12 隐藏", async () => {
