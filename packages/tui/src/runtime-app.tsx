@@ -4,15 +4,21 @@ import { ApprovalOverlay } from "./approval-ui";
 import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
+import { TabBar, TabContextMenu, type TabContextMenuProps } from "./components/tab-bar";
+import { Sidebar } from "./components/sidebar";
+import { RightPanel } from "./components/right-panel";
+import { HelpOverlay } from "./components/help-overlay";
+import { FooterHints, WhichKey, type WhichKeyProps } from "./components/hint-bar";
+import { createNavigationController } from "./navigation-controller";
 import type { SelectOption } from "./components/selectors/selectors";
 import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
 import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
 import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
-import { createReactiveKeymap } from "./keymap";
+import { createCommandRegistry, createReactiveKeymap, resolveKittyCombo } from "./keymap";
 import { BUILTIN_SLASH_COMMANDS, createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
-import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
+import { messageLine, EDITOR_HELP_KEYS, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
@@ -235,12 +241,26 @@ export function ZetaApp(props: ZetaAppProps) {
     return accepted;
   };
 
-  const keymap = createReactiveKeymap();
-  createEffect(() => {
-    keymap.setBindings(props.keyBindings ?? []);
+  const navigation = createNavigationController({
+    width: () => dimensions().width,
+    height: () => dimensions().height,
+    isHome,
+    sessionKey: () => `session-${sessionEpoch()}`,
+    sessionTitle: () => `会话 ${sessionEpoch() + 1}`,
+    cwd: () => props.cwd,
+    connectionOpen: () => props.connection?.url !== undefined,
+    exitEnabled: () => editorText().trim().length === 0,
+    onExit: () => props.onExit(),
+    onNewSession: () => { void submit("/new"); },
+    onOpenModel: () => setSelectorOpen("model"),
+    onOpenTheme: () => setSelectorOpen("theme"),
+    onOpenHelp: () => setHelpOpen(true),
+    onOpenPalette: () => setPaletteOpen((open) => !open),
+    onHome: () => setRoute("home"),
+    onSession: () => setRoute("session"),
+    copyText: (text) => { process.stdout.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`); },
   });
-
-  const commandDeps: ZetaCommandDeps = {
+  const zetaDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,
     submitNewSession: () => { void submit("/new"); },
@@ -248,7 +268,12 @@ export function ZetaApp(props: ZetaAppProps) {
     openThemeSelector: () => setSelectorOpen("theme"),
     openHelp: () => setHelpOpen(true),
   };
-  const commands = createZetaCommands(commandDeps);
+  const legacyCommands = createZetaCommands(zetaDeps);
+  const commands = createCommandRegistry([...legacyCommands.list(), ...navigation.feature.tuiCommands]);
+  const keymap = createReactiveKeymap();
+  createEffect(() => {
+    keymap.setBindings([...(props.keyBindings ?? []), ...navigation.feature.bindings]);
+  });
 
   useKeyboard(createRootKeyHandler({
     keymap, commands,
@@ -263,6 +288,11 @@ export function ZetaApp(props: ZetaAppProps) {
     isOverlayOpen: () => overlayOpen(),
   }));
 
+  useKeyboard((key) => {
+    if (key.eventType === "release") return;
+    navigation.noteKey(resolveKittyCombo(key));
+  });
+
   return (
     <>
       { }
@@ -272,6 +302,9 @@ export function ZetaApp(props: ZetaAppProps) {
       <box flexDirection="column" width="100%" flexGrow={1} minHeight={0}>
       <box flexDirection="row" width="100%" flexGrow={homeCentered() ? undefined : 1} height={homeCentered() ? "62%" : undefined} minHeight={0}>
         <box flexGrow={1} minWidth={0} flexDirection="column">
+      <Show when={navigation.panelState().presentation !== "fullscreen"}>
+        <TabBar {...navigation.tabBarProps()} />
+      </Show>
       <ViewportLayout
         transcript={
           <box flexDirection="column" flexGrow={1}>
@@ -368,6 +401,9 @@ export function ZetaApp(props: ZetaAppProps) {
               </Show>
               </Show>
             </BoundSlot>
+            <Show when={!isHome() && dimensions().width >= 80}>
+              <FooterHints hints={navigation.footerHints()} width={dimensions().width} />
+            </Show>
             <BoundSlot name="footer" mode="replace">
               <Show
                 when={isHome()}
@@ -393,6 +429,8 @@ export function ZetaApp(props: ZetaAppProps) {
         }
       />
         </box>
+        <Sidebar {...navigation.sidebarProps()} />
+        <RightPanel {...navigation.rightPanelProps()} />
       </box>
       </box>
       <BoundSlot name="overlay" mode="replace">
@@ -432,14 +470,20 @@ export function ZetaApp(props: ZetaAppProps) {
           />
         </Show>
         <Show when={helpOpen()}>
-          <HelpOverlay onClose={() => setHelpOpen(false)} />
+          <HelpOverlay sections={navigation.helpSections()} editorKeys={EDITOR_HELP_KEYS} onClose={() => setHelpOpen(false)} />
+        </Show>
+        <Show when={navigation.tabMenuProps()}>
+          {(menu: () => TabContextMenuProps) => <TabContextMenu {...menu()} />}
+        </Show>
+        <Show when={navigation.whichKeyProps()}>
+          {(pending: () => WhichKeyProps) => <WhichKey {...pending()} />}
         </Show>
         <Show when={paletteOpen()}>
           <CommandPaletteView
-            commands={paletteCommands()}
+            commands={navigation.paletteCommands(paletteCommands())}
             onRun={(command: Command) => {
               setPaletteOpen(false);
-              submit(`/${command.id}`);
+              if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`);
             }}
             onCancel={() => setPaletteOpen(false)}
           />

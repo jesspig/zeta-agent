@@ -2,7 +2,6 @@ import { useTerminalDimensions } from "@opentui/solid";
 import { For, Show, createSignal } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
 import type { EditorHandle, PromptPart, ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
-import { DialogShell } from "./components/dialog-shell";
 import { atLeastWidth, truncateToWidth } from "./display-width";
 import { abbreviateFooterPath, truncateWithGap } from "./components/footer";
 import { Wordmark } from "./components/wordmark";
@@ -84,32 +83,22 @@ export function ZetaFrame(props: ZetaFrameProps) {
   );
 }
 
-const HELP_TEXT: readonly string[] = [
-  "快捷键",
-  "  Enter        提交（Shift+Enter 换行）",
-  "  Alt+Enter    排队 follow-up（下一轮消费）",
-  "  Ctrl+Shift+C 复制输入到系统剪贴板",
-  "  Alt+Up       取回最早一条 follow-up",
-  "  Esc          中止当前运行",
-  "  Ctrl+C       清空输入",
-  "  Ctrl+D       退出（输入为空时）",
-  "  Ctrl+O       展开/折叠工具输出",
-  "  Ctrl+T       展开/折叠思考内容",
-  "  Ctrl+L       选择模型",
-  "  Ctrl+P       下一个模型",
-  "  Up/Down      浏览输入历史",
-  "  Tab          补全斜杠命令",
-  "  /            打开命令候选",
+export const EDITOR_HELP_KEYS: readonly string[] = [
+  "Enter        提交（Shift+Enter 换行）",
+  "Alt+Enter    排队 follow-up（下一轮消费）",
+  "Ctrl+Shift+C 复制输入到系统剪贴板",
+  "Alt+Up       取回最早一条 follow-up",
+  "Esc          中止当前运行",
+  "Ctrl+C       清空输入",
+  "Ctrl+D       退出（输入为空时）",
+  "Ctrl+O       展开/折叠工具输出",
+  "Ctrl+T       展开/折叠思考内容",
+  "Ctrl+L       选择模型",
+  "Ctrl+P       下一个模型",
+  "Up/Down      浏览输入历史",
+  "Tab          补全斜杠命令",
+  "/            打开命令候选",
 ];
-
-export function HelpOverlay(_props: { readonly onClose: () => void }) {
-  const theme = useTheme();
-  return (
-    <DialogShell title="快捷键" hint="Esc 关闭" kind="wide">
-      <For each={HELP_TEXT}>{(line) => <text fg={theme.color(line.startsWith("  ") ? "text" : "mdHeading")}>{line}</text>}</For>
-    </DialogShell>
-  );
-}
 
 export interface ZetaAppProps {
   readonly title: string;
