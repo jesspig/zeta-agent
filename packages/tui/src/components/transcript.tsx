@@ -6,6 +6,7 @@ import {
   applyTimelineEvent,
   createTimelineState,
   groupTimelineEntries,
+  mergeNotices,
   type TimelineDisplayEntry,
   type TimelineNoticeEntry,
   type TimelineState,
@@ -184,7 +185,7 @@ export function Transcript(props: TranscriptProps) {
   });
 
   const entries = createMemo(() => state().entries);
-  const displayEntries = createMemo(() => groupTimelineEntries(entries()));
+  const displayEntries = createMemo(() => groupTimelineEntries(mergeNotices(entries(), props.notices ?? [])));
   const hasConversation = createMemo(() => entries().length > 0);
   const width = createMemo(() => Math.max(20, dimensions().width));
   const viewport = createMemo(() => Math.max(1, dimensions().height));
@@ -319,7 +320,6 @@ export function Transcript(props: TranscriptProps) {
         >
           {(entry) => renderEntry(entry)}
         </VirtualList>
-        <For each={props.notices ?? []}>{(notice) => <Notice entry={notice} />}</For>
       </box>
       </scrollbox>
     </box>

@@ -59,12 +59,14 @@ export function ZetaApp(props: ZetaAppProps) {
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   const [editorText, setEditorText] = createSignal("");
+  const [timelineLength, setTimelineLength] = createSignal(0);
 
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
     onMount(() => {
       const off = signals.status.subscribe((value) => setStatus(value));
       const offTimeline = signals.timeline.subscribe((value) => {
+        setTimelineLength(value.entries.length);
         if (value.entries.length > 0) setRoute("session");
       });
       onCleanup(() => {
@@ -111,12 +113,16 @@ export function ZetaApp(props: ZetaAppProps) {
   };
 
   props.onPush((message) => {
-    setLines((current) => [...current, message]);
+    const stamped =
+      message.role === "notice" && message.atEntryIndex === undefined
+        ? { ...message, atEntryIndex: timelineLength() }
+        : message;
+    setLines((current) => [...current, stamped]);
     if (message.role !== "notice") setRoute("session");
   });
 
   const notify = (text: string): void => {
-    setLines((current) => [...current, { role: "notice", content: text }]);
+    setLines((current) => [...current, { role: "notice", content: text, atEntryIndex: timelineLength() }]);
   };
 
   const drafts = createDraftController({
@@ -296,6 +302,7 @@ export function ZetaApp(props: ZetaAppProps) {
                         id: `n${index}-${String(message.content)}`,
                         tone: "muted" as const,
                         text: String(message.content),
+                        atIndex: message.atEntryIndex,
                       }))}
                   />
                 )}
