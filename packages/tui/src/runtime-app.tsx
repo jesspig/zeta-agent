@@ -349,6 +349,7 @@ export function ZetaApp(props: ZetaAppProps) {
               <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
                     <ZetaEditor
                       commands={catalog()}
+                      fileSearch={props.fileSearch}
                       status={status()}
                       placeholders={[
                         "输入消息，/ 查看命令",

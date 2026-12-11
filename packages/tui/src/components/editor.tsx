@@ -1,17 +1,20 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import { useKeyboard, usePaste, useTerminalDimensions, useTimeline } from "@opentui/solid";
+import { useKeyboard, usePaste, useTerminalDimensions } from "@opentui/solid";
 import { useOsc } from "../osc-context";
 import { foldBracketedPaste, graphemeSafeTruncate, killRing, undoStack } from "../paste";
+import { filterSlashCommands, slashQuery, type SlashCommand } from "../slash";
 import {
-  applySlashCommand,
-  filterSlashCommands,
-  slashCommandDescription,
-  slashCommandLabel,
-  slashQuery,
-  type SlashCommand,
-} from "../slash";
+  applyMentionCandidate,
+  filterFileCandidates,
+  findMentionTrigger,
+  toCommandCandidate,
+  toFileCandidate,
+  type CandidateItem,
+  type FileCandidate,
+  type FileSearchFn,
+} from "../candidates";
 import { useTheme } from "../theme-context";
-import { SPINNER_FRAME_MS, SPINNER_FRAMES } from "./loader";
+import { EditorBorder } from "./editor-border";
 import { createEditorState, resolveSubmitMode } from "./editor-state";
 import { truncateWithGap } from "./footer";
 import type { EditorHandle, SubmitMode } from "./editor-state";
@@ -32,6 +35,8 @@ interface ZetaEditorProps {
   readonly metaLabel?: string;
   /** 斜杠命令候选来源；缺省时不显示候选列表。 */
   readonly commands?: readonly SlashCommand[];
+  /** 文件补全搜索（IF-05）；缺省时 @ 触发但候选为空态。 */
+  readonly fileSearch?: FileSearchFn;
   /** 工作状态：在顶边框内显示 spinner 与标签。 */
   readonly status?: "idle" | "streaming" | "tool";
   /** 文本变化回调（用于外部感知是否为空等）。 */
@@ -52,43 +57,6 @@ interface TextAreaLike {
   gotoBufferEnd?(): void;
   logicalCursor: { readonly row: number; readonly col: number };
 }
-
-/** 编辑器顶边框：空闲时是一条横线；工作时内嵌 spinner 与状态文案。 */
-function EditorBorder(props: { readonly status: "idle" | "streaming" | "tool"; readonly width: number }) {
-  const theme = useTheme();
-  const [frame, setFrame] = createSignal<string>(SPINNER_FRAMES[0]);
-  const timeline = useTimeline({ duration: 800, loop: true, autoplay: true });
-  onMount(() => {
-    for (let index = 0; index < SPINNER_FRAMES.length; index += 1) {
-      timeline.call(() => setFrame(SPINNER_FRAMES[index] ?? SPINNER_FRAMES[0]), index * SPINNER_FRAME_MS);
-    }
-  });
-  createEffect(() => {
-    if (props.status === "idle") timeline.pause();
-    else timeline.play();
-  });
-  onCleanup(() => timeline.pause());
-
-  const label = () => {
-    if (props.status === "tool") return "Running tool";
-    if (props.status === "streaming") return "Working";
-    return "";
-  };
-  const prefix = () => (label().length > 0 ? `── ${frame()} ${label()} ` : "");
-  const remainder = () => Math.max(0, props.width - prefix().length);
-  return (
-    <box height={1}>
-      <Show when={label().length > 0} fallback={<text fg={theme.color("borderMuted")}>{"─".repeat(props.width)}</text>}>
-        <text>
-          <span style={{ fg: theme.color("borderMuted") }}>{"── "}</span>
-          <span style={{ fg: theme.color("spinner") }}>{`${frame()} ${label()}`}</span>
-          <span style={{ fg: theme.color("borderMuted") }}>{` ${"─".repeat(Math.max(0, remainder() - 1))}`}</span>
-        </text>
-      </Show>
-    </box>
-  );
-}
-
 /**
  * 生产编辑器：Textarea 承载文本与光标，外部状态承载历史/kill-ring/paste。
  * 斜杠命令候选在底边框之下展开（与目标终端 UI 一致），↑/↓ 选择、Tab/Enter 应用、Esc 关闭。
@@ -142,9 +110,38 @@ export function ZetaEditor(props: ZetaEditorProps) {
     return filterSlashCommands(commands(), current.prefix);
   });
 
+  const [fileResults, setFileResults] = createSignal<readonly FileCandidate[]>([]);
+  const mention = createMemo(() => findMentionTrigger(text()));
+  const menuItems = createMemo<readonly CandidateItem[]>(() => {
+    if (mention() !== null && query() === null) return fileResults().map(toFileCandidate);
+    return filtered().map(toCommandCandidate);
+  });
+  let mentionSeq = 0;
+  createEffect(() => {
+    const trigger = mention();
+    const search = props.fileSearch;
+    if (trigger === null || search === undefined) {
+      setFileResults([]);
+      return;
+    }
+    const id = ++mentionSeq;
+    void Promise.resolve(search(trigger.query))
+      .then((found) => {
+        if (id === mentionSeq) setFileResults(filterFileCandidates(found, trigger.query));
+      })
+      .catch(() => {
+        if (id === mentionSeq) setFileResults([]);
+      });
+  });
+
   const syncText = (next: string): void => {
     setText(next);
     props.onChange?.(next);
+    if (findMentionTrigger(next) !== null && slashQuery(next) === null) {
+      setMenuOpen(true);
+      setSelected(0);
+      return;
+    }
     const current = slashQuery(next);
     if (current === null || commands().length === 0) {
       setMenuOpen(false);
@@ -200,13 +197,20 @@ export function ZetaEditor(props: ZetaEditorProps) {
   };
 
   const applySelected = (submitAfter: boolean): boolean => {
-    const items = filtered();
-    const item = items[selected()];
+    const item = menuItems()[selected()];
     if (item === undefined) return false;
-    if (submitAfter) {
-      submitWithMode("steer", `/${item.name}`);
+    const trigger = mention();
+    if (trigger !== null && query() === null) {
+      setAreaText(
+        applyMentionCandidate(text(), trigger, {
+          path: item.id.slice(1),
+          kind: item.kind === "directory" ? "directory" : "file",
+        }),
+      );
+    } else if (submitAfter) {
+      submitWithMode("steer", item.id);
     } else {
-      setAreaText(applySlashCommand(item));
+      setAreaText(`${item.id} `);
     }
     setMenuOpen(false);
     return true;
@@ -234,7 +238,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
       if (key.name === "up") {
         consume(key);
         setSelected((index) => {
-          const size = filtered().length;
+          const size = menuItems().length;
           if (size === 0) return 0;
           return (index - 1 + size) % size;
         });
@@ -243,7 +247,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
       if (key.name === "down") {
         consume(key);
         setSelected((index) => {
-          const size = filtered().length;
+          const size = menuItems().length;
           if (size === 0) return 0;
           return (index + 1) % size;
         });
@@ -369,9 +373,9 @@ export function ZetaEditor(props: ZetaEditorProps) {
     insert(folded.text);
   });
 
-  const commandRow = (item: SlashCommand, index: number) => {
-    const primary = slashCommandLabel(item);
-    const description = slashCommandDescription(item);
+  const commandRow = (item: CandidateItem, index: number) => {
+    const primary = item.primary;
+    const description = item.description;
     const isSelected = index === selected();
     const prefix = isSelected ? "→ " : "  ";
     if (description === undefined || width() <= 40) {
@@ -389,7 +393,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
   };
 
   const visibleCommands = createMemo(() => {
-    const items = filtered();
+    const items = menuItems();
     if (items.length <= MAX_VISIBLE_COMMANDS) {
       return { items, offset: 0 };
     }
@@ -437,7 +441,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
           <text fg={theme.color("muted")}>{metaText()}</text>
         </box>
       </Show>
-      <Show when={menuOpen() && filtered().length > 0}>
+      <Show when={menuOpen() && menuItems().length > 0}>
         <box flexDirection="column">
           <For each={visibleCommands().items}>
             {(item, index) => {
@@ -456,9 +460,9 @@ export function ZetaEditor(props: ZetaEditorProps) {
               );
             }}
           </For>
-          <Show when={filtered().length > MAX_VISIBLE_COMMANDS}>
+          <Show when={menuItems().length > MAX_VISIBLE_COMMANDS}>
             <text fg={theme.color("muted")}>
-              {`  (${selected() + 1}/${filtered().length})`}
+              {`  (${selected() + 1}/${menuItems().length})`}
             </text>
           </Show>
         </box>

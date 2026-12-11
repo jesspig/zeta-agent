@@ -8,6 +8,9 @@ import type { ZetaNativeSlots } from "./slots-native";
 import type { SlashCommand } from "./slash";
 import type { SubmitMode } from "./components/editor";
 import type { AgentUsageTelemetry } from "./telemetry-types";
+import type { FileSearchFn } from "./candidates";
+
+export type { FileCandidate, FileSearchFn } from "./candidates";
 
 export interface RuntimeMessage {
   readonly role: string;
@@ -75,6 +78,8 @@ export interface RuntimeTuiOptions {
   /** /new：宿主执行真实会话替换；未提供时保持旧的纯视图行为。 */
   readonly onNewSession?: () => void | Promise<void>;
   readonly resources?: RuntimeResources;
+  /** 文件补全搜索（IF-05）；缺省时 @ 菜单为空态。 */
+  readonly fileSearch?: FileSearchFn;
   /** 真实遥测（token/成本/分支/会话）：运行时从事件源补齐 token，再交给 footer。 */
   readonly telemetry?: AgentUsageTelemetry;
   /** 注入可替换渲染后端：注入后由它接管终端输入/尺寸/剪贴板，不再创建默认原生渲染器。 */

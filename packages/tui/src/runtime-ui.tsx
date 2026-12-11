@@ -8,6 +8,7 @@ import { truncateWithGap } from "./components/footer";
 import { Wordmark } from "./components/wordmark";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
+import type { FileSearchFn } from "./candidates";
 import type { EventSource } from "./signal";
 import type { SlashCommand } from "./slash";
 import type { SolidPlugin, ZetaNativeSlots } from "./slots-native";
@@ -127,6 +128,8 @@ export interface ZetaAppProps {
   readonly onModelChange?: (model: string) => void;
   readonly provider?: string;
   readonly resources?: TranscriptResources;
+  /** 文件补全搜索（IF-05）；缺省时 @ 菜单为空态。 */
+  readonly fileSearch?: FileSearchFn;
   readonly theme?: TuiThemeName;
   /** 连接回调：宿主设置连接并异步拉取模型列表。 */
   readonly onConnect?: (url: string, key: string) => void;
