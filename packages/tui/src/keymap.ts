@@ -189,7 +189,6 @@ export interface RuntimeKeymapOptions {
  */
 export const DEFAULT_LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze([
   { combo: "leader+q", action: "app.exit", layer: "app" },
-  { combo: "leader+b", action: "sidebar.toggle", layer: "app" },
   { combo: "leader+n", action: "session.new", layer: "app" },
   { combo: "leader+m", action: "model.list", layer: "app" },
   { combo: "leader+t", action: "theme.switch", layer: "app" },

@@ -15,7 +15,7 @@ test("领导键规范化：leader 前缀保留且第二键归一", () => {
 test("领导键序列：窗口内第二键命中默认动作", () => {
   const keymap = createReactiveKeymap();
   expect(keymap.feed("ctrl+x", 1000)).toEqual({ consumed: true });
-  expect(keymap.feed("b", 1500)).toEqual({ consumed: true, action: "sidebar.toggle" });
+  expect(keymap.feed("m", 1500)).toEqual({ consumed: true, action: "model.list" });
   expect(keymap.resolve("leader+q")?.action).toBe("app.exit");
 });
 

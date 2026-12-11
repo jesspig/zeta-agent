@@ -6,7 +6,6 @@ import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
 import type { SelectOption } from "./components/selectors/selectors";
 import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
-import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
 import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
 import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
@@ -58,10 +57,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const isHome = () => route() === "home";
   const draftKey = () => (isHome() ? "home" : `session-${sessionEpoch()}`);
-  // 侧边栏：宽 42 列，窄于 82 列时自动隐藏，开关状态仅内存、切换不卸载编辑器故草稿保留。
   const dimensions = useTerminalDimensions();
-  const [sidebarOpen, setSidebarOpen] = createSignal(true);
-  const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   // 首页成组居中仅在纵向空间充足时启用，矮屏恢复全高布局避免英雄区被裁。
   const homeCentered = () => isHome() && dimensions().height >= 18;
   const [editorText, setEditorText] = createSignal("");
@@ -220,9 +216,6 @@ export function ZetaApp(props: ZetaAppProps) {
       case "connect":
         setSelectorOpen("connect");
         return true;
-      case "sidebar":
-        setSidebarOpen((open) => !open);
-        return true;
       case "stash": drafts.stashCurrent(); return true;
       case "stash-pop": drafts.popStash(); return true;
       case "stash-list": drafts.openStashList(); return true;
@@ -262,7 +255,6 @@ export function ZetaApp(props: ZetaAppProps) {
   const commandDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,
-    toggleSidebar: () => setSidebarOpen((open) => !open),
     submitNewSession: () => { void submit("/new"); },
     openModelSelector: () => setSelectorOpen("model"),
     openThemeSelector: () => setSelectorOpen("theme"),
@@ -415,26 +407,6 @@ export function ZetaApp(props: ZetaAppProps) {
         }
       />
         </box>
-        <Show when={sidebarVisible()}>
-          <SessionSidebar
-            title={props.title}
-            content={(
-              <BoundSlot name="sidebar" mode="replace">
-                <SidebarRows
-                  modelLabel={modelLabel()}
-                  provider={props.provider}
-                  cwd={props.cwd}
-                  messageCount={lines().length}
-                />
-              </BoundSlot>
-            )}
-            footer={(
-              <BoundSlot name="sidebarFooter" mode="replace">
-                <text fg={theme.color("muted")}>{`状态 ${status()}`}</text>
-              </BoundSlot>
-            )}
-          />
-        </Show>
       </box>
       </box>
       <BoundSlot name="overlay" mode="replace">
@@ -481,10 +453,6 @@ export function ZetaApp(props: ZetaAppProps) {
             commands={paletteCommands()}
             onRun={(command: Command) => {
               setPaletteOpen(false);
-              if (command.id === "sidebar") {
-                setSidebarOpen((open) => !open);
-                return;
-              }
               submit(`/${command.id}`);
             }}
             onCancel={() => setPaletteOpen(false)}

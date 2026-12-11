@@ -17,7 +17,6 @@ export const BUILTIN_SLASH_COMMANDS: readonly SlashCommand[] = Object.freeze([
   { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
   { name: "settings", description: "打开设置" },
   { name: "connect", description: "设置 API 并拉取模型列表" },
-  { name: "sidebar", description: "切换侧边栏" },
   { name: "stash", description: "暂存当前草稿" },
   { name: "stash-pop", description: "取回最近暂存" },
   { name: "stash-list", description: "列出暂存草稿" },
@@ -131,14 +130,13 @@ export function createRootKeyHandler(deps: RootKeyHandlerDeps) {
 export interface ZetaCommandDeps {
   readonly onExit: () => void;
   readonly exitEnabled: () => boolean;
-  readonly toggleSidebar: () => void;
   readonly submitNewSession: () => void;
   readonly openModelSelector: () => void;
   readonly openThemeSelector: () => void;
   readonly openHelp: () => void;
 }
 
-/** 本仓界面命令注册表（IF-04）：退出、侧边栏、新建会话、模型、主题与帮助，前五项均有默认领导键序列。 */
+/** 本仓界面命令注册表（IF-04）：退出、新建会话、模型、主题与帮助，均有默认领导键序列。 */
 export function createZetaCommands(deps: ZetaCommandDeps): CommandRegistry {
   return createCommandRegistry([
     {
@@ -147,12 +145,6 @@ export function createZetaCommands(deps: ZetaCommandDeps): CommandRegistry {
       group: "应用",
       enabled: deps.exitEnabled,
       run: deps.onExit,
-    },
-    {
-      id: "sidebar.toggle",
-      title: "切换侧边栏",
-      group: "界面",
-      run: deps.toggleSidebar,
     },
     {
       id: "session.new",
