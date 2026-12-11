@@ -68,7 +68,7 @@ function thinkingFromMessage(message: AgentMessage): string | null {
   return text.length > 0 ? text : null;
 }
 
-export function createAgentSignals(source: EventSource): AgentSignals {
+export function createAgentSignals(source: EventSource, initialTimeline?: TimelineState): AgentSignals {
   const messages = createSignal<readonly AgentMessage[]>([]);
   const streaming = createSignal<AgentMessage | null>(null);
   const pendingTools = createSignal<ReadonlySet<string>>(new Set<string>());
@@ -78,7 +78,7 @@ export function createAgentSignals(source: EventSource): AgentSignals {
   const completedTools = createSignal<readonly ToolResultMessage[]>([]);
   const statusMessage = createSignal<StatusMessage>(null);
   const runError = createSignal<{ readonly code: string; readonly message: string } | null>(null);
-  const timeline = createSignal<TimelineState>(createTimelineState());
+  const timeline = createSignal<TimelineState>(initialTimeline ?? createTimelineState());
 
   const dispose = source.subscribe((event) => {
     timeline.set(applyTimelineEvent(timeline(), event));

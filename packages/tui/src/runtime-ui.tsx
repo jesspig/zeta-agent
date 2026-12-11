@@ -1,13 +1,14 @@
 import { useTerminalDimensions } from "@opentui/solid";
 import { For, Show, createSignal } from "solid-js";
 import type { ApprovalUiChannel } from "./approval-ui";
-import type { EditorHandle, SubmitMode } from "./components/editor";
+import type { EditorHandle, PromptPart, ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
 import { DialogShell } from "./components/dialog-shell";
 import { atLeastWidth, truncateToWidth } from "./display-width";
 import { truncateWithGap } from "./components/footer";
 import { Wordmark } from "./components/wordmark";
 import type { TranscriptResources } from "./components/transcript";
 import type { RuntimeMessage, RuntimeModelOption, TuiThemeName } from "./runtime-types";
+import type { FileSearchFn } from "./candidates";
 import type { EventSource } from "./signal";
 import type { SlashCommand } from "./slash";
 import type { SolidPlugin, ZetaNativeSlots } from "./slots-native";
@@ -114,6 +115,10 @@ export interface ZetaAppProps {
   readonly onPush: (sink: (message: RuntimeMessage) => void) => void;
   readonly onSubmit?: (text: string, mode?: SubmitMode) => boolean | void | Promise<boolean | void>;
   readonly onSubmitError?: (error: unknown) => void;
+  readonly onShellCommand?: ShellCommandFn;
+  readonly onShellResult?: (command: string, result: ShellRunResult) => void;
+  readonly onSubmitParts?: (parts: readonly PromptPart[], mode: SubmitMode) => boolean | void | Promise<boolean | void>;
+  readonly onAttachmentDegraded?: (count: number) => void;
   readonly onEditorHandle?: (handle: EditorHandle) => void;
   readonly onExit: () => void;
   readonly onAbort?: () => void;
@@ -127,6 +132,8 @@ export interface ZetaAppProps {
   readonly onModelChange?: (model: string) => void;
   readonly provider?: string;
   readonly resources?: TranscriptResources;
+  /** 文件补全搜索（IF-05）；缺省时 @ 菜单为空态。 */
+  readonly fileSearch?: FileSearchFn;
   readonly theme?: TuiThemeName;
   /** 连接回调：宿主设置连接并异步拉取模型列表。 */
   readonly onConnect?: (url: string, key: string) => void;

@@ -50,6 +50,64 @@ export type TimelineEntry =
   | TimelineToolEntry
   | TimelineNoticeEntry;
 
+/**
+ * 工具组行（显示投影）：连续两条以上工具条目合并为一组的摘要行，
+ * 子条目原样保留在 tools 中供展开呈现；原始时间线条目不变。
+ */
+export interface TimelineToolGroupEntry {
+  readonly kind: "tool-group";
+  readonly id: string;
+  readonly toolIds: readonly string[];
+  readonly tools: readonly TimelineToolEntry[];
+  /** 按首次出现顺序聚合的工具名与计数，如 `read ×2 · grep ×1`。 */
+  readonly label: string;
+  readonly count: number;
+  readonly durationMs: number;
+  readonly hasError: boolean;
+  readonly running: boolean;
+}
+
+export type TimelineDisplayEntry = TimelineEntry | TimelineToolGroupEntry;
+
+/** 把连续工具条目投影为组行：单条工具保持原样，非工具条目打断分组；分组返回新数组不改源条目。 */
+export function groupTimelineEntries(
+  entries: readonly TimelineEntry[],
+): readonly TimelineDisplayEntry[] {
+  const out: TimelineDisplayEntry[] = [];
+  let run: TimelineToolEntry[] = [];
+  const flush = (): void => {
+    if (run.length === 0) return;
+    if (run.length === 1) {
+      out.push(run[0]!);
+    } else {
+      const counts = new Map<string, number>();
+      for (const tool of run) counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
+      const label = [...counts.entries()].map(([name, n]) => `${name} ×${n}`).join(" · ");
+      out.push({
+        kind: "tool-group",
+        id: `group-${run[0]!.id}`,
+        toolIds: run.map((tool) => tool.id),
+        tools: [...run],
+        label,
+        count: run.length,
+        durationMs: run.reduce((sum, tool) => sum + (tool.durationMs ?? 0), 0),
+        hasError: run.some((tool) => tool.status === "error"),
+        running: run.some((tool) => tool.status === "running"),
+      });
+    }
+    run = [];
+  };
+  for (const entry of entries) {
+    if (entry.kind === "tool") run.push(entry);
+    else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
+}
+
 export interface TimelineState {
   readonly entries: readonly TimelineEntry[];
   readonly status: TimelineStatus;

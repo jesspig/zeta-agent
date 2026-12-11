@@ -6,6 +6,7 @@ import {
 } from "@zeta-agent/agent";
 import { useKeyboard } from "@opentui/solid";
 import { createSignal, Show, type Accessor } from "solid-js";
+import { useTheme } from "./theme-context";
 
 export type { ApprovalChannel, ApprovalRequest, ApprovalReply, ApprovalState };
 
@@ -56,8 +57,12 @@ export function createApprovalUiChannel(): ApprovalUiChannel {
 /** 与 headless/RPC 共用 control-plane 的唯一 broker 工厂，避免另建审批路径。 */
 export { createSharedApproval } from "@zeta-agent/agent";
 
-/** 审批覆盖层：Y 允许一次、N 拒绝；键盘事件经 OpenTUI 安全解析。 */
+/**
+ * 权限条（停靠区替换形态）：待审批时整条替换编辑器，Y 允许一次、N 拒绝；
+ * 键盘事件由本组件在挂载期间独占处理，处理完毕后编辑器恢复（含草稿）。
+ */
 export function ApprovalOverlay(props: { readonly channel: ApprovalUiChannel }) {
+  const theme = useTheme();
   useKeyboard((key) => {
     if (key.eventType === "release" || props.channel.pending() === undefined) return;
     if (key.name === "y") {
@@ -75,9 +80,17 @@ export function ApprovalOverlay(props: { readonly channel: ApprovalUiChannel }) 
   return (
     <Show when={props.channel.pending()}>
       {(request: () => ApprovalRequest) => (
-        <box position="absolute" top={0} right={0} border={true} title="审批">
-          <text>{`工具 ${request().tool}：${request().reason ?? "需要确认"}`}</text>
-          <text>[Y] 允许一次  [N] 拒绝</text>
+        <box
+          flexDirection="column"
+          border={true}
+          borderColor={theme.color("borderAccent")}
+          backgroundColor={theme.color("bgAction")}
+          paddingLeft={1}
+          paddingRight={1}
+        >
+          <text fg={theme.color("text")}>{`需要确认：工具 ${request().tool}`}</text>
+          <text fg={theme.color("muted")}>{request().reason ?? "此操作需要你的确认"}</text>
+          <text fg={theme.color("muted")}>[Y] 允许一次  [N] 拒绝</text>
         </box>
       )}
     </Show>

@@ -6,8 +6,15 @@ import type { AgentSignals, EventSource } from "./signal";
 import type { SolidPlugin } from "./slots-native";
 import type { ZetaNativeSlots } from "./slots-native";
 import type { SlashCommand } from "./slash";
-import type { SubmitMode } from "./components/editor";
+import type { ShellCommandFn, ShellRunResult, SubmitMode } from "./components/editor";
+
+export type { ShellCommandFn, ShellRunResult };
 import type { AgentUsageTelemetry } from "./telemetry-types";
+import type { FileSearchFn } from "./candidates";
+import type { PromptPart } from "./components/editor";
+
+export type { FileCandidate, FileSearchFn } from "./candidates";
+export type { PromptPart };
 
 export interface RuntimeMessage {
   readonly role: string;
@@ -48,6 +55,13 @@ export interface RuntimeTuiOptions {
   /** Esc：中止当前运行。 */
   readonly onAbort?: () => void;
   readonly source?: EventSource;
+  /** Shell 模式执行回调（IF-06）；缺省时由 CLI 默认实现接管，测试可注入桩。 */
+  readonly onShellCommand?: ShellCommandFn;
+  /** Shell 结果回显回调；缺省时由界面以通知条目呈现执行结果。 */
+  readonly onShellResult?: (command: string, result: ShellRunResult) => void;
+  /** 部件提交回调（IF-07）；缺省时附件降级为文本引用（通道不支持原生识图期间的默认路径）。 */
+  readonly onSubmitParts?: (parts: readonly PromptPart[], mode: SubmitMode) => boolean | void | Promise<boolean | void>;
+  readonly onAttachmentDegraded?: (count: number) => void;
   /** 非本地命令的兜底处理（以 "/" 开头）。 */
   readonly commands?: CommandHandler;
   /** 本地命令未命中时的处理器。 */
@@ -75,6 +89,8 @@ export interface RuntimeTuiOptions {
   /** /new：宿主执行真实会话替换；未提供时保持旧的纯视图行为。 */
   readonly onNewSession?: () => void | Promise<void>;
   readonly resources?: RuntimeResources;
+  /** 文件补全搜索（IF-05）；缺省时 @ 菜单为空态。 */
+  readonly fileSearch?: FileSearchFn;
   /** 真实遥测（token/成本/分支/会话）：运行时从事件源补齐 token，再交给 footer。 */
   readonly telemetry?: AgentUsageTelemetry;
   /** 注入可替换渲染后端：注入后由它接管终端输入/尺寸/剪贴板，不再创建默认原生渲染器。 */

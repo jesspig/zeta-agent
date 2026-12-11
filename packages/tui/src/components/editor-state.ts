@@ -7,6 +7,18 @@ export interface EditorHandle {
   value(): string;
   setValue(value: string): void;
   onKey(key: KeyEvent): boolean;
+  /** 以编程方式登记一张图片附件并在光标处插入筹码（宿主注入与测试缝）。 */
+  addImageAttachment?(mimeType: string, bytes: Uint8Array): void;
+  /** 当前附件登记表快照（草稿保存用）。 */
+  snapshotAttachments?(): readonly import("../attachments").ImageAttachment[];
+  /** 还原附件登记表（草稿恢复用；不改文本）。 */
+  restoreAttachments?(attachments: readonly import("../attachments").ImageAttachment[]): void;
+  /** 当前排队条目文本（按队序）。 */
+  queueEntries?(): readonly string[];
+  /** 按下标取回一条排队项并移出队列。 */
+  takeQueuedAt?(index: number): string | undefined;
+  /** 按下标撤销一条排队项（不进入编辑器）。 */
+  dropQueuedAt?(index: number): boolean;
 }
 
 /** T-08 提交语义：Enter=steer（当前轮），Alt/Option+Enter=follow-up（下一轮排队）。 */
@@ -32,6 +44,7 @@ export function enqueueFollowUp(text: string, id: number): FollowUpEntry {
 export interface FollowUpQueue {
   enqueue(text: string): void;
   take(): string | undefined;
+  removeAt(index: number): string | undefined;
   size(): number;
   entries(): readonly string[];
 }
@@ -42,6 +55,10 @@ export function createFollowUpQueue(): FollowUpQueue {
   return {
     enqueue(text) { items.push(text); },
     take() { return items.shift(); },
+    removeAt(index) {
+      if (index < 0 || index >= items.length) return undefined;
+      return items.splice(index, 1)[0];
+    },
     size() { return items.length; },
     entries() { return [...items]; },
   };
@@ -59,11 +76,11 @@ export function drainQueue(queue: FollowUpQueue): string[] {
 }
 
 /** 增强编辑器状态：历史上下翻、kill-ring、undo、bracketed paste 折叠、CJK 安全截断。 */
-export function createEditorState() {
+export function createEditorState(existingFollowUps?: FollowUpQueue) {
   const history = createHistory(100);
   const ring = killRing();
   const undo = undoStack();
-  const followUps = createFollowUpQueue();
+  const followUps = existingFollowUps ?? createFollowUpQueue();
   const [value, setValue] = createSignal("");
   const [pasted, setPasted] = createSignal(0);
 

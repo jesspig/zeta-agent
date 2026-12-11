@@ -1,17 +1,18 @@
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
-import type { ApprovalUiChannel } from "./approval-ui";
 import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
 import type { SelectOption } from "./components/selectors/selectors";
-import { SelectorOverlay, SELECTOR_TITLES, buildSelectorOptions, type SelectorKind } from "./components/selector-overlay";
+import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
 import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
-import { ZetaEditor, type SubmitMode } from "./components/editor";
+import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
+import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
-import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
+import { createReactiveKeymap } from "./keymap";
+import { BUILTIN_SLASH_COMMANDS, createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
 import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
@@ -33,6 +34,14 @@ export function ZetaApp(props: ZetaAppProps) {
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
   const [resetKey, setResetKey] = createSignal(0);
+  const [sessionEpoch, setSessionEpoch] = createSignal(0);
+  const [editorHandle, setEditorHandle] = createSignal<EditorHandle | undefined>(undefined);
+  const [editorMountSeq, setEditorMountSeq] = createSignal(0);
+  const [pendingRestore, setPendingRestore] = createSignal<DraftSnapshot | undefined>(undefined);
+  let seqAtApproval = -1;
+  const sharedFollowUps = createFollowUpQueue();
+  let degradedNotified = false;
+  const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
@@ -44,12 +53,12 @@ export function ZetaApp(props: ZetaAppProps) {
   // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const isHome = () => route() === "home";
+  const draftKey = () => (isHome() ? "home" : `session-${sessionEpoch()}`);
   // 侧边栏：宽 42 列，窄于 82 列时自动隐藏，开关状态仅内存、切换不卸载编辑器故草稿保留。
   const dimensions = useTerminalDimensions();
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const sidebarVisible = () => !isHome() && sidebarOpen() && dimensions().width >= 82;
   const [editorText, setEditorText] = createSignal("");
-  let lastCtrlC = 0;
 
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
@@ -67,19 +76,7 @@ export function ZetaApp(props: ZetaAppProps) {
   }
 
   const catalog = createMemo<readonly SlashCommand[]>(() => {
-    const builtin: SlashCommand[] = [
-      { name: "help", description: "显示帮助与快捷键" },
-      { name: "clear", description: "清空当前会话视图" },
-      { name: "new", description: "新建会话" },
-      { name: "model", description: "选择模型", argumentHint: "[model]" },
-      { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
-      { name: "settings", description: "打开设置" },
-      { name: "connect", description: "设置 API 并拉取模型列表" },
-      { name: "sidebar", description: "切换侧边栏" },
-      { name: "compact", description: "压缩会话上下文" },
-      { name: "export", description: "导出会话" },
-      { name: "quit", description: "退出" },
-    ];
+    const builtin = BUILTIN_SLASH_COMMANDS;
     const seen = new Set(builtin.map((command) => command.name));
     const extra = (props.commandCatalog ?? []).filter((command) => !seen.has(command.name));
     return [...builtin, ...extra];
@@ -90,8 +87,13 @@ export function ZetaApp(props: ZetaAppProps) {
     ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
   ];
   const modelLabel = () => props.currentModel ?? activeModel() ?? props.model;
-
   const handleSelectOption = (option: SelectOption) => {
+    const openedKind = selectorOpen();
+    if (openedKind === "stash" || openedKind === "queue") {
+      drafts.handleDialogSelect(openedKind, option.value);
+      setSelectorOpen(undefined);
+      return;
+    }
     if (option.value === "__connect__") {
       setSelectorOpen("connect");
       return;
@@ -117,6 +119,32 @@ export function ZetaApp(props: ZetaAppProps) {
     setLines((current) => [...current, { role: "notice", content: text }]);
   };
 
+  const drafts = createDraftController({
+    draftKey,
+    editorText: () => editorText(),
+    editorHandle: () => editorHandle(),
+    editorMountSeq: () => editorMountSeq(),
+    pendingRestore: () => pendingRestore(),
+    setPendingRestore: (s) => setPendingRestore(s),
+    notify,
+    openSelector: (kind) => setSelectorOpen(kind),
+  });
+  // 审批处理完毕后把保存的草稿还原到重挂载的编辑器（停靠区替换期间编辑器被卸载）：
+  // 若编辑器已在效应运行前重挂载则直接写入当前 handle，否则登记标志等下一次挂载。
+  createEffect(on(approvalPending, (now, prev) => {
+    if (now && !prev) seqAtApproval = editorMountSeq();
+    if (prev === true && !now) {
+      const snap = drafts.store.load(draftKey());
+      if (snap === undefined) return;
+      const h = editorHandle();
+      if (h !== undefined && editorMountSeq() > seqAtApproval) {
+        h.setValue(snap.text);
+        h.restoreAttachments?.(snap.attachments);
+      }
+      // 尚未重挂载时由 onHandle 的通用恢复在挂载微任务中落地同一快照。
+    }
+  }));
+
   const runLocalCommand = (input: string): boolean => {
     const trimmed = input.trim();
     const match = /^\/([A-Za-z0-9_-]+)(?::|\s+)?(.*)$/.exec(trimmed);
@@ -135,6 +163,7 @@ export function ZetaApp(props: ZetaAppProps) {
         // 视图总是清空；宿主回调负责清空真正的会话上下文（agent.reset）。
         setLines([]);
         setResetKey((value) => value + 1);
+        setSessionEpoch((value) => value + 1);
         if (props.onNewSession !== undefined) void props.onNewSession();
         notify("✓ New session started");
         return true;
@@ -173,6 +202,11 @@ export function ZetaApp(props: ZetaAppProps) {
       case "sidebar":
         setSidebarOpen((open) => !open);
         return true;
+      case "stash": drafts.stashCurrent(); return true;
+      case "stash-pop": drafts.popStash(); return true;
+      case "stash-list": drafts.openStashList(); return true;
+      case "queue": drafts.openQueue(); return true;
+      case "queue-drop": drafts.dropFirstQueued(); return true;
       default:
         return false;
     }
@@ -203,76 +237,30 @@ export function ZetaApp(props: ZetaAppProps) {
     keymap.setBindings(props.keyBindings ?? []);
   });
 
-  useKeyboard((key) => {
-    if (key.eventType === "release" || isImeCompositionKey(key)) return;
+  // 命令注册表（IF-04）：领导键序列动作与既有应用动作统一经此分发。
+  const commandDeps: ZetaCommandDeps = {
+    onExit: () => props.onExit(),
+    exitEnabled: () => editorText().trim().length === 0,
+    toggleSidebar: () => setSidebarOpen((open) => !open),
+    submitNewSession: () => { void submit("/new"); },
+    openModelSelector: () => setSelectorOpen("model"),
+    openThemeSelector: () => setSelectorOpen("theme"),
+    openHelp: () => setHelpOpen(true),
+  };
+  const commands = createZetaCommands(commandDeps);
 
-    // 与目标终端 UI 一致：Ctrl+C 清空输入；空输入下 500ms 内二次按下退出。
-    if (key.ctrl && key.name === "c") {
-      if (editorText().trim().length === 0) {
-        const now = Date.now();
-        if (now - lastCtrlC < 500) {
-          key.preventDefault();
-          key.stopPropagation();
-          props.onExit();
-          return;
-        }
-        lastCtrlC = now;
-      } else {
-        lastCtrlC = 0;
-      }
-    }
-    const action = keymap.resolve(resolveKittyCombo(key))?.action;
-    if (action === "exit") {
-      if (editorText().trim().length === 0) {
-        key.preventDefault();
-        key.stopPropagation();
-        props.onExit();
-      }
-      return;
-    }
-    if (action === "confirm") {
-      key.preventDefault();
-      key.stopPropagation();
-      setOverlayOpen((open) => !open);
-      return;
-    }
-    if (action === "palette") {
-      key.preventDefault();
-      key.stopPropagation();
-      setPaletteOpen((open) => !open);
-      return;
-    }
-    if (action === "abort") {
-      if (helpOpen()) {
-        key.preventDefault();
-        key.stopPropagation();
-        setHelpOpen(false);
-        return;
-      }
-      if (overlayOpen()) {
-        key.preventDefault();
-        key.stopPropagation();
-        setOverlayOpen(false);
-        return;
-      }
-      // 选择器/命令面板自行处理 Esc；编辑器负责关闭候选并触发 onAbort。
-      return;
-    }
-    if (overlayOpen() && (key.name === "return" || key.name === "enter")) {
-      key.preventDefault();
-      key.stopPropagation();
-      setOverlayOpen(false);
-      props.onExit();
-      return;
-    }
-    if (action === "model-selector") {
-      key.preventDefault();
-      key.stopPropagation();
-      setSelectorOpen((kind) => (kind === "model" ? undefined : "model"));
-      return;
-    }
-    // 连接对话框统一由 /connect 命令打开，不再占用 Ctrl+K。
-  });
+  useKeyboard(createRootKeyHandler({
+    keymap, commands,
+    editorText: () => editorText(),
+    onExit: () => props.onExit(),
+    toggleOverlay: () => setOverlayOpen((o) => !o),
+    togglePalette: () => setPaletteOpen((o) => !o),
+    toggleModelSelector: () => setSelectorOpen((k) => (k === "model" ? undefined : "model")),
+    closeHelp: () => setHelpOpen(false),
+    closeOverlay: () => setOverlayOpen(false),
+    isHelpOpen: () => helpOpen(),
+    isOverlayOpen: () => overlayOpen(),
+  }));
 
   return (
     <>
@@ -320,9 +308,12 @@ export function ZetaApp(props: ZetaAppProps) {
           <box width="100%" alignItems={isHome() ? "center" : "stretch"}>
             <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
             <BoundSlot name="editor" mode="replace">
+              <Show when={!approvalPending()} fallback={props.approvalUi !== undefined ? <ApprovalOverlay channel={props.approvalUi} /> : <text> </text>}>
               <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
                     <ZetaEditor
                       commands={catalog()}
+                      followUps={sharedFollowUps}
+                      fileSearch={props.fileSearch}
                       status={status()}
                       placeholders={[
                         "输入消息，/ 查看命令",
@@ -330,20 +321,50 @@ export function ZetaApp(props: ZetaAppProps) {
                         "帮我修复一个小问题",
                       ]}
                       metaLabel={
-                        [
-                          props.provider,
-                          modelLabel(),
-                          effort(),
-                        ]
+                        [props.provider, modelLabel(), effort()]
                           .filter((part) => part !== undefined && part.length > 0)
                           .join(" · ") || undefined
                       }
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
+                      onSubmitParts={props.onSubmitParts}
+                      onAttachmentDegraded={(count) => {
+                        if (props.onAttachmentDegraded !== undefined) props.onAttachmentDegraded(count);
+                        else if (!degradedNotified) {
+                          degradedNotified = true;
+                          notify("当前通道不支持直接识图，图片已转为引用");
+                        }
+                      }}
+                      onShellCommand={props.onShellCommand}
+                      onShellResult={(command, result) => {
+                        setRoute("session");
+                        if (props.onShellResult !== undefined) props.onShellResult(command, result);
+                        else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
                       onSubmitError={props.onSubmitError}
-                      onHandle={props.onEditorHandle}
+                      onHandle={(h) => {
+                        setEditorHandle(h);
+                        setEditorMountSeq((s) => s + 1);
+                        props.onEditorHandle?.(h);
+                        // 挂载后微任务补写：此时 textarea 已就绪，待还原快照与审批后草稿在此落地。
+                        queueMicrotask(() => {
+                          const pending = untrack(() => pendingRestore());
+                          if (pending !== undefined) {
+                            setPendingRestore(undefined);
+                            h.setValue(pending.text);
+                            h.restoreAttachments?.(pending.attachments);
+                            return;
+                          }
+                          // 通用恢复：编辑器重挂载后从草稿存储还原当前键快照，使对话框开关不丢草稿。
+                          const snap = drafts.store.load(draftKey());
+                          if (snap !== undefined && snap.text !== h.value()) {
+                            h.setValue(snap.text);
+                            h.restoreAttachments?.(snap.attachments);
+                          }
+                        });
+                      }}
                     />
+              </Show>
               </Show>
             </BoundSlot>
             <BoundSlot name="footer" mode="replace">
@@ -403,35 +424,22 @@ export function ZetaApp(props: ZetaAppProps) {
         <Show when={selectorOpen() !== undefined}>
           {() => {
             const kind = selectorOpen() as SelectorKind;
-            const built = buildSelectorOptions(kind, props.modelList, props.models);
-            const options = built.length > 0
-              ? built
-              : kind === "model"
-                ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
-                : [{ value: "default", label: "默认" }];
             return (
               <SelectorOverlay
                 kind={kind}
                 titles={SELECTOR_TITLES}
-                options={options}
+                modelIds={props.models}
+                customOptions={
+                  kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined
+                }
                 modelOptions={props.modelList ?? []}
                 currentModel={props.currentModel ?? activeModel()}
                 effort={props.reasoningEffort ?? effort()}
                 connection={props.connection}
                 onSelectOption={handleSelectOption}
-                onSelectModel={(value) => {
-                  setActiveModel(value);
-                  setSelectorOpen(undefined);
-                  props.onModelChange?.(value);
-                }}
-                onEffort={(next) => {
-                  setEffort(next);
-                  props.onEffortChange?.(next);
-                }}
-                onConnectSubmit={(url, key) => {
-                  setSelectorOpen(undefined);
-                  props.onConnect?.(url, key);
-                }}
+                onSelectModel={(value) => { setActiveModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); }}
+                onEffort={(next) => { setEffort(next); props.onEffortChange?.(next); }}
+                onConnectSubmit={(url, key) => { setSelectorOpen(undefined); props.onConnect?.(url, key); }}
                 onOpenConnect={() => setSelectorOpen("connect")}
                 onCancel={() => setSelectorOpen(undefined)}
               />
@@ -447,9 +455,6 @@ export function ZetaApp(props: ZetaAppProps) {
             }}
             onCancel={() => setOverlayOpen(false)}
           />
-        </Show>
-        <Show when={props.approvalUi}>
-          {(channel: () => ApprovalUiChannel) => <ApprovalOverlay channel={channel()} />}
         </Show>
         <Show when={helpOpen()}>
           <HelpOverlay onClose={() => setHelpOpen(false)} />

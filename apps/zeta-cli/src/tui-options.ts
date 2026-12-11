@@ -1,5 +1,7 @@
 import type { RuntimeTuiOptions, SubmitMode } from "@zeta-agent/tui";
 import type { Agent } from "@zeta-agent/agent";
+import { createFileSearch } from "./file-search";
+import { createShellCommand } from "./shell-command";
 
 /** 宿主可注入的 TUI 选项：直接复用运行时契约，避免维护一份平行字段表。 */
 type TuiHostOptions = Pick<
@@ -16,6 +18,8 @@ type TuiHostOptions = Pick<
   | "onNewSession"
   | "resources"
   | "commandCatalog"
+  | "fileSearch"
+  | "onShellCommand"
   | "onCommand"
   | "onAbort"
   | "onSubmitError"
@@ -55,6 +59,8 @@ export function buildTuiOptions(
     onNewSession: host.onNewSession,
     provider: host.provider,
     resources: host.resources,
+    fileSearch: host.fileSearch ?? createFileSearch(host.cwd ?? process.cwd()),
+    onShellCommand: host.onShellCommand ?? createShellCommand(host.cwd ?? process.cwd()),
     telemetry: host.telemetry,
     debugHud: host.debugHud,
   };
