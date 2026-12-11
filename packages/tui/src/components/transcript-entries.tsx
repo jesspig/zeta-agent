@@ -266,4 +266,4 @@ export function StartupHeader(props: { readonly resources?: TranscriptResources 
     </box>
   );
 }
-
+
