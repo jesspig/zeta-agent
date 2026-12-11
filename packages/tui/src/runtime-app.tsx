@@ -6,7 +6,7 @@ import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
 import { CommandPaletteView, type Command } from "./command-palette";
 import type { SelectOption } from "./components/selectors/selectors";
-import { SelectorOverlay, type SelectorKind } from "./components/selector-overlay";
+import { SelectorOverlay, SELECTOR_TITLES, buildSelectorOptions, type SelectorKind } from "./components/selector-overlay";
 import { SessionSidebar, SidebarRows } from "./components/session-sidebar";
 import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
@@ -65,42 +65,6 @@ export function ZetaApp(props: ZetaAppProps) {
       });
     });
   }
-
-  const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
-    model: "选择模型",
-    theme: "主题",
-    settings: "设置",
-    connect: "连接 API",
-  };
-
-  const modelOptions = (): readonly SelectOption[] => {
-    const provided = props.modelList;
-    if (provided !== undefined && provided.length > 0) {
-      return provided.map((option) => ({
-        value: option.value,
-        label: option.label ?? option.value,
-        ...(option.description !== undefined ? { description: option.description } : {}),
-      }));
-    }
-    const ids = props.models ?? [];
-    if (ids.length > 0) return ids.map((id) => ({ value: id, label: id }));
-    // 未配置 API/Key 时不显示任何模型（无模型目录兜底）。
-    return [];
-  };
-
-  const DEMO_OPTIONS = (): Readonly<Record<SelectorKind, readonly SelectOption[]>> => ({
-    model: modelOptions(),
-    connect: [],
-    theme: [
-      { value: "system", label: "system" },
-      { value: "dark", label: "dark" },
-      { value: "light", label: "light" },
-    ],
-    settings: [
-      { value: "editor", label: "编辑器" },
-      { value: "keymap", label: "快捷键" },
-    ],
-  });
 
   const catalog = createMemo<readonly SlashCommand[]>(() => {
     const builtin: SlashCommand[] = [
@@ -439,9 +403,9 @@ export function ZetaApp(props: ZetaAppProps) {
         <Show when={selectorOpen() !== undefined}>
           {() => {
             const kind = selectorOpen() as SelectorKind;
-            const raw = DEMO_OPTIONS()[kind];
-            const options = raw.length > 0
-              ? raw
+            const built = buildSelectorOptions(kind, props.modelList, props.models);
+            const options = built.length > 0
+              ? built
               : kind === "model"
                 ? [{ value: "__connect__", label: "未配置 API — 请用 /connect 连接" }]
                 : [{ value: "default", label: "默认" }];

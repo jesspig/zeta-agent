@@ -5,6 +5,43 @@ import type { RuntimeModelOption } from "../runtime-types";
 
 export type SelectorKind = "model" | "theme" | "settings" | "connect";
 
+export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
+  model: "选择模型",
+  theme: "主题",
+  settings: "设置",
+  connect: "连接 API",
+};
+
+/** 按 kind 构建候选列表：模型优先用带元数据的列表，其次用纯 id 列表，两者皆无时由界面层给连接引导项。 */
+export function buildSelectorOptions(
+  kind: SelectorKind,
+  modelList: readonly RuntimeModelOption[] | undefined,
+  modelIds: readonly string[] | undefined,
+): readonly SelectOption[] {
+  if (kind === "theme") {
+    return [
+      { value: "system", label: "system" },
+      { value: "dark", label: "dark" },
+      { value: "light", label: "light" },
+    ];
+  }
+  if (kind === "settings") {
+    return [
+      { value: "editor", label: "编辑器" },
+      { value: "keymap", label: "快捷键" },
+    ];
+  }
+  if (kind === "connect") return [];
+  if (modelList !== undefined && modelList.length > 0) {
+    return modelList.map((option) => ({
+      value: option.value,
+      label: option.label ?? option.value,
+      ...(option.description !== undefined ? { description: option.description } : {}),
+    }));
+  }
+  return (modelIds ?? []).map((id) => ({ value: id, label: id }));
+}
+
 export interface SelectorOverlayProps {
   readonly kind: SelectorKind;
   readonly titles: Readonly<Record<SelectorKind, string>>;
