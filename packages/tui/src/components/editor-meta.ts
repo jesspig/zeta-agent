@@ -38,4 +38,3 @@ export function metaRightLabel(
   if (attachmentCount > 0) return `附件 ${attachmentCount}`;
   return (status ?? "idle") !== "idle" ? "Esc 中止" : "";
 }
-
