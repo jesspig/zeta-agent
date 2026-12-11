@@ -3,7 +3,7 @@ import { useTerminalDimensions } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 import { clampWidth } from "./layout";
 
-export type DialogWidthKind = "compact" | "standard" | "wide";
+type DialogWidthKind = "compact" | "standard" | "wide";
 
 const KIND_WIDTH: Readonly<Record<DialogWidthKind, number>> = {
   compact: 40,
@@ -11,7 +11,7 @@ const KIND_WIDTH: Readonly<Record<DialogWidthKind, number>> = {
   wide: 78,
 };
 
-export interface DialogShellProps {
+interface DialogShellProps {
   readonly title: string;
   readonly hint?: string;
   /** 宽度档位；与显式 width 同时给出时显式 width 优先（仍钳制到终端宽）。 */

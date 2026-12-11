@@ -42,7 +42,7 @@ export function buildSelectorOptions(
   return (modelIds ?? []).map((id) => ({ value: id, label: id }));
 }
 
-export interface SelectorOverlayProps {
+interface SelectorOverlayProps {
   readonly kind: SelectorKind;
   readonly titles: Readonly<Record<SelectorKind, string>>;
   /** 当前 kind 的候选（模型 kind 在无模型列表时由调用方传入连接引导项）。 */

@@ -1,7 +1,7 @@
 import type { JSX } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 
-export interface SessionSidebarProps {
+interface SessionSidebarProps {
   readonly title: string;
   readonly content: JSX.Element;
   readonly footer: JSX.Element;
@@ -31,7 +31,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
   );
 }
 
-export interface SidebarRowsProps {
+interface SidebarRowsProps {
   readonly modelLabel: string | undefined;
   readonly provider: string | undefined;
   readonly cwd: string | undefined;
