@@ -169,7 +169,6 @@ export function startDaemon(options: DaemonOptions): DaemonHandle {
     const work = rollout.acquireWork(owner);
     try {
       const dispatched = await dispatcher.handle(request);
-      // health RPC 与 /health 使用同一披露策略：digest 只能经显式 configDigest/digest 获取。
       const response =
         request.method === "health" && isRecord(dispatched.result)
           ? { ...dispatched, result: Object.fromEntries(Object.entries(dispatched.result).filter(([key]) => key !== "digest")) }

@@ -1,6 +1,5 @@
 import type { TimelineDisplayEntry } from "./timeline";
 
-/** 条目的可搜索文本：按种类拼接正文、思考、工具名与结果的文本投影。 */
 export function entrySearchText(entry: TimelineDisplayEntry): string {
   switch (entry.kind) {
     case "user":
@@ -25,7 +24,6 @@ function safeStringify(value: unknown): string {
   }
 }
 
-/** 查找命中下标（不区分大小写子串匹配）；空查询无命中。 */
 export function findEntryIndices(
   entries: readonly TimelineDisplayEntry[],
   query: string,
@@ -39,7 +37,6 @@ export function findEntryIndices(
   return hits;
 }
 
-/** 命中步进：环绕循环；无命中返回 -1。 */
 export function stepFindHit(current: number, delta: number, count: number): number {
   if (count <= 0) return -1;
   return ((current + delta) % count + count) % count;

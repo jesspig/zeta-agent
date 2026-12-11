@@ -8,7 +8,6 @@ const REQUIRED_TOKENS: readonly ColorToken[] = SEMANTIC_TOKENS;
 type Palette = Readonly<GeneratedPalette>;
 
 const DARK_BASE: Partial<Palette> = {
-  // 目标终端 UI（dark）精确取色：okhsl 转 #RRGGBB
   accent: "#a798d7",
   text: "#dee0e1",
   border: "#5fa8cc",
@@ -125,7 +124,6 @@ export interface ThemeRegistry {
   resolveSystem(): "dark" | "light";
   resolve(name: string): "dark" | "light";
   define(name: string, definition: unknown): void;
-  /** 注入终端调色板，重新派生 system 主题；返回是否发生变化。 */
   setSystemPalette(input: TerminalPaletteInput): boolean;
   subscribe(listener: () => void): () => void;
 }
@@ -140,7 +138,6 @@ function paletteSignature(input: TerminalPaletteInput): string {
   return `${input.foreground}|${input.background}|${input.ansi.join(",")}`;
 }
 
-/** IF-08 token 化主题注册表：system/dark/light、自动配对、fallback 链与 signal 精细热重载。 */
 export function createThemeRegistry(options: { readonly prefers?: "dark" | "light" } = {}): ThemeRegistry {
   const listeners = new Set<() => void>();
   const themes = new Map<string, Partial<Palette>>([
@@ -152,7 +149,6 @@ export function createThemeRegistry(options: { readonly prefers?: "dark" | "ligh
   let systemSignature = paletteSignature(DEFAULT_DARK_INPUT);
   let systemColors: Palette = generateOklchPalette(DEFAULT_DARK_INPUT);
 
-  /** fallback 链：自定义主题 > 基础调色板 > dark。 */
   function paletteFor(name: string): Palette {
     const resolved = resolve(name);
     const base = resolved === "light" ? LIGHT_PALETTE : DARK_PALETTE;

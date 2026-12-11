@@ -3,7 +3,6 @@ import type { Agent } from "@zeta-agent/agent";
 import { createFileSearch } from "./file-search";
 import { createShellCommand } from "./shell-command";
 
-/** 宿主可注入的 TUI 选项：直接复用运行时契约，避免维护一份平行字段表。 */
 type TuiHostOptions = Pick<
   RuntimeTuiOptions,
   | "cwd"
@@ -27,7 +26,6 @@ type TuiHostOptions = Pick<
   | "debugHud"
 >;
 
-/** 把 agent 事件源与命令处理器封装为 CLI→TUI 共用的 options 契约（FR-12）。 */
 export function buildTuiOptions(
   agent: Agent,
   version: string,

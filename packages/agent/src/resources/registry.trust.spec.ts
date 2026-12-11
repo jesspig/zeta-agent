@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { createResourceRegistry } from "./registry";
 import { createTrustGate } from "./trust";
 
-/** CR-23：发现接口不得在授权前泄露项目资源正文。 */
 describe("T-22 资源正文信任门", () => {
   let agentRoot: string;
   let projectRoot: string;

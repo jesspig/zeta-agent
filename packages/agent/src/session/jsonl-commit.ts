@@ -13,7 +13,6 @@ interface JsonlCommitHandle {
   appendRecord(record: JsonlRecord): void;
 }
 
-/** pending → frame → ack 的提交过程与状态都封闭在本模块。 */
 export function createJsonlCommit(options: JsonlCommitOptions): JsonlCommitHandle {
   const { path, faults, idFactory } = options;
 

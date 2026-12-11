@@ -37,11 +37,6 @@ export interface CliModeSelection {
   readonly plugin: ModePlugin;
 }
 
-/**
- * 单一 ModePlugin loader：CLI 形态只在这里映射到 agent 的四种模式插件。
- * 交互式插件 requiresTTY；守卫在 loadInteractiveTui() 之前完成，
- * 因此 headless/print/json/rpc 永远走不到 OpenTUI import。
- */
 export function loadModePlugin(
   args: CliArgs,
   tty: boolean = process.stdin.isTTY === true,
@@ -59,7 +54,6 @@ export function loadModePlugin(
 
 
 export async function runTui(args: CliArgs, bundle: AgentBundle, version: string): Promise<number> {
-  // TTY 守卫必须先于任何 TUI/OpenTUI import：非 TTY 时绝不加载原生渲染栈。
   if (process.stdin.isTTY !== true) {
     process.stdout.write("(非 TTY：请用 zeta --headless \"提示词\"；交互式 TUI 需要 TTY)\n");
     return 0;
@@ -79,7 +73,6 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
     description: "设置 API Base URL 与 Key（仅内存）",
     category: "session",
     handler: () => {
-      // 实际交互由 TUI 的 /connect 本地命令打开连接对话框处理。
       notice("请用 /connect 打开连接对话框，输入 Base URL 与 API Key");
     },
   });
@@ -115,7 +108,6 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
   const hostCommands = new Set(["session", "compact", "export"]);
   const connectionSeq = createConnectionSequence();
 
-  /** 设置内存连接并拉取 /v1/models；仅最新代次可发布，失败也不覆盖更新的连接。 */
   const applyConnection = async (baseUrl: string, apiKey: string): Promise<void> => {
     const generation = connectionSeq.next();
     notice(`连接 ${baseUrl}：正在拉取模型列表…`);
@@ -125,7 +117,7 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
         apiKey,
         outbound: createConnectionOutbound(baseUrl),
       });
-      if (!connectionSeq.isCurrent(generation)) return; // 迟到结果，忽略
+      if (!connectionSeq.isCurrent(generation)) return;
       const previousModel = bundle.model;
       const chosen = selectModelAfterConnect(previousModel, ids);
       if (chosen === undefined) {
@@ -138,12 +130,11 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
       tui?.setModel(chosen);
       notice(`已连接：${ids.length} 个模型（当前 ${chosen}，/model 可切换）`);
     } catch (error) {
-      if (!connectionSeq.isCurrent(generation)) return; // 过期的失败也不提示
+      if (!connectionSeq.isCurrent(generation)) return;
       notice(`连接失败：${(error as Error).message}；请用 /connect 重新设置 API 与 Key`);
     }
   };
 
-  // 若启动时已配置环境变量，尝试拉取真实模型列表。
   if (bundle.connection !== undefined) {
     void applyConnection(bundle.connection.baseUrl, bundle.connection.apiKey);
   }
@@ -200,7 +191,6 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
           },
           connection: {
             url: bundle.connection?.baseUrl,
-            // 不把真实 key 传给对话框做回显（仅 URL 兜底）。
           },
           reasoningEffort: agent.reasoningEffort,
           onEffortChange: (effort) => {
@@ -214,7 +204,6 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
           onCommand: handleCommand,
           onSubmitError: (error) => notice(`发送失败：${(error as Error).message}`),
           onAbort: () => agent.abort(),
-          // /new：清空真实会话上下文，使下一轮请求不再携带旧消息。
           onNewSession: () => agent.reset(),
           resources: { models: bundle.models.slice(0, 4) },
           telemetry: {
@@ -245,10 +234,6 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
   return 0;
 }
 
-/**
- * RPC 帧来源：非 TTY 时优先读 stdin 的逐行帧；否则沿用 argv 的单帧。
- * 每行一条 JSON-RPC 帧，空行忽略。
- */
 export function collectRpcLines(argvPrompt: string | undefined, stdinText: string, isTTY: boolean): string[] {
   if (!isTTY && stdinText.trim().length > 0) {
     return stdinText.split(/\r?\n/).filter((line) => line.trim().length > 0);
@@ -262,13 +247,11 @@ export async function readStdinFrames(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** 管道输入修剪为单条提示词；空管道不产生提示词，不伪造用户输入。 */
 export function promptFromStdin(text: string): string | undefined {
   const trimmed = text.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** CLI RPC 唯一生产路径：全量 method / 错误码 / 会话能力均来自 deploy 的 dispatcher。 */
 async function runCliRpc(
   bundle: AgentBundle,
   lines: readonly string[],
@@ -287,7 +270,6 @@ async function runCliRpc(
     try {
       request = decodeRpcRequest(line);
     } catch (error) {
-      // 非法帧只写 stderr，stdout 保持纯净（协议通道只承载合法响应）。
       writer.diagnostic(`zeta: RPC 帧解析失败：${(error as Error).message}`);
       failed = true;
       continue;
@@ -319,7 +301,6 @@ export async function runHeadless(
     writer.diagnostic(`zeta: 模型配置缺失：${missing.join(", ")}；使用 echo`);
   }
   const mode = selection.name;
-  // print/json/rpc 都可从管道取输入；TTY 下绝不读取 stdin（会阻塞交互）。
   const stdinText = args.prompt === undefined && process.stdin.isTTY !== true
     ? await readStdinFrames()
     : "";

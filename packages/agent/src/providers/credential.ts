@@ -28,11 +28,6 @@ function resolveApiKey(provider: string, explicit?: string): string {
   return fromEnv;
 }
 
-/**
- * 请求边界包装：provider 只接触占位符 token，真实凭据在 fetch 前一刻注入。
- * 凭据只进 header：旧式查询名 key / x-goog-api-key 映射为 x-goog-api-key 头，
- * 绝不拼进 URL（URL 会进入日志、重定向来源与缓存）。
- */
 function withCredentialBoundary(
   vault: CredentialVault,
   placeholder: Placeholder,
@@ -50,7 +45,6 @@ function withCredentialBoundary(
     }
     return fetchImpl(input, { ...init, headers });
   }) as typeof fetch;
-  // 不转发 preconnect：它会绕过 egress 门禁提前建连。
   return boundary;
 }
 
@@ -63,13 +57,10 @@ interface ProviderCredentialConfig {
 }
 
 interface ResolvedCredential {
-  /** provider 可见的 key；broker 模式下只是占位符。 */
   readonly apiKey: string;
-  /** 唯一允许 provider 使用的 fetch；真实凭据只在此边界注入。 */
   readonly fetch: typeof fetch;
 }
 
-/** 边界优先级：credentialBroker > vault 对 > env / 显式 key。 */
 export function resolveProviderCredential(
   config: ProviderCredentialConfig,
   baseUrl: string,

@@ -4,7 +4,6 @@ import { GATE_DECISION } from "./plugin-review";
 import type { AgentContext } from "./context";
 import type { PluginApiSurface } from "./types.plugin";
 
-/** 插件对外注册 API：所有贡献都经 pluginManager/contributionHost，disposer 统一进生命周期栈。 */
 export function createPluginApi(ctx: AgentContext): PluginApiSurface {
   const api: PluginApiSurface = {
     registerTool(tool) {
@@ -20,8 +19,6 @@ export function createPluginApi(ctx: AgentContext): PluginApiSurface {
       return ctx.registerHook<unknown>("contextTransform", (input) => fn(input));
     },
     addBeforeToolCall(fn, options) {
-      // T-23：BeforeHook 返回 GateDecision 时写入事件槽（before 管线统一裁决）；
-      // {priority, before} 透传 HookChain（before 参与拓扑排序与环检测）。
       return ctx.registerHook<AgentEvent>(
         "beforeToolCall",
         (event, signal) => {
@@ -81,14 +78,11 @@ export function createPluginApi(ctx: AgentContext): PluginApiSurface {
         Object.assign(entry, { dispose });
       }
     },
-    // T-25：Context（framework）缺 core 新增的 use/set/onDispose——经 createCoreContext 适配补齐（base 代理）。
     useContext: () => {
-      // 适配器内部只消费 base.get/base.effect（契约面）；cast 限于此用途。
       const base = (ctx.options.coreContext ?? ctx.observedContext) as CoreContextLike | undefined;
       return base === undefined ? undefined : createCoreContext(base);
     },
     events: ctx.events,
-    // 统一消费 ctx.capabilityReports；partial/pending 投影为 degraded，绝不放大成 enabled。
     capabilities: () => projectCapabilities(ctx.capabilityReports, ctx.securityBackend.capabilities()),
     onEffect: (handler) => ctx.effectBridge.onEffect(handler),
     addRedactor: (rule) => ctx.logger.addRedactor(rule),
@@ -145,7 +139,6 @@ export function createPluginApi(ctx: AgentContext): PluginApiSurface {
     },
   };
   ctx.api = api;
-  // 兼容门面贡献的 hook 同样纳入 api 生命周期，由 disposeAll 撤销。
   for (const item of ctx.contributions) {
     if (item.kind !== "hook") continue;
     const handler: (event: AgentEvent) => void = item.handler;

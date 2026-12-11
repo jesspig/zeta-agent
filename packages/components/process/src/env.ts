@@ -1,4 +1,3 @@
-/** 子进程只继承最小环境；任何未列名的键（含凭据与 NODE_OPTIONS）在边界被剥离。 */
 export const MINIMAL_ENV_ALLOWLIST: readonly string[] = Object.freeze([
   "PATH",
   "SystemRoot",

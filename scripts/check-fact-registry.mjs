@@ -1,4 +1,3 @@
-/** T-27 A2：核验事实登记 P1-P10 每行都指向真实存在的文件与测试/检查脚本。 */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

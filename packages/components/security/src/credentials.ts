@@ -1,8 +1,3 @@
-/**
- * 统一凭证边界（IF-11）：明文只由 broker 在闭包内持有；facade 侧只拿到 handle/token。
- * 每次 resolve 都重新校验 origin / path segment / method / revision / TTL / revocation，
- * 失败直接抛错，不返回空值或默认头。
- */
 
 export type CredentialScheme = "http" | "https";
 
@@ -10,7 +5,6 @@ export interface CredentialBinding {
   readonly scheme: CredentialScheme;
   readonly host: string;
   readonly port?: number;
-  /** 精确分段前缀：["v1"] 命中 /v1 与 /v1/chat，不命中 /v10。 */
   readonly pathSegments?: readonly string[];
   readonly methods?: readonly string[];
 }
@@ -40,24 +34,20 @@ export type CredentialStatus = "active" | "expired" | "revoked" | "stale" | "unk
 
 export interface CredentialBroker {
   readonly revision: number;
-  /** 快照中只有 handle 元数据，不含任何明文。 */
   readonly handles: readonly CredentialHandle[];
   issue(input: CredentialIssueInput): CredentialHandle;
   resolve(handle: CredentialHandle, request: CredentialRequest): Record<string, string>;
   revoke(name: string): void;
   rotate(name: string): CredentialHandle;
-  /** 全局作废：提升 revision，此前签发的所有 handle 立即变 stale。 */
   invalidateAll(): void;
   status(handle: CredentialHandle, now?: number): CredentialStatus;
 }
 
 export interface CredentialBrokerOptions {
   readonly now?: () => number;
-  /** 默认 Authorization: Bearer <secret>；显式给出时以 headerName: secret 注入。 */
   readonly headerName?: string;
 }
 
-/** provider / discovery / image / MCP 共用的边界引用：只有 handle，不含明文。 */
 export interface CredentialBoundaryRef {
   readonly broker: CredentialBroker;
   readonly handle: CredentialHandle;
@@ -109,7 +99,6 @@ export function createCredentialBroker(options: CredentialBrokerOptions = {}): C
     ? crypto.randomUUID()
     : `${now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-  // 明文只存在于这个闭包 map 中；handles 快照与 JSON.stringify(broker) 都拿不到它。
   const secrets = new Map<string, StoredCredential>();
   const handles: CredentialHandle[] = [];
   const revoked = new Map<string, number>();
@@ -119,7 +108,6 @@ export function createCredentialBroker(options: CredentialBrokerOptions = {}): C
     if (!isRecord(handle) || typeof handle.token !== "string") return "unknown";
     const stored = secrets.get(handle.token);
     if (stored === undefined) return "unknown";
-    // 只信 broker 闭包里的权威 handle：外部副本的 revision/expiresAt 篡改不能改变状态判定。
     const authoritative = stored.handle;
     const revocationRevision = revoked.get(authoritative.name);
     if (revocationRevision !== undefined && authoritative.revision <= revocationRevision) return "revoked";
@@ -196,14 +184,12 @@ export function createCredentialBroker(options: CredentialBrokerOptions = {}): C
   };
 }
 
-/** 所有 provider / discovery / image / MCP 的出站请求共用的唯一注入点。 */
 export function withCredentialFetch(
   broker: CredentialBroker,
   handle: CredentialHandle,
   fetchImpl: typeof fetch
 ): typeof fetch {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_FETCH_IMPL");
-  // 不转发底层 fetch 的 preconnect：它会绕过策略边界提前建连。
   const boundary = ((input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -213,14 +199,12 @@ export function withCredentialFetch(
     if (init?.headers !== undefined) {
       for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
     }
-    // 凭据只进 header：查询串会进入 URL、日志、重定向引用与缓存，一律禁止。
     for (const [name, value] of Object.entries(secrets)) {
       const lower = name.toLowerCase();
       headers.set(lower === "key" ? "x-goog-api-key" : name, value);
     }
     if (request === undefined) return fetchImpl(url, { ...init, headers });
 
-    // Request 输入重建为 Request：保留 method/body/signal，同时把合并后的头注入权威副本。
     let nextRequest = new Request(url, request);
     for (const [name, value] of headers) nextRequest.headers.set(name, value);
     if (init !== undefined && Object.keys(init).length > 0) {

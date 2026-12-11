@@ -19,7 +19,6 @@ export function messageLine(message: RuntimeMessage): string {
   return `${message.role}: ${String(message.content)}`;
 }
 
-/** 首页英雄区：自创块字标居中呈现，下方一行标题与最近一条启动期通知（连接状态）。 */
 export function HomeHero(props: { readonly title: string; readonly notices?: readonly string[] }) {
   const theme = useTheme();
   const latestNotice = () => props.notices?.at(-1);
@@ -36,7 +35,6 @@ export function HomeHero(props: { readonly title: string; readonly notices?: rea
   );
 }
 
-/** 首页页脚行：左侧连接与模型标签、右侧版本标识；窄宽或低高时整行隐藏，右标识宽小于 64 时隐藏。 */
 export function HomeFooterRow(props: { readonly label: string; readonly version: string }) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
@@ -47,7 +45,6 @@ export function HomeFooterRow(props: { readonly label: string; readonly version:
     truncateWithGap(
       abbreviateFooterPath(props.label),
       dimensions().width >= 64 ? props.version : "",
-      // 扣除左右内边距（各 2 列），避免组装宽溢出容器换行。
       atLeastWidth(Math.max(10, boxWidth() - 4)),
     );
   return (
@@ -138,27 +135,16 @@ export interface ZetaAppProps {
   readonly onModelChange?: (model: string) => void;
   readonly provider?: string;
   readonly resources?: TranscriptResources;
-  /** 文件补全搜索（IF-05）；缺省时 @ 菜单为空态。 */
   readonly fileSearch?: FileSearchFn;
   readonly theme?: TuiThemeName;
-  /** 连接回调：宿主设置连接并异步拉取模型列表。 */
   readonly onConnect?: (url: string, key: string) => void;
-  /** 连接对话框初始值（环境变量兜底）。 */
   readonly connection?: { readonly url?: string; readonly key?: string };
-  /** 当前可选模型选项（宿主异步刷新后经 handle.setModelOptions 更新）。 */
   readonly modelList?: readonly RuntimeModelOption[];
-  /** 当前模型（宿主异步更新）。 */
   readonly currentModel?: string;
-  /** 当前思考强度档位。 */
   readonly reasoningEffort?: string;
-  /** 思考强度变更回调。 */
   readonly onEffortChange?: (effort: string) => void;
-  /** /new：宿主执行真实会话替换（清空历史并隔离在途事件）。 */
   readonly onNewSession?: () => void | Promise<void>;
-  /** 真实遥测：token/成本来自 usage 事件，分支/会话由宿主提供。 */
   readonly telemetry?: AgentUsageTelemetry;
-  /** user/app/TUI 三层自定义键位。 */
   readonly keyBindings?: readonly import("./keymap").KeyBinding[];
-  /** 与 headless/RPC 共享的审批 UI 通道。 */
   readonly approvalUi?: ApprovalUiChannel;
 }

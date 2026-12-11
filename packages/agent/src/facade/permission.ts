@@ -31,7 +31,6 @@ export interface DecisionEvidence {
   readonly reason?: string;
 }
 
-/** 一次工具调用的完整裁决；下游只消费 verdict 与 decisionId，不再自行否决。 */
 export interface DecisionEnvelope {
   readonly decisionId: string;
   readonly subject: PermissionSubject;
@@ -55,7 +54,6 @@ export interface DecisionInput {
   readonly subject: PermissionSubject;
   readonly decisionId?: string;
   readonly policy?: PermissionPolicy;
-  /** 纯数据门禁；声明与钩子都在此处求值，不再有第二个裁决函数。 */
   readonly gate?: PermissionGate;
   readonly hookDecision?: HookVerdict;
   readonly egressPolicy?: EgressPolicy;
@@ -78,7 +76,6 @@ function normalizeHook(decision: HookVerdict | undefined): PermissionVerdict {
     : { behavior: "DENY", reason: decision.reason };
 }
 
-/** 唯一的工具裁决入口：capability（声明 + 钩子）、policy、审批、egress、quota 全部在此合并。 */
 export async function authorizeToolCall(input: DecisionInput): Promise<DecisionEnvelope> {
   const { subject, decisionId = `decision-${randomUUID()}`, bypass = false } = input;
   const args = subject.input ?? {};

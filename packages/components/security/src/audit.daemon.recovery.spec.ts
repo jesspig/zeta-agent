@@ -43,7 +43,6 @@ async function startDaemon(dir: string, secret: string, token: string): Promise<
   try {
     rmSync(endpointPath, { force: true });
   } catch {
-    // 目录第一次启动时没有 endpoint 文件。
   }
   const proc = Bun.spawn([process.execPath, DAEMON_PATH], {
     env: {
@@ -233,10 +232,8 @@ describe("T-14 IF-13 审计 daemon 认证 / ack / 重启恢复", () => {
       expect([first.seq, second.seq]).toEqual([0, 1]);
       sink.append(record({ toolName: "unacked-a" }));
       sink.append(record({ toolName: "unacked-b" }));
-      // 同步检查：此刻两条 fire-and-forget append 尚未收到 ack。
       expect(sink.finalized(4)).toBe("incomplete");
 
-      // 真实杀死 daemon 进程，不是重建内存对象。
       daemon.proc.kill();
       await daemon.proc.exited;
       expect(sink.finalized(4)).toBe("incomplete");
@@ -245,7 +242,6 @@ describe("T-14 IF-13 审计 daemon 认证 / ack / 重启恢复", () => {
       const lines = storage.readLines();
       expect(lines.length).toBeGreaterThanOrEqual(2);
       expect(lines.length).toBeLessThanOrEqual(4);
-      // 每条落盘行都完整可验：不存在半写行或断链。
       const sign = createHmacAuditSigner(secret);
       expect(recoverAuditChain({ lines, hash: defaultHash, sign }).seq).toBe(lines.length);
 

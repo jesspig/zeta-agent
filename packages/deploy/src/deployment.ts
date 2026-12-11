@@ -13,7 +13,6 @@ export interface DeployConfig {
 }
 
 export interface StartOptions {
-  /** 提供后探针直接读取真实 AgentRuntime，不再使用本地占位状态。 */
   readonly runtime?: RuntimeProbeSource;
 }
 

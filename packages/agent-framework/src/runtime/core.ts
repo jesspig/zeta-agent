@@ -3,11 +3,6 @@ import type { CoeffectKey, Disposer, Effect } from "@zeta-agent/framework";
 import { createTrackedDisposer } from "../disposer";
 import type { CoreContextLike } from "../types";
 
-/**
- * core context 适配器（T-24 步骤 2）：注入的 base（旧形状 {get, effect}）优先代理，
- * use/set/onDispose 为 core 提供的实现——set 写本地值（get 在 base 未命中时回落），
- * use/onDispose 的逆操作按 LIFO 撤销（dispose 逆序执行）。
- */
 export function createCoreContext(
   base?:
     | CoreContextLike
@@ -31,7 +26,6 @@ export function createCoreContext(
     },
     effect(callback, label) {
       if (base !== undefined) return base.effect(callback, label);
-      // 无 base 时没有 framework Effect 运行时：同步执行回调并返回空逆（如实不假装有 fiber 语义）。
       callback(undefined as never);
       return () => {};
     },
@@ -41,7 +35,6 @@ export function createCoreContext(
         if (typeof reversal === "function") reversal();
       };
       reversals.push(wrapped);
-      // 全仓 Disposer 惯例：调用即撤销（先移出 LIFO 栈，再执行逆操作；dispose() 只撤销剩余项）。
       return createTrackedDisposer(reversals, wrapped, wrapped);
     },
     set(key, value) {

@@ -42,7 +42,6 @@ test("首页通知：启动期通知显示在首页英雄区，进入会话后�
     await setup.renderOnce();
     push?.({ role: "notice", content: "连接完成探针" });
     await setup.waitForFrame((frame) => frame.includes("连接完成探针"));
-    // 首页页脚显示工作目录而不是重复模型名；模型只在元信息行出现一次。
     const homeFrame = setup.captureCharFrame();
     expect(homeFrame).toContain("/probe/workspace");
     expect(homeFrame.split("probe-model").length - 1).toBe(1);

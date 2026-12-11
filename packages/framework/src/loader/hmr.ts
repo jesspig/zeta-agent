@@ -1,4 +1,3 @@
-// HMR facade 入口：保持原有导出路径与行为，实现按职责拆分到相邻模块。
 export {
   analyzeGraph,
   buildImportGraph,

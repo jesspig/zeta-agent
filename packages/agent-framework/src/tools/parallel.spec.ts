@@ -112,7 +112,6 @@ describe("T-17 conditional parallel, terminate and late updates", () => {
   });
 
   test("a single terminate in a mixed batch does not abort peers (#10)", async () => {
-    // 语义修正（D-02）：仅整批全 terminate 才停止；混合批次继续执行后续 call。
     const executed: string[] = [];
     const first = descriptor({
       name: "first",
@@ -147,8 +146,6 @@ describe("T-17 conditional parallel, terminate and late updates", () => {
   });
 
   test("mixed terminate batch continues: only all-terminate stops the batch (#10)", async () => {
-    // 设计不变量 #10：仅当整批所有 finalized result 的 terminate===true 才停止，
-    // 混合批次（a terminate、b 不 terminate）应继续执行 b。
     const executed: string[] = [];
     const terminating = descriptor({
       name: "terminating",
@@ -201,7 +198,6 @@ describe("T-17 conditional parallel, terminate and late updates", () => {
     });
     expect(executed).toEqual(["a", "b"]);
     expect(controller.terminated).toBe(true);
-    // T-08：终止只阻止后续批次/LLM，本批真实结果必须原样保留。
     expect(results[1]?.output).toEqual({ ok: true });
     expect(results[1]?.terminate).toBe(true);
   });

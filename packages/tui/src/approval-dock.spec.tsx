@@ -43,7 +43,6 @@ test("权限停靠：待审批时替换编辑器，允许后恢复编辑器与�
     setup.mockInput.pressKey("y" as never);
     await setup.waitForFrame(() => decided.length === 1);
     expect((await pending).state).toBe("allowed-once");
-    // 草稿回填后占位不再显示，故只断言草稿可见（编辑器已恢复承载文本）。
     await setup.waitForFrame((frame) => frame.includes("审批前草稿"));
   } finally {
     setup.renderer.destroy();

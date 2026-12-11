@@ -31,14 +31,12 @@ describe("T-14 durable effects 两崩溃窗口 / 并发 / 对账", () => {
       first.enqueue("file", "f1", "data");
       expect(existsSync(file)).toBe(true);
 
-      // 崩溃窗口一：已经入队但尚未派发。
       const afterCrash = createDurableEffects(dispatch, { journal: createFileDurableJournal(file) });
       expect(afterCrash.pending().map((intent) => intent.seq)).toEqual([1, 2]);
       const receipts = await afterCrash.commit();
       expect(receipts).toHaveLength(2);
       expect(dispatched).toEqual(["1:message:m1", "2:file:f1"]);
 
-      // 崩溃窗口二：伪造 journal 中一条已 dispatching 但无回执的意图。
       const snapshot = createFileDurableJournal(file).load() as OutboxSnapshot;
       const crashedSeq = snapshot.seq + 1;
       const injected: OutboxSnapshot = {
@@ -105,7 +103,6 @@ describe("T-14 durable effects 两崩溃窗口 / 并发 / 对账", () => {
     });
     effects.enqueue("message", "m1", { text: "same" });
     await effects.commit();
-    // 下一回合收到完全相同的参数，幂等键仍然命中。
     effects.enqueue("message", "m1", { text: "same" });
     await effects.commit();
     expect(dispatched).toEqual(['message:m1:{"text":"same"}']);
@@ -189,7 +186,6 @@ describe("T-14 真实 kill-during-write 崩溃注入", () => {
       proc.kill();
       await proc.exited;
 
-      // 不是重建对象读已保存快照：子进程真的死在写入阶段，这里校验落盘文件是否完整。
       const parsed = JSON.parse(readFileSync(file, "utf8")) as OutboxSnapshot;
       expect(parsed.seq).toBe(0);
       const dispatched: string[] = [];
@@ -208,7 +204,6 @@ describe("T-14 真实 kill-during-write 崩溃注入", () => {
         proc.kill();
         await proc.exited.catch(() => {});
       } catch {
-        // 子进程可能已退出。
       }
       rmSync(dir, { recursive: true, force: true });
     }

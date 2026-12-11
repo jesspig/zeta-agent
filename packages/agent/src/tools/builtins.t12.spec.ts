@@ -18,7 +18,6 @@ const ACTIVE: Capabilities = Object.freeze({
   egressDefaultDeny: "active",
 });
 
-/** T-12：read/grep/find 资源上限与 bash/powershell 的结构化 shell 入口。 */
 describe("T-12 builtin 工具资源上限", () => {
   let root: string;
 

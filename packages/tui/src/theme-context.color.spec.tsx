@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { ThemeProvider, useTheme } from "./theme-context";
 
-/** CR-32：主题切换后，之前取到的 theme.color() 必须反映新调色板。 */
 test("主题切换后 color 返回新调色板的色值", async () => {
   let setActive!: (name: string) => void;
   let theme!: ReturnType<typeof useTheme>;

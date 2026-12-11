@@ -27,7 +27,6 @@ export type LoopDecision =
   | { readonly action: "continue" }
   | { readonly action: "end" };
 
-/** 旧 loop 调用形状别名：统一定义见 tools/types。 */
 export type ToolCall = LoopToolCall;
 
 export interface AssistantResult {
@@ -41,7 +40,6 @@ export interface AssistantResult {
   readonly error?: unknown;
 }
 
-/** 旧 loop 结果形状别名：统一定义见 tools/types。 */
 export type ToolResult = LoopToolResult;
 
 export interface LastTurn {
@@ -50,7 +48,6 @@ export interface LastTurn {
   readonly newMessages?: readonly AgentMessage[];
 }
 
-/** prepareNextTurn 的可替换字段；未给出的字段保留上一轮值。 */
 export interface NextTurnUpdate {
   readonly context?: unknown;
   readonly messages?: readonly AgentMessage[];
@@ -61,7 +58,6 @@ export interface NextTurnUpdate {
 export function asNextTurnUpdate(value: unknown): NextTurnUpdate | undefined {
   if (value === null || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
-  // manager.run 无 hook 时原样返回 AgentState：它也有 messages，但不是 turn 更新。
   if ("isStreaming" in record || "pendingToolCalls" in record || "systemPrompt" in record) return undefined;
   const update: NextTurnUpdate = {
     ...(record.context !== undefined ? { context: record.context } : {}),
@@ -72,7 +68,6 @@ export function asNextTurnUpdate(value: unknown): NextTurnUpdate | undefined {
   return Object.keys(update).length > 0 ? update : undefined;
 }
 
-/** source 的重轮询时机：prepareNextTurn 之后、finishTurn 之后。 */
 export type SourcePollPhase = "prepareNextTurn" | "finishTurn";
 
 export interface LoopRuntime {
@@ -81,25 +76,19 @@ export interface LoopRuntime {
   emit(event: AgentEvent, signal?: AbortSignal): Promise<void> | void;
   getState(): AgentState;
   prepareNextTurn?(lastTurn: LastTurn | undefined, signal?: AbortSignal): NextTurnUpdate | unknown | void | Promise<NextTurnUpdate | unknown | void>;
-  /** 重轮询 steering/followUp source；上层把消息写入 inbox，loop 不在这里消费队列。 */
   pollSources?(phase: SourcePollPhase, signal?: AbortSignal): void | Promise<void>;
-  /** 工具声明 delta：返回 system 消息或 delta 对象，由 loop 统一 emit。 */
   declareToolChanges?(signal?: AbortSignal): readonly AgentMessage[] | ToolDeclarationDelta | void | Promise<readonly AgentMessage[] | ToolDeclarationDelta | void>;
   prepareRequest?(request: unknown, signal?: AbortSignal): unknown | Promise<unknown>;
   streamAssistant(request: unknown, onPartial?: (message: AgentMessage, signal?: AbortSignal) => void | Promise<void>, signal?: AbortSignal): Promise<AssistantResult>;
   executeToolCalls?(calls: readonly ToolCall[], signal?: AbortSignal): Promise<readonly ToolResult[]>;
-  /** 提供时由统一 prepare/execute/finalize 管线执行工具，否则沿用 executeToolCalls。 */
   toolPipeline?: ToolPipeline;
   finishTurn?(turn: LastTurn, signal?: AbortSignal): LoopDecision | undefined | void | Promise<LoopDecision | undefined | void>;
   decide?(state: AgentState, turn: LastTurn): LoopDecision;
   decision?(state: AgentState, turn: LastTurn): AgentDecision;
   waterfall?: DecisionWaterfall;
   pollFollowUp?(signal?: AbortSignal): readonly AgentMessage[] | Promise<readonly AgentMessage[]>;
-  /** 兼容开关：文本工具标记由上层可选解析，统一管线本身不依赖该协议。 */
   readonly allowTextToolMarkers?: boolean;
-  /** 单次 run 允许的 provider 回合上限；超出后不发下一轮请求。 */
   readonly turnBudget?: number;
-  /** 仅测试可见：按进入顺序记录 11 步流水线阶段，用于校验真实执行顺序。 */
   onStep?(step: string): void;
 }
 
@@ -117,12 +106,6 @@ export const RUN_LOOP_STEPS = [
   "emitAgentEnd",
 ] as const;
 
-/**
- * 三种终局：
- * - end：显式决策（finishTurn/decide/decision/waterfall）要求结束，硬终止且保留队列。
- * - continue：显式决策要求续跑；无工具时留下一次 context-only 请求（explicitContinuation）。
- * - natural：无显式决策且内层已无请求/工具，交还外层消费 follow-up。
- */
 type TurnAction = "continue" | "end" | "natural";
 
 async function resolveAction(
@@ -172,7 +155,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
   let enterInner = true;
   let hasMoreToolCalls = false;
   let turnCount = 0;
-  // nextStep 只在 prepareNextTurn（已有 lastTurn）时 claim：首轮/硬终局不得吞掉未唤醒的注入消息。
   let pending: readonly InboxMessage[] = inbox.poll("nextTurn");
   let nextTurnRequest: { context?: unknown; model?: string; thinkingLevel?: string } = {};
   let injectedMessageId = -1;
@@ -188,7 +170,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
     await emit({ type: "agent_end", messages: runtime.getState().messages.slice(initialMessageCount) });
   }
 
-  /** 声明的工具变更消息与 pending 消息共用同一对事件，顺序由调用方保证。 */
   async function announceMessage(message: AgentMessage): Promise<void> {
     await emit({ type: "message_start", message });
     await emit({ type: "message_end", message });
@@ -200,7 +181,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
     }
   }
 
-  /** 完成事件的唯一构造点：sink 路径带 args，兼容路径不带，形状由调用方决定。 */
   function toolUpdateEvent(toolCallId: string, toolName: string, args: unknown, partialResult: unknown): AgentEvent {
     return { type: "tool_execution_update", toolCallId, toolName, args, partialResult };
   }
@@ -274,7 +254,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
           });
         }, signal);
       } catch (error) {
-        // 错误只走统一 run_error 事件与返回值，不再伪造一条带 "Error:" 的助手文本。
         await emit({ type: "run_error", error: { code: errorCode(error), message: errorMessage(error) } });
         response = {
           message: { role: "assistant", content: "" },
@@ -310,7 +289,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
         } else if (runtime.toolPipeline !== undefined) {
           const callsById = new Map(toolCalls.map((call) => [call.id, call]));
           await emitToolStarts(toolCalls);
-          // completion sink 在每个 finalize/cleanup 完成后立即发事件：end 顺序即完成顺序。
           const sink: ToolCompletionSink = async (result) => {
             const call = callsById.get(result.callId);
             const name = result.tool ?? call?.name ?? "";
@@ -325,7 +303,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
         } else if (runtime.executeToolCalls !== undefined) {
           results = await runtime.executeToolCalls(toolCalls, signal);
         }
-        // 兼容路径没有 completion sink：整批返回后按结果数组顺序补发事件。
         if (response.stopReason === "length" || runtime.toolPipeline === undefined) {
           await emitToolStarts(toolCalls);
           for (const result of results) {
@@ -352,12 +329,9 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
         await emit({ type: "message_end", message });
       }
       const turn: LastTurn = { message: response.message, toolResults: toolResultMessages };
-      // 全 terminate 与显式 end 同等硬终止；natural 只表示内层无更多请求/工具。
       const action: TurnAction = terminating ? "end" : await resolveAction(runtime, turn, toolCalls.length, signal);
       await emit({ type: "turn_end", message: response.message, toolResults: toolResultMessages });
       lastTurn = turn;
-      // 只有显式 continue 才在 finishTurn 后重轮询 source；硬终局不污染队列，
-      // natural end 也不需要重复注入 followUp（否则持续产出型 source 会无限续跑）。
       if (!terminating && action === "continue") await runtime.pollSources?.("finishTurn", signal);
 
       runtime.onStep?.("decisionEnd");
@@ -366,7 +340,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
       const shouldContinue = action === "continue";
       runtime.onStep?.("outerFollowUpOrBreak");
       if (shouldEnd) {
-        // decision end / all terminate：立即 agent_end 并返回，followUp/nextTurn/nextStep 一律原样保留。
         await emitAgentEnd();
         return runtime.getState();
       }
@@ -383,7 +356,6 @@ export async function runLoop(runtime: LoopRuntime): Promise<AgentState> {
       : inbox.poll("followUp").map((item) => item.body);
     if (followUps.length > 0) {
       pending = followUps.map((body) => ({ id: 0, body }));
-      // follow-up 进入外层不代表新一轮从零开始：保留 lastTurn，下一轮仍走 prepareNextTurn。
       explicitContinuation = false;
       continue;
     }

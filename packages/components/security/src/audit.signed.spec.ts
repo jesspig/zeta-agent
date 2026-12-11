@@ -20,7 +20,6 @@ const hash = (input: string): string => {
   return (value >>> 0).toString(16);
 };
 
-// 测试专用占位密钥，不是任何真实凭据。
 const sign = createHmacAuditSigner("test-only-signing-key");
 
 function record(over: Partial<AuditRecord> = {}): AuditRecord {
@@ -86,7 +85,6 @@ describe("A23 进程外 append-only 签名审计", () => {
       expect(tampered.reason).toMatch(/MISMATCH|CHAIN_BREAK/);
       expect(readFileSync(logPath, "utf8")).toContain("DENY");
 
-      // 恢复原行后篡改 finalized 标记本身，同样必须失败。
       writeFileSync(logPath, [...lines, ""].join("\n"), "utf8");
       expect(verifyAuditIntegrity({ storage, hash, sign, revision: 2 }).ok).toBe(true);
       const markerPath = join(dir, "audit-final-2.json");

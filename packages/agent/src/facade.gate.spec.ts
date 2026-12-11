@@ -3,10 +3,6 @@ import { createPermissionGuard } from "@zeta-agent/agent-framework";
 import { createAgent } from "./facade";
 import type { AgentStreamFn } from "./facade";
 
-/**
- * T-23 / AC-23：顺序可声明；DENY 不可被 ALLOW/bypass 提升；bypass 不跳过 DENY；
- * BeforeHook 返回 GateDecision 门禁生效（block 即无工具执行 → turn 自然终止）。
- */
 
 describe("T-23 单调权限裁决", () => {
   const guard = createPermissionGuard();
@@ -24,7 +20,6 @@ describe("T-23 单调权限裁决", () => {
     const deny = { behavior: "DENY" as const, reason: "plain-deny" };
     const denyImmune = { behavior: "DENY" as const, bypassImmune: true };
     const allow = { behavior: "ALLOW" as const };
-    // 非免疫 DENY + bypass：仍 DENY（旧实现会跳过 → 提权漏洞已移除）。
     expect(guard.evaluate([deny, allow], { bypass: true }).behavior).toBe("DENY");
     expect(guard.evaluate([allow, deny], { bypass: true }).behavior).toBe("DENY");
     expect(guard.evaluate([denyImmune], { bypass: true }).behavior).toBe("DENY");

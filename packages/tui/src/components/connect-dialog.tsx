@@ -15,7 +15,6 @@ interface ConnectDialogProps {
 
 type Field = "url" | "key";
 
-/** 双字段连接对话框：现场输入 Base URL 与 API Key（仅内存，不落盘）。 */
 export function ConnectDialog(props: ConnectDialogProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
@@ -53,8 +52,6 @@ export function ConnectDialog(props: ConnectDialogProps) {
       setCurrent(current().slice(0, -1));
       return;
     }
-    // 优先使用保留原始文本的 sequence（传统键盘路径下 name 会被规范化为小写），
-    // 仅在 sequence 不是单字符打印文本时回退到 name，避免丢失凭据大小写。
     const typed = event.sequence;
     const character = typeof typed === "string" && typed.length === 1 ? typed : name;
     if (character.length === 1 && !event.ctrl && !event.meta) {
@@ -62,8 +59,6 @@ export function ConnectDialog(props: ConnectDialogProps) {
     }
   });
 
-  // 粘贴 Key/URL：从 bracketed paste 字节流提取原文，去掉控制序列后写入当前字段。
-  // Key 通常是长随机串，必须支持整段粘贴而非逐字符输入。
   const decoder = new TextDecoder();
   usePaste((event) => {
     const raw = decoder.decode(event.bytes);

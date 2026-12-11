@@ -1,7 +1,3 @@
-/**
- * 同目录临时文件 → 完整写入（处理短写）→ fsync → rename → 目录 fsync。
- * 失败或中断时目标文件仍是完整旧文件或完整新文件，绝不出现半写内容。
- */
 import {
   closeSync,
   constants as fsConstants,
@@ -26,9 +22,7 @@ export type AtomicWriteStage =
   | "complete";
 
 export interface AtomicWriteOptions {
-  /** 故障注入：抛错即模拟 ENOSPC/中断；不抛错时记录顺序用于原子性验证。 */
   readonly hook?: (stage: AtomicWriteStage, path: string) => void;
-  /** 强制单次 writeSync 的最大字节数，用于验证短写循环。 */
   readonly maxWriteChunk?: number;
 }
 
@@ -69,7 +63,6 @@ export function atomicWriteFileSync(path: string, content: string, options: Atom
     renameSync(tmp, path);
     options.hook?.("renamed", path);
 
-    // Windows 目录句柄不支持 fsync；同目录 rename 本身已是原子提交点。
     options.hook?.("dir-fsync", dir);
     try {
       const dirFd = openSync(dir, safeFlags(fsConstants.O_RDONLY));
@@ -79,7 +72,6 @@ export function atomicWriteFileSync(path: string, content: string, options: Atom
         closeSync(dirFd);
       }
     } catch {
-      // 平台不支持目录 fsync，忽略。
     }
     options.hook?.("complete", path);
   } catch (error) {
@@ -87,13 +79,11 @@ export function atomicWriteFileSync(path: string, content: string, options: Atom
       try {
         closeSync(fd);
       } catch {
-        // 已关闭，忽略。
       }
     }
     try {
       unlinkSync(tmp);
     } catch {
-      // 临时文件可能已被 rename 消费或从未创建，忽略。
     }
     throw error;
   }

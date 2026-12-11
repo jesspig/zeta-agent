@@ -12,7 +12,6 @@ const RECAP: SemanticRecap = createRecap({
   remainingPlan: [],
 });
 
-/** CR-19：外置等待期间 surface 被改动时，压缩不能按过期区间替换。 */
 describe("T-18 压缩条件提交", () => {
   test("等待 offload 期间 surface 变化时放弃旧区间替换", async () => {
     const surface = createSessionSurface();
@@ -39,7 +38,6 @@ describe("T-18 压缩条件提交", () => {
     stream.subscribe(listener);
     const pending = stream.emit({ type: "agent_end", messages: [] });
 
-    // 外置等待期间，另一个压缩把首条替换成 recap
     surface.replace({
       start: 0,
       end: 1,
@@ -52,7 +50,6 @@ describe("T-18 压缩条件提交", () => {
     await pending;
 
     const entries = surface.entries();
-    // 本次迟到压缩不得按旧区间写入；应保留期间发生的 other 压缩结果
     const uris = entries.filter((e) => e.kind === "recap").flatMap((e) => (e as { uris: readonly string[] }).uris);
     expect(uris).toContain("workspace:///other");
     expect(uris).not.toContain("workspace:///bump");

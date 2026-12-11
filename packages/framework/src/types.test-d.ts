@@ -40,6 +40,7 @@ import {
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Expect<T extends true> = T;
+type NotAssignable<From, To> = [From] extends [To] ? false : true;
 
 const disposer: Disposer = () => {};
 
@@ -140,8 +141,7 @@ const acceptedVersion: string = acceptVersion(contract, "0.9");
 const fingerprint: string = contract.fingerprint;
 const contractValue: Contract = contract;
 
-// @ts-expect-error 伪造句柄缺少品牌标记
-const forgedContract: Contract<unknown, unknown> = {
+const forgedContract = {
   name: "forged",
   version: "1.0",
   params: {},
@@ -149,6 +149,7 @@ const forgedContract: Contract<unknown, unknown> = {
   accepts: {},
   fingerprint: "00000000",
 };
+type _ForgedContractExcluded = Expect<Equal<NotAssignable<typeof forgedContract, Contract<unknown, unknown>>, true>>;
 
 const store: Store = openStore();
 const table: Table<{ n: number }> = store.defineTable("typed", { n: 0 });

@@ -39,7 +39,7 @@ describe("工具呈现（逐工具）", () => {
     const content = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
     const write = presentTool(entry({ name: "write", args: { path: "a.txt", content } }));
     expect(textOf(write.header)).toBe("write a.txt");
-    expect(write.body.length).toBe(11); // 10 行 + 折叠提示
+    expect(write.body.length).toBe(11);
     expect(textOf(write.body[10]!)).toContain("2 more lines");
 
     const edit = presentTool(
@@ -53,7 +53,7 @@ describe("工具呈现（逐工具）", () => {
   test("grep/find/ls 使用各自预览上限，错误与耗时进入尾注", () => {
     const matches = Array.from({ length: 20 }, (_, index) => `${index + 1}: hit`).join("\n");
     const grep = presentTool(entry({ name: "grep", args: { path: "a.ts", pattern: "hit" }, result: matches }));
-    expect(grep.body.length).toBe(16); // 15 行 + 提示
+    expect(grep.body.length).toBe(16);
     expect(textOf(grep.body[15]!)).toContain("5 more lines");
 
     const find = presentTool(entry({ name: "find", args: { path: ".", pattern: "a" }, result: matches }));

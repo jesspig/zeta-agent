@@ -10,7 +10,6 @@ describe("T-14/T-17 unknown 词汇统一", () => {
     const outbox = createPersistentOutbox({ journal: createInMemoryOutboxJournal() });
     const entry = outbox.enqueue("message", "k1", "payload");
     outbox.beginDispatch(entry);
-    // 用 journal 快照模拟 dispatching 未 settle 的崩溃恢复。
     const journal = createInMemoryOutboxJournal();
     journal.save({
       schemaVersion: 1,

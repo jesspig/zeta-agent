@@ -1,4 +1,3 @@
-// 只重导出稳定契约：core types、context/fiber、objects、loader、typed events、teardown 断言与 observability adapter。
 export { assertNoResidue, assertQuiescent, observeDispose, observeQuiescence } from "./assertions";
 export type { DisposeObservation, PollOptions, QuiescenceReport, Snapshot, SnapshotValue } from "./assertions";
 export type { CoeffectKey, Component, Disposer, Effect, EffectCallback, EffectIterator, EffectMeta, EffectObserver, ExecuteFn, FiberContext, FiberId, Impl, LifecycleState, OperationSet, ProvideOptions, View } from "./types";

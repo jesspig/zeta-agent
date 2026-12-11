@@ -64,7 +64,6 @@ export interface SessionSurface {
   replace(op: ReplaceOperation): void;
   entries(): readonly SurfaceEntry[];
   lineage(): readonly CompactionLineage[];
-  /** 压缩事务开始前取快照，失败时原子回滚。 */
   snapshot(): SessionSnapshot;
   restore(snapshot: SessionSnapshot): void;
 }
@@ -140,7 +139,6 @@ function projectionBytes(value: string): number {
   return projectionEncoder.encode(value).length;
 }
 
-/** 按完整数组条目裁剪投影段；对象退化成有界字符串，绝不截断半个 JSON 数组条目。 */
 function boundedSegment(value: unknown, budget: number): string {
   const raw = JSON.stringify(value) ?? "null";
   if (budget <= 0) return Array.isArray(value) ? "[]" : "{}";
@@ -157,13 +155,6 @@ function boundedSegment(value: unknown, budget: number): string {
   return raw.slice(0, budget);
 }
 
-/**
- * 把 typed recap 投影成下一轮 provider 请求真实携带的 system 消息：
- * 六段齐全、objective 逐字保真、workspace URI 可见。
- *
- * 关键：被替换的原块只能以 workspace URI 指针出现，不能把 verbose 正文重新塞回请求——
- * 否则峰值不降反升，RED-06 的“旧块消失”也无法成立。详情由 offloader.retrieve 窄取回。
- */
 export function projectRecapToMessage(
   recap: SemanticRecap,
   uris: readonly string[],
@@ -188,7 +179,6 @@ export function projectRecapToMessage(
   return { role: "system", content: lines.join("\n") };
 }
 
-/** surface 是投影后的会话视图：recap 节点投影成 system 消息，message 节点原样透传。 */
 export function projectSurfaceEntries(
   entries: readonly SurfaceEntry[],
   maxOutputBytes?: number

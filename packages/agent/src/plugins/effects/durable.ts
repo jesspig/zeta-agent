@@ -23,7 +23,6 @@ export type DurableSnapshot = OutboxSnapshot;
 export type DurableJournal = OutboxJournal;
 
 export interface DispatchContext {
-  /** 稳定幂等键：同一 (kind,key) 的所有 generation / retry 共用。 */
   readonly idempotencyKey: string;
   readonly generation: number;
   readonly attempt: number;
@@ -32,7 +31,6 @@ export interface DispatchContext {
 
 export type Dispatch = (intent: DurableIntent, context: DispatchContext) => unknown | Promise<unknown>;
 
-/** 正常等待信号：不记失败、不进 health，稍后由 retryDeferred 重新可派发。 */
 export class Later extends Error {
   readonly delayMs: number;
   constructor(delayMs = 0) {
@@ -72,15 +70,12 @@ export interface DurableEffects {
   commit(): Promise<readonly Receipt[]>;
   pending(): readonly DurableIntent[];
   receipts(): readonly Receipt[];
-  /** 当前可派发意图；unknown / 未来 deferred 都不在其中。 */
   dispatchable(): readonly DurableIntent[];
   unknownIntents(): readonly DurableIntent[];
-  /** 未知结果人工对账后落回执，不重新派发。 */
   reconcile(key: string, ok: boolean, value?: unknown): Receipt;
   retryDeferred(): void;
   health(): OutboxHealth;
   resetHealth(): void;
-  /** 重启恢复入口：outbox 构造时已自动恢复，这里返回对账所需快照。 */
   recover(): RecoverResult;
 }
 
@@ -160,7 +155,6 @@ export function createInMemoryDurableJournal(): DurableJournal {
   };
 }
 
-/** 文件 journal：状态转换经原子写逐次落盘，回执先于出队写入。 */
 export function createFileDurableJournal(filePath: string): DurableJournal {
   assertKey(filePath, "durable journal path");
   return {
@@ -170,7 +164,6 @@ export function createFileDurableJournal(filePath: string): DurableJournal {
       if (!isRecord(parsed) || !Array.isArray(parsed.pending) || !Array.isArray(parsed.receipts) || !Array.isArray(parsed.seen)) {
         throw new Error("INVALID_DURABLE_JOURNAL");
       }
-      // 历史快照没有 schemaVersion 时按当前版本只读兼容；未来版本拒绝读取。
       const version: unknown = parsed.schemaVersion ?? OUTBOX_SCHEMA_VERSION;
       if (typeof version !== "number" || !Number.isInteger(version) || version > OUTBOX_SCHEMA_VERSION) {
         throw new Error("DURABLE_JOURNAL_SCHEMA_UNSUPPORTED");

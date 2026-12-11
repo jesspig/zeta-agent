@@ -44,7 +44,6 @@ interface SqliteAppendHandle {
   frameCount(): number;
 }
 
-/** batch / leafId 等写入状态只存在于本模块，store 入口不持有。 */
 export function createSqliteAppend(options: SqliteAppendOptions): SqliteAppendHandle {
   const { db, path, writerId, faults, idFactory, createdAt, lease, assertWritable } = options;
   let batch: QueuedAppend[] | undefined;
@@ -59,7 +58,6 @@ export function createSqliteAppend(options: SqliteAppendOptions): SqliteAppendHa
       try {
         db.exec("ROLLBACK");
       } catch {
-        // 事务已结束；保留原始错误。
       }
       throw classify(error, phase);
     }
@@ -155,7 +153,6 @@ export function createSqliteAppend(options: SqliteAppendOptions): SqliteAppendHa
           try {
             cancelPending(entries.map((entry) => ({ id: entry.frame.id })));
           } catch {
-            // pending 可能已由崩溃恢复清理；主错误保持不变。
           }
         }
       } finally {

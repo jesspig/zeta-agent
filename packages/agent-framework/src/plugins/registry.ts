@@ -1,6 +1,5 @@
 import { identityDisposer, type Disposer } from "@zeta-agent/framework";
 
-/** 核心 root：loader/HMR/fiber 核心/capability gate，绝不许普通插件同名替换。 */
 export const REQUIRED_ROOTS: readonly string[] = Object.freeze([
   "loader",
   "hmr",
@@ -19,7 +18,6 @@ export interface PluginSlot<T> {
   readonly required: boolean;
   readonly source: string | undefined;
   readonly seq: number;
-  /** 身份令牌：disposer 只删除自己注册的那一条，不误伤后来的同名条目。 */
   readonly token: object;
 }
 
@@ -34,7 +32,6 @@ export interface PluginSlotInput<T> {
 }
 
 export interface PluginRegistry<T> {
-  /** 注册并返回身份 disposer；required/replaceable 冲突时抛错，不写入。 */
   register(input: PluginSlotInput<T>): Disposer;
   resolve(name: string, realm?: symbol): T | undefined;
   snapshot(realm?: symbol): readonly PluginSlot<T>[];
@@ -46,10 +43,6 @@ export interface PluginRegistryOptions {
   readonly requiredNames?: readonly string[];
 }
 
-/**
- * 真实注册入口：按 name + realm 分槽，order 决定快照顺序，
- * required root 与不可替换条目拒绝覆盖，同名可替换条目由身份 disposer 精确撤销。
- */
 export function createPluginRegistry<T>(options: PluginRegistryOptions = {}): PluginRegistry<T> {
   const defaultRealm = options.defaultRealm ?? DEFAULT_PLUGIN_REALM;
   const requiredNames = new Set(options.requiredNames ?? REQUIRED_ROOTS);
@@ -72,7 +65,6 @@ export function createPluginRegistry<T>(options: PluginRegistryOptions = {}): Pl
       const required = input.required === true || requiredNames.has(input.name);
       const entries = bucket(realm);
       const existing = entries.get(input.name);
-      // required root 只能由宿主自身的 builtin 声明；第三方同名注册直接拒绝。
       if (requiredNames.has(input.name) && input.source !== "builtin" && input.required !== true) {
         throw new Error(`REQUIRED_ROOT_REPLACED: ${input.name}`);
       }

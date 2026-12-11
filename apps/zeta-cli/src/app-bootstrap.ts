@@ -16,10 +16,6 @@ import { createProbeHandle } from "./probes";
 import { resolveDataDir } from "./runtime";
 
 
-/**
- * 连接后选择有效模型：保留仍存在于新列表的用户选择；
- * 未连接（echo）或旧模型不在新列表时采用首个模型；无可用模型返回 undefined。
- */
 export function selectModelAfterConnect(
   currentModel: string,
   discoveredIds: readonly string[]
@@ -29,7 +25,6 @@ export function selectModelAfterConnect(
   return first;
 }
 
-/** 连接代次序列：只有最新发起的连接结果才允许发布。 */
 export function createConnectionSequence(): {
   next(): number;
   isCurrent(generation: number): boolean;
@@ -50,12 +45,10 @@ function echoStream(): AgentStreamFn {
   return async function* (request) {
     const last = request.messages.at(-1);
     if (last?.role === "user") yield `[echo] ${String(last.content)}`;
-    // 生产 provider 必须给出显式终态；无 terminal 的 EOF 会被 broker 归一化为 incomplete_stream。
     yield { type: "done", stopReason: "stop" };
   };
 }
 
-/** 把 models.dev 的 "$input/output"（每百万 token）定价串解析为遥测计价。 */
 export function parseModelPrice(price: string | undefined): UsagePricing | undefined {
   if (price === "free") return { inputPerMillion: 0, outputPerMillion: 0 };
   if (price === undefined || price === "-") return undefined;
@@ -79,17 +72,14 @@ export interface AgentBundle {
   readonly agent: Agent;
   readonly probes: DeployHandle;
   readonly model: string;
-  /** 已配置时才有模型；未配置 API/Key 时为空（不显示任何模型）。 */
   readonly models: readonly string[];
   readonly connection: Connection | undefined;
   readonly missing: readonly string[];
   readonly initialModel: string | undefined;
   setModel(model: string): void;
-  /** 设置内存连接配置（不落盘）。 */
   connect(baseUrl: string, apiKey: string): void;
 }
 
-/** 统一 loader：config → 默认装配（含 root fiber）→ 返回共享运行时句柄。 */
 export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
   const resolution = resolveModelConfig(process.env);
   let connection: Connection | undefined =
@@ -104,7 +94,6 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
     }
     return echoStream()(request);
   };
-  // daemon/rpc 是跨进程控制面：会话与 workspace 必须落在真实持久存储，不用内存 stub。
   const persistentControl = args.mode === "daemon" || args.mode === "rpc" ||
     typeof process.env.ZETA_SESSION_PATH === "string";
   const sessionStorePath = process.env.ZETA_SESSION_PATH ??
@@ -135,7 +124,6 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
     get model() {
       return modelName;
     },
-    // 未配置 API/Key 时不显示任何模型。
     models: [],
     get connection() {
       return connection;
@@ -148,7 +136,6 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
     connect(baseUrl: string, apiKey: string) {
       connection = { baseUrl: baseUrl.replace(/\/+$/, ""), apiKey };
       outbound = createConnectionOutbound(connection.baseUrl);
-      // 不在此处清空模型；模型选择由 selectModelAfterConnect 基于新列表统一决定。
     },
   };
 }

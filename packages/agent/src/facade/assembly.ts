@@ -6,17 +6,12 @@ import type { AgentOptions } from "./types.agent";
 import type { PermissionPolicy } from "../plugins/permissions/policy";
 import { createEgressPolicy, type EgressPolicy, type EgressTarget, type ExecutionBackend, type StructuredExecutionBackend } from "@zeta-agent/security";
 
-/** 默认装配清单来自真实 BUILTIN_PLUGINS 注册表，不再手写 skills/session/mode。 */
 export const DEFAULT_ASSEMBLY: readonly string[] = builtinIdsForProfile("local-safe");
 
 export function listAssembly(): readonly string[] {
   return [...DEFAULT_ASSEMBLY];
 }
 
-/**
- * 默认 withhold 的发射工具清单：这些工具会改变外部世界，批次内先 enqueue，commit 才派发。
- * 只读工具（read/ls/grep/find 等）不在清单内，保持即时执行。
- */
 export const DEFAULT_EMISSION_TOOLS: readonly string[] = Object.freeze([
   "write",
   "edit",
@@ -24,7 +19,6 @@ export const DEFAULT_EMISSION_TOOLS: readonly string[] = Object.freeze([
   "powershell",
 ]);
 
-/** 默认装配的发射类工具必须先确认；显式注入 policy 的调用方自己承担裁决。 */
 export function defaultPermissionPolicy(emissionTools: readonly string[]): PermissionPolicy {
   return {
     kind: "rule",
@@ -56,7 +50,6 @@ function builtinTools(options: {
   ];
 }
 
-/** builtin 工具、静态贡献、服务清单与系统提示词装配；插件与服务仍走注册入口。 */
 export function setupToolAssembly(ctx: AgentContext): void {
   const { options } = ctx;
   ctx.toolDefinitions = ctx.includeBuiltins
@@ -65,17 +58,14 @@ export function setupToolAssembly(ctx: AgentContext): void {
         allowedDirectories: ctx.allowedDirectories,
         structuredBackend: ctx.structuredBackend,
         toolLimits: options.toolLimits,
-        // 默认拒绝的出站策略也必须随 ShellRequest 下发，避免 shell 绕开数据面。
         egressPolicy: options.egressPolicy ?? createEgressPolicy(),
         egressTarget: options.egressTarget,
         shellLimits: options.shellLimits,
       })
     : [];
-  // 只有 builtin 工具走静态 contributions；插件与服务都经真实注册入口（安装事务 + registry）。
   ctx.contributions = ctx.includeBuiltins
     ? ctx.toolDefinitions.map((tool) => ({ kind: "tool", tool }))
     : [];
-  // 服务清单由统一装配 manifest 注入；缺省时仍从注册表派生，保持 SDK/CLI 一致。
   const defaultManifest = createAssemblyManifest({ profile: ctx.assemblyProfile });
   ctx.serviceNames = options.services ?? [...defaultManifest.services, ...defaultManifest.session];
   ctx.assembly = ctx.includeBuiltins ? builtinIdsForProfile(ctx.assemblyProfile) : [];
@@ -99,7 +89,6 @@ export function setupToolAssembly(ctx: AgentContext): void {
       "- Answer environment questions (cwd, platform, git status, etc.) from the Environment section or by calling tools.",
       "- Reply in the same language the user uses. Keep answers concise and concrete.",
     ].filter((line) => line.length > 0);
-    // section 贡献是真实提示词的一部分，按注册入口的 order 排序后追加；在途 run 用捕获的旧快照。
     const scopeSections = ctx.dispatchScope.getStore()?.sections;
     const sections = scopeSections ?? ctx.sectionRegistry.snapshot().map((slot) => slot.value.text);
     if (sections.length > 0) lines.push("", "Plugin sections:", ...sections);

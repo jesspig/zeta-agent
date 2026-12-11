@@ -145,8 +145,6 @@ if (host !== undefined && existsSync(join(root, "dist/local", host, "manifest.js
   );
 }
 
-// T-24：构建矩阵与运行矩阵分列；emulated/skipped 不计为 pass。
-// T-09：矩阵证据缺失时判 fail（失败关闭），不再允许 skipped——缺证据不能成为默认状态。
 const evidencePath = join(root, "reports/target-evidence.json");
 if (!existsSync(evidencePath)) {
   gates.push(

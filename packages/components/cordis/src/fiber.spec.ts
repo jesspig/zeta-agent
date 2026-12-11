@@ -121,8 +121,6 @@ describe("Fiber 六态状态机", () => {
   });
 
   test("unload 回收 apply 内多次 ctx.effect 的全部逆（unloadHost）", async () => {
-    // 审计项 D：apply 内多次 ctx.effect，卸载时所有逆须被统一回收。
-    // 当前 unload 只 await state.dispose，多次 effect 中未被 yield 的逆残留 → RED。
     const system = new FiberSystem();
     const inverseOrder: number[] = [];
     const provider = system.create(spec({ uid: "provider", provide: [dep] }));
@@ -145,14 +143,12 @@ describe("Fiber 六态状态机", () => {
     await consumer.refresh();
     expect(consumer.state.kind).toBe("ACTIVE");
 
-    // 撤回 provider 触发 consumer 卸载（进入 UNLOADING → unload()）。
     provider.remove();
     const unloading = consumer.refresh();
     expect(consumer.state.kind).toBe("UNLOADING");
     await unloading;
     expect(consumer.state.kind).toBe("PENDING");
 
-    // 两个逆都应各调用一次；unloadHost 逆序 → 先 2 后 1
     expect(inverseOrder).toEqual([2, 1]);
   });
 
@@ -173,7 +169,6 @@ describe("Fiber 六态状态机", () => {
         apply: async function* () {
           yield () => {};
           if (shouldDivert) {
-            // 在两次 guard 检查之间把 target 改为 null：reload 捕获的 target 不再相等。
             fiber.target = null;
           }
           yield () => {};
@@ -184,7 +179,6 @@ describe("Fiber 六态状态机", () => {
     await fiber.refresh();
     expect(fiber.state.kind).toBe("ACTIVE");
 
-    // update 重入 reload；apply 内修改 target → guard 失效后必须进入 UNLOADING 回收。
     shouldDivert = true;
     reachedSecondYield = false;
     const transition = fiber.update();
@@ -269,7 +263,6 @@ describe("T-03 Fiber 状态机闭环", () => {
     await consumer.refresh();
     expect(events).toEqual(["apply-1"]);
 
-    // 无空窗原子替换：抑制 release 的 notify，让 claim 成为唯一 target 变更信号。
     provider.updating = true;
     system.release(binding);
     system.claim(svc, system.defaultRealm, "v2", provider);

@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createAgent } from "./facade";
 
-/**
- * CR-01 / T-01：普通正文不应被解释为工具请求。
- * 结构化 tool_call（{type:"tool_call"}）始终是合法通道；文本标记仅在显式 opt-in 时生效。
- */
 describe("T-01 结构化工具调用边界", () => {
   test("默认配置下文本中的工具标记不会触发工具执行", async () => {
     let executed = 0;
@@ -30,7 +26,6 @@ describe("T-01 结构化工具调用边界", () => {
     const toolResults = messages.filter((m) => m.role === "toolResult");
     expect(executed).toBe(0);
     expect(toolResults).toHaveLength(0);
-    // 标记作为普通文本保留，未被剥离
     const assistant = messages.filter((m) => m.role === "assistant").at(-1);
     expect(String(assistant?.content)).toContain("@@TOOL:ls:");
   });

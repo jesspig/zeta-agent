@@ -42,7 +42,6 @@ export function assertEgressAllowed(policy: EgressPolicy, target: EgressTarget):
   if (!decision.allowed) throw new Error(decision.reason ?? "EGRESS_DENIED");
 }
 
-/** URL → 目标（含协议默认端口）；所有网络调用必须先归一化成这个结构再过门禁。 */
 export function resolveEgressTarget(url: string): EgressTarget {
   let parsed: URL;
   try {
@@ -62,7 +61,6 @@ export function resolveEgressTarget(url: string): EgressTarget {
   return { host: parsed.hostname, port };
 }
 
-/** 仅本机 loopback 控制面允许明文承载凭据；非本机目标仍必须 https。 */
 function isLoopbackHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
   return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127\./.test(h);
@@ -79,7 +77,6 @@ function isPrivateAddress(host: string): boolean {
   return false;
 }
 
-/** 解析结果中的私网/保留地址（含 IPv4-mapped IPv6）一律视为禁用地址。 */
 export function isForbiddenAddress(address: string): boolean {
   const value = address.toLowerCase().replace(/^\[|\]$/g, "");
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
@@ -89,27 +86,21 @@ export function isForbiddenAddress(address: string): boolean {
   const octets = value.split(".").map(Number);
   const first = octets[0];
   const second = octets[1];
-  // 0/8、192.0.0/24、198.18/15、组播与保留段都不能成为出站连接目标。
   return first === 0 || first === 192 && second === 0 ||
     first === 198 && (second === 18 || second === 19) || (first ?? -1) >= 224;
 }
 
-/** 参数级门禁与数据面共用的裁决结果；reason 只在拒绝时给出。 */
 export interface EgressDecision {
   readonly allowed: boolean;
   readonly reason?: "EGRESS_DENIED" | "EGRESS_PRIVATE_ADDRESS" | "EGRESS_INSECURE_SCHEME";
 }
 
 export interface EgressDecisionContext {
-  /** DNS 解析出的 IP；数据面用它做二次裁决并把连接绑定到该地址。 */
   readonly resolvedAddress?: string;
-  /** 当前跳的 URL scheme；携带凭据时只有 https 或本机 loopback 控制面才是安全传输。 */
   readonly scheme?: string;
-  /** 请求头或查询串是否携带凭据；由唯一网关从每个请求计算后传入。 */
   readonly carriesCredential?: boolean;
 }
 
-/** 唯一策略裁决函数：凭据明文传输优先拒绝，随后 denyAlways、allow 与解析地址裁决。 */
 export function decideEgress(
   policy: EgressPolicy,
   target: EgressTarget,
@@ -123,7 +114,6 @@ export function decideEgress(
   if (!policy.allow.some((rule) => matches(rule, target))) return denied("EGRESS_DENIED");
   const resolved = context.resolvedAddress;
   if (resolved !== undefined && isForbiddenAddress(resolved)) {
-    // 仅当策略显式允许该私网目标本身（本地 fixture / loopback collector）时才放行。
     const explicitLoopback = isPrivateAddress(target.host) && target.host.toLowerCase() === resolved.toLowerCase();
     if (!explicitLoopback) return denied("EGRESS_PRIVATE_ADDRESS");
   }
@@ -134,7 +124,6 @@ export type DnsResolver = (host: string) => string | Promise<string>;
 
 export interface DnsGate {
   readonly policy: EgressPolicy;
-  /** 未放行的主机在调用 resolver 之前就被拒绝（DNS 默认拒绝）。 */
   lookup(host: string): Promise<string>;
 }
 
@@ -142,7 +131,6 @@ export function createDnsGate(policy: EgressPolicy, resolver: DnsResolver = (hos
   return {
     policy,
     async lookup(host: string): Promise<string> {
-      // DNS 层只按主机名判定：平台 deny 优先，未被 allow 覆盖的主机一律不解析。
       if (policy.denyAlways.some((rule) => rule.host === host)) throw new Error("DNS_DENIED");
       if (!policy.allow.some((rule) => rule.host === host)) throw new Error("DNS_DENIED");
       return resolver(host);
@@ -150,13 +138,11 @@ export function createDnsGate(policy: EgressPolicy, resolver: DnsResolver = (hos
   };
 }
 
-/** 最大跟随跳数：超过即失败关闭，不把无界重定向链交给底层 fetch。 */
 export const MAX_EGRESS_REDIRECTS = 5;
 
 const REDIRECT_STATUSES = new Set([300, 301, 302, 303, 307, 308]);
 const BODYLESS_REDIRECT_STATUSES = new Set([301, 302, 303]);
 
-/** 查询串中携带凭据的参数名；跨 origin 时一律移除，不接受大小写变体绕过。 */
 export const CREDENTIAL_QUERY_PARAMS: readonly string[] = Object.freeze([
   "key",
   "api_key",
@@ -173,14 +159,12 @@ export const CREDENTIAL_QUERY_PARAMS: readonly string[] = Object.freeze([
 
 const CREDENTIAL_HEADER_PATTERN = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-goog-api-key|x-zeta-token|api-key|token|secret|credential)|(auth|secret|credential)$/i;
 
-/** 跨 origin 时移除请求头中的凭证；保留与身份无关的普通头。 */
 export function stripCredentialHeaders(headers: Headers): void {
   for (const name of [...headers.keys()]) {
     if (CREDENTIAL_HEADER_PATTERN.test(name)) headers.delete(name);
   }
 }
 
-/** 跨 origin 时移除查询串中的绑定参数，保留非凭证参数。 */
 export function stripCredentialQueryParams(url: URL): void {
   for (const name of [...url.searchParams.keys()]) {
     const normalized = name.toLowerCase();
@@ -192,7 +176,6 @@ export function stripCredentialQueryParams(url: URL): void {
 
 type HeaderInput = ConstructorParameters<typeof Headers>[0];
 
-/** 凭据可能藏在请求头或查询串；统一供共享裁决判定，不让任何一条路径单独放行。 */
 function carriesCredentialMaterial(url: string, headers?: HeaderInput): boolean {
   const parsed = new URL(url);
   const queryCredential = [...parsed.searchParams.keys()].some((name) =>
@@ -220,7 +203,6 @@ interface OutboundRequest {
   readonly rest: Omit<RequestInit, "body" | "headers" | "method" | "signal">;
 }
 
-/** 把 string/URL/Request 统一拆成可逐跳重建的请求部件，避免 Request 输入丢失 method/headers/body。 */
 function readOutboundRequest(input: Parameters<typeof fetch>[0], init?: RequestInit): OutboundRequest {
   const request = input instanceof Request ? input : undefined;
   const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -243,25 +225,21 @@ function readOutboundRequest(input: Parameters<typeof fetch>[0], init?: RequestI
   };
 }
 
-/** 单跳审计记录（T-16 步骤 4）：逐跳策略裁决可核查，拒绝与放行都留痕。 */
 export interface EgressHopRecord {
   readonly ts: number;
   readonly hop: number;
   readonly host: string;
   readonly port: number;
   readonly decision: "allowed" | "denied";
-  /** denied 时的拒绝原因（EGRESS_DENIED / DNS_DENIED / EGRESS_ENFORCER_FAILED 等）。 */
   readonly reason?: string;
 }
 
-/** 已解析并裁决通过的连接目标；transport 必须用 address 建连，不得重新解析 host。 */
 export interface PinnedTarget {
   readonly host: string;
   readonly address: string;
   readonly port: number;
 }
 
-/** 可选的受控传输层：显式注入后，连接由 address 决定，SNI/Host 仍保留原主机名。 */
 export interface EgressTransport {
   (url: string, init: RequestInit, pinned: PinnedTarget): Promise<Response>;
 }
@@ -270,27 +248,18 @@ export interface EgressGatewayOptions {
   readonly policy: EgressPolicy;
   readonly fetch: typeof fetch;
   readonly dns?: DnsGate;
-  /** 凭据由边界在网关之后注入时也必须按非安全 scheme 失败关闭。 */
   readonly credentialBound?: boolean;
   readonly transport?: EgressTransport;
-  /** 生产装配开启：resolver 未返回可连接的 IP 字面量即失败关闭。 */
   readonly requirePinnedAddress?: boolean;
-  /** 逐跳审计：每跳策略裁决后回调；缺省无审计（调用方装配时显式提供）。 */
   readonly onHop?: (record: EgressHopRecord) => void;
 }
 
 export interface EgressGateway {
   readonly policy: EgressPolicy;
-  /** 唯一出站入口：每一跳都重新解析目标并过共享裁决与 DNS，失败在底层 fetch 之前抛错。 */
   fetch(input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response>;
   assert(url: string, headers?: HeaderInput): void;
 }
 
-/**
- * 数据面单一门禁：返回的 gateway 不持有底层 fetch 引用，调用方无法从对象上取得逃生口；
- * 重定向改为手动跟随，30x 的每一跳都重新走 resolve → decideEgress → DNS 绑定。
- * DNS 解析默认走 createDnsGate，因此没有显式 allow 规则时连解析都不会发生。
- */
 export function createEgressGateway(options: EgressGatewayOptions): EgressGateway {
   if (typeof options.fetch !== "function") throw new Error("INVALID_EGRESS_FETCH");
   const policy = options.policy;
@@ -329,10 +298,8 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
         const hopTarget = resolveEgressTarget(url);
         let address: string;
         try {
-          // 解析结果必须留下并被绑定到本跳连接，不能由底层 fetch 再解析一次。
           address = await dns.lookup(hopTarget.host);
         } catch (error) {
-          // DNS 层拒绝同样逐跳留痕：默认拒绝不是静默失败。
           onHop?.({
             ts: Date.now(), hop, host: hopTarget.host, port: hopTarget.port,
             decision: "denied", reason: error instanceof Error ? error.message : String(error),
@@ -360,7 +327,6 @@ export function createEgressGateway(options: EgressGatewayOptions): EgressGatewa
           ...outbound.rest,
           method,
           headers: outbound.headers,
-          // 阻断底层 fetch 的自动跟随：重定向必须由本门禁逐跳重验后再发起。
           redirect: "manual",
         };
         if (body !== undefined) {

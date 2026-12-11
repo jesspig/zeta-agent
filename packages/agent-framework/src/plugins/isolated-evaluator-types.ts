@@ -30,7 +30,6 @@ export interface InvokeResult {
   readonly ok: boolean;
   readonly value?: unknown;
   readonly error?: string;
-  /** 子进程终止不确定时按 T-12 对账语义返回；调用方不得普通重试。 */
   readonly reconciliation?: string;
 }
 
@@ -42,7 +41,6 @@ export interface InvocationRequest {
   readonly kind: string;
 }
 
-/** 宿主侧调用门禁：由集成方注入以复用 T-11 出站 / T-12 文件边界。 */
 export interface InvocationGate {
   check(request: InvocationRequest): void | Promise<void>;
 }
@@ -57,14 +55,12 @@ export interface CapabilityRecord {
   readonly reason: string;
 }
 
-/** 能力报告与实际执行路径一一对应，untrusted 不得伪装成宿主可执行或伪装成功。 */
 export interface IsolationReport {
   readonly topLevelExecution: "child-vm";
   readonly digestVerified: true;
   readonly termination: "confirmed" | "unknown";
   readonly reconciliation?: string;
   readonly capabilities: readonly CapabilityRecord[];
-  /** 系统级沙箱事实；无 seccomp/jail 时如实 unsupported，不伪装 active。 */
   readonly systemSandbox: PluginSystemSandbox;
 }
 
@@ -74,19 +70,12 @@ export interface IsolatedPlugin extends AgentPlugin {
   readonly report: IsolationReport;
   readonly closed: boolean;
   readonly installRegistered: boolean;
-  /** install() 触发的子进程调用；供调用方等待对账，不改变 install(): Disposer 契约。 */
   readonly installPromise?: Promise<InvokeResult>;
-  /** 受限代理：只能经 IPC 调用子进程 handler，且经过 InvocationGate。 */
   invoke(handlerId: string, event?: unknown, signal?: AbortSignal): Promise<InvokeResult>;
-  /** 宿主集成点：注入复用 T-11 出站 / T-12 文件边界的调用门禁。 */
   setInvocationGate(gate: InvocationGate | undefined): void;
-  /** 明确终止子进程；返回 T-12 风格对账状态。 */
   terminate(): Promise<{ termination: "confirmed" | "unknown"; reconciliation?: string }>;
 }
 
-// ---------------------------------------------------------------------------
-// 子进程适配：可注入以便测试，默认使用 node:child_process.spawn（Windows 可用）。
-// ---------------------------------------------------------------------------
 
 export interface EvalChild {
   readonly pid?: number;

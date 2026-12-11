@@ -7,7 +7,6 @@ interface ConfirmOverlayProps {
   readonly onCancel?: () => void;
 }
 
-/** 轻量确认 overlay（测试环境用 box 投影，生产可经 Portal mount 到 renderer.root）。 */
 export function ConfirmOverlay(props: ConfirmOverlayProps) {
   const theme = useTheme();
   return (

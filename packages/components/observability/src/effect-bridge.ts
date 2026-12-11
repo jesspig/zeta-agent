@@ -16,12 +16,10 @@ export function createEffectBridge(runId?: string): EffectBridge {
       };
     },
     emit(meta) {
-      // 观测是旁路：任何 handler 失败都不得改变 effect 生命周期或阻断其他订阅者。
       for (const handler of [...handlers]) {
         try {
           handler(meta);
         } catch {
-          // 单个观测消费者故障被隔离。
         }
       }
     },
@@ -30,7 +28,6 @@ export function createEffectBridge(runId?: string): EffectBridge {
 
 let activeEffectBridge: EffectBridge | undefined;
 
-/** 安装全局 effect 观测桥，返回恢复上一次安装的逆；传 null 关闭观测。 */
 export function setActiveEffectBridge(bridge: EffectBridge | null): Disposer {
   const previous = activeEffectBridge;
   activeEffectBridge = bridge ?? undefined;
@@ -44,7 +41,6 @@ export function setActiveEffectBridge(bridge: EffectBridge | null): Disposer {
   };
 }
 
-/** effect 执行路径读取当前观测桥；未安装时返回 undefined，执行路径直接走无观测分支。 */
 export function getActiveEffectBridge(): EffectBridge | undefined {
   return activeEffectBridge;
 }

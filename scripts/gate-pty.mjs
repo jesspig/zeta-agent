@@ -1,9 +1,3 @@
-/**
- * T-23 真实 PTY 门：本机三场景必须真实通过（不 skip、不合成 escape 序列）。
- * 非宿主平台显式 skipped，交给 CI 三平台运行矩阵，不计为 pass。
- *
- * 用法：bun scripts/gate-pty.mjs
- */
 import { checkPtyResult, runAllPtyScenarios } from "../packages/tui/src/pty-real.ts";
 import { makeGate, readConfig, root, writeEvidence, writeGates } from "./gate-lib.mjs";
 

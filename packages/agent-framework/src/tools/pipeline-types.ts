@@ -11,7 +11,6 @@ import type { TerminationController } from "./termination";
 
 export type ToolCall = PipelineToolCall;
 
-/** 旧流水线结果形状别名：工具字段与计时必填。 */
 export type ToolResult = PipelineToolResult;
 
 export interface BeforeToolCallInput {
@@ -54,7 +53,6 @@ export type AfterToolCallHook = (
   signal?: AbortSignal
 ) => AfterToolCallResult | void | Promise<AfterToolCallResult | void>;
 
-/** T-02 插件管理器满足该结构，工具流水线不直接依赖具体实现。 */
 export interface ToolHookRunner {
   run<I>(
     chain: string,
@@ -78,26 +76,19 @@ export interface ToolAuditEvent {
 
 export interface BatchContext {
   readonly registry: ToolRegistry;
-  /** 统一拒绝/超时审计出口；调用方负责落盘，不在 pipeline 内直连审计实现。 */
   readonly audit?: (event: ToolAuditEvent) => void;
-  /** 每次独立调用的 lease 所有者；idle 与 dispose 据此等待。 */
   readonly toolLeases?: ToolLeaseManager;
-  /** 超时后等待工具确认终止的宽限期；超时未确认即返回 unknown。 */
   readonly timeoutConfirmationMs?: number;
   readonly clock?: () => number;
   readonly onUpdate?: (update: ToolUpdate) => void;
   readonly controller?: TerminationController;
-  /** 全局执行策略；缺省沿用现状（并行）。 */
   readonly toolExecution?: ToolExecutionConfig;
   readonly manager?: ToolHookRunner;
   readonly beforeToolCall?: BeforeToolCallHook | readonly BeforeToolCallHook[];
   readonly afterToolCall?: AfterToolCallHook | readonly AfterToolCallHook[];
   readonly signal?: AbortSignal;
-  /** finalize（含 cleanup）完成后按完成顺序调用；loop 据此实时发 end 事件。 */
   readonly completionSink?: ToolCompletionSink;
-  /** 发布前的最后变换点（facade 在此提交 durable effects 并回填真实结果）。 */
   readonly publisher?: ToolPublisher;
-  /** 每次调用的缺省超时；工具自身的 timeoutMs 优先。 */
   readonly timeoutMs?: number;
   readonly budgets?: ToolBudgets;
 }

@@ -1,14 +1,7 @@
-/**
- * 持久 outbox（IF-14）：领域事务内 enqueue，commit 后派发；每条意图都有稳定幂等键。
- * 先落「dispatching」再派发、先落回执再移除，覆盖 commit 前与 dispatch 后两个崩溃窗口。
- * dispatching 但无回执的意图在恢复时标记 unknown，停止自动重放，等待显式对账。
- * unknown 词汇与 SessionStore 共用 durable-vocabulary，不虚构 exactly-once。
- */
 import { DURABLE_UNKNOWN_VOCABULARY } from "./durable-vocabulary";
 
 export type OutboxState = "queued" | "dispatching" | "unknown" | "settled" | "deferred";
 
-/** 历史快照没有该字段，读取时一律视为 1；高于当前版本则失败关闭。 */
 export const OUTBOX_SCHEMA_VERSION = 1;
 
 export interface OutboxEntry {
@@ -28,7 +21,6 @@ export interface OutboxReceipt {
   readonly key: string;
   readonly ok: boolean;
   readonly value?: unknown;
-  /** 历史 receipt 可缺字段：读取时只读兼容，不重写旧回执。 */
   readonly idempotencyKey?: string;
   readonly generation?: number;
 }
@@ -148,7 +140,6 @@ export function createPersistentOutbox(options: PersistentOutboxOptions): Persis
     return next;
   }
 
-  /** 只接受当前仍处于 dispatching 的同一代次，陈旧确认一律拒绝，避免重复回执/重复计费。 */
   function requireDispatching(entry: OutboxEntry): OutboxEntry {
     const current = pending.find((item) => item.seq === entry.seq);
     if (
@@ -218,7 +209,6 @@ export function createPersistentOutbox(options: PersistentOutboxOptions): Persis
     return pending.filter((entry) => entry.state === DURABLE_UNKNOWN_VOCABULARY.unknown).map((entry) => ({ ...entry }));
   }
 
-  // 构造即恢复：调用方无需记得显式 recover。
   recover();
 
   return {

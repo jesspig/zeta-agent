@@ -9,7 +9,6 @@ import {
   type WriteStage,
 } from "./backend.local-safe";
 
-/** T-12：原子写入注入、realpath→open 竞态与进程树取消/超时对账。 */
 describe("T-12 local-safe 文件原子边界", () => {
   let root: string;
 
@@ -132,7 +131,6 @@ describe("T-12 local-safe 文件原子边界", () => {
     writeFileSync(target, "BEFORE", "utf8");
     const backend = make({
       writeHook: (stage) => {
-        // 预检之后、rename 之前替换目标，使 rename 前复核失败。
         if (stage === "precheck") {
           rmSync(target);
           writeFileSync(target, "REPLACED", "utf8");
@@ -153,7 +151,6 @@ describe("T-12 local-safe 文件原子边界", () => {
     mkdirSync(inner);
     writeFileSync(join(inner, "secret.txt"), "SECRET", "utf8");
     const link = file("linked");
-    // Windows 目录联接无需管理员权限；POSIX 用目录符号链接。创建失败即失败，不静默跳过。
     if (process.platform === "win32") {
       const { execFileSync } = await import("node:child_process");
       execFileSync("cmd", ["/c", "mklink", "/J", link, inner], { stdio: "ignore" });

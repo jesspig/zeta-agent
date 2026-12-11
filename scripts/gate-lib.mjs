@@ -86,7 +86,6 @@ export function makeGate({
 }
 
 export function parseBunTestSummary(out) {
-  // 只解析 bun 输出末尾的独立汇总行；测试名中的「T-02 skip」等文本不得被当成跳过计数。
   const pass = /^\s*(\d+)\s+pass\s*$/m.exec(out);
   const fail = /^\s*(\d+)\s+fail\s*$/m.exec(out);
   const skip = /^\s*(\d+)\s+skip\s*$/m.exec(out);
@@ -100,7 +99,6 @@ export function parseBunTestSummary(out) {
   };
 }
 
-/** 真实执行一组测试文件；skip 零容忍且无配置豁免，任何非零退出或失败数都会让门失败。 */
 export function runTestGroup({ id, name, category, scope = "local", files, args = [] }) {
   if (files.length === 0) throw new Error(`EMPTY_TEST_GROUP: ${id}`);
   for (const file of files) {

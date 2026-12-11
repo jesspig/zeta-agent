@@ -43,7 +43,6 @@ describe("T-13 realm 强隔离生命周期", () => {
     expect(seenA).toEqual(["a1"]);
     expect(seenB).toEqual(["b1"]);
 
-    // 只变更 A 的 provider：notify 绑定 realm，B 的 committed view 不得被重算。
     releaseA();
     a.provide(key, "a2");
     await a.notify([key]);

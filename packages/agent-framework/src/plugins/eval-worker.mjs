@@ -1,22 +1,6 @@
-/**
- * 插件隔离求值 worker（随包发布，由 process.execPath 在独立子进程启动）。
- *
- * 安全约束：
- * - 宿主只通过 stdin/stdout 的 JSON 行协议通信；不向 vm 传入任何宿主对象/函数。
- * - bridge 全部在 vm 内部用 initializer 脚本创建，因此 `handler.constructor.constructor`
- *   拿不到宿主 Function/process/fs/net；即便被突破也只影响本子进程。
- * - vm 关闭 strings/wasm codeGeneration；process/require/fetch/fs 在上下文中不可达。
- * - 顶层求值与 handler 调用都有超时；输出/贡献数量有上限。
- *
- * 该脚本本身是可信代码；不可信的只有 init.source。
- */
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 
-/**
- * 在 vm 上下文内部运行的初始化脚本。所有函数均为 vm realm 函数，
- * 不持有任何宿主引用。bridge 只产出可 JSON 序列化的贡献描述 + handler 占位 id。
- */
 const INITIALIZER = String.raw`
 (function () {
   "use strict";
@@ -160,7 +144,6 @@ async function main() {
   const lines = stdinLines(process.stdin);
   const first = await lines.next();
   if (first.done !== true && typeof first.value === "string") {
-    // 空行已在生成器里过滤；这里只可能出现有效首行。
   }
   let init;
   try {
@@ -240,7 +223,6 @@ async function main() {
   }
   emit(success);
 
-  // 求值后保持子进程存活，handler 仅通过 IPC 调用；不提供任何宿主能力给 vm。
   for await (const line of lines) {
     let message;
     try {

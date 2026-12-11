@@ -1,7 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import type { SessionTree } from "./tree";
 
-/** 把 JSONL 会话树接入统一命令注册表的 /session 与 /tree 系列命令。 */
 export function registerSessionCommands(
   registry: CommandRegistry,
   tree: SessionTree,

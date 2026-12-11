@@ -6,7 +6,6 @@ export interface OpenAiConfig {
   readonly baseUrl: string;
   readonly apiKey: string;
   readonly model: string;
-  /** 可选：以 OpenAI 兼容方式发送工具 schema。默认 true。 */
   readonly tools?: boolean;
 }
 
@@ -56,7 +55,6 @@ function asText(value: unknown): string {
   return "";
 }
 
-/** 兼容 DeepSeek/OpenRouter/OpenCode 等网关的多种推理字段。 */
 function extractReasoning(delta: ChatDelta): string {
   return (
     asText(delta.reasoning_content) +
@@ -72,7 +70,6 @@ interface ChatChunk {
   readonly usage?: unknown;
 }
 
-/** 把内部消息映射为 OpenAI chat 消息；保留原生 tool_calls / tool 角色。 */
 export function toOpenAiMessages(messages: readonly AgentMessage[]): readonly Record<string, unknown>[] {
   return messages.map((message) => {
     if (message.role === "toolResult") {
@@ -170,10 +167,6 @@ async function* parseSse(body: ReadableStream<Uint8Array>, startedAt: number): A
   yield completed ? finishChunk() : incompleteStreamChunk("openai", { responseId, startedAt });
 }
 
-/**
- * OpenAI 兼容流式实现：文本、reasoning（DeepSeek/OpenRouter 等）与原生 tool_calls。
- * 工具调用在流结束后一次性产出，参数为累计的 JSON 字符串。
- */
 export function createOpenAiStreamFn(
   config: OpenAiConfig,
   fetchImpl: typeof fetch = fetch

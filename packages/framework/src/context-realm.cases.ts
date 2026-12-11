@@ -15,7 +15,6 @@ describe("A28 多租户 realm 隔离", () => {
 
     expect(tenantA.get(resource)).toBe("db://tenant-a");
     expect(tenantB.get(resource)).toBe("db://tenant-b");
-    // 根 context 未声明该租户键：连读取入口都不存在，不会串到其他租户。
     expect(() => ctx.get(resource)).toThrow("UNDECLARED_ACCESS");
 
     releaseA();
@@ -77,7 +76,6 @@ describe("A28 多租户 realm 隔离", () => {
     expect(a.scope.get(quotaKey).reserve(2)).toBe(true);
     expect(a.scope.get(quotaKey).remaining()).toBe(1);
     expect(a.scope.get(quotaKey).reserve(2)).toBe(false);
-    // 另一租户的配额不受影响。
     expect(b.scope.get(quotaKey).remaining()).toBe(1);
     expect(b.scope.get(quotaKey).reserve(1)).toBe(true);
     expect(b.scope.get(quotaKey).reserve(1)).toBe(false);
@@ -121,7 +119,6 @@ describe("A28 严格 realm 事件隔离", () => {
     b.on("shared-event", (p) => seen.push(p));
     a.emit("shared-event", 1);
     b.emit("shared-event", 2);
-    // 同 realm 下两个派生 context 互通：每次 emit 都被两个监听器各收到一次。
     expect(seen).toEqual([1, 1, 2, 2]);
     await root.dispose();
   });

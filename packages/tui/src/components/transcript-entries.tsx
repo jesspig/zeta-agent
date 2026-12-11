@@ -15,7 +15,6 @@ import type {
   TimelineUserEntry,
 } from "../timeline";
 
-/** 启动头中展示的资源分组（模型、提示词、技能、扩展）。 */
 export interface TranscriptResources {
   readonly models?: readonly string[];
   readonly prompts?: readonly string[];
@@ -27,13 +26,11 @@ function formatDurationMs(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
-/** 推理摘要：首个非空行（最小模式单行呈现用）。 */
 function thinkingSummary(text: string): string {
   const first = text.split("\n").map((line) => line.trim()).find((line) => line.length > 0);
   return first === undefined || first.length === 0 ? "Thinking..." : first;
 }
 
-/** 一行样式化文本：run → span，保留主题 token 与粗斜体属性。 */
 function StyledLineText(props: { readonly line: StyledLine }) {
   const theme = useTheme();
   return (
@@ -51,14 +48,12 @@ function StyledLineText(props: { readonly line: StyledLine }) {
   );
 }
 
-/** 一段 Markdown：逐行投影为样式化文本。 */
 export function MarkdownView(props: { readonly text: string; readonly italic?: boolean; readonly token?: StyledRun["token"] }) {
   const theme = useTheme();
   const osc = useOsc();
   const dimensions = useTerminalDimensions();
   const width = () => atLeastWidth(dimensions().width);
   const lines = createMemo(() => parseMarkdown(props.text));
-  // 产线触发 OSC 8：每显示一条 Markdown 链接，就向终端登记对应 URL 的超链接。
   createEffect(() => {
     for (const url of extractMarkdownLinks(props.text)) osc.link(url);
   });
@@ -177,10 +172,6 @@ export function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly e
   );
 }
 
-/**
- * 工具组行：折叠时只显示摘要头（标签、条数、耗时），展开后逐条渲染子工具卡片；
- * 全局工具展开（Ctrl+O）时组行强制展开。组行高度不随流式子条目更新而丢展开态（以组 id 为键）。
- */
 export function ToolGroupBlock(props: {
   readonly group: TimelineToolGroupEntry;
   readonly expanded: boolean;

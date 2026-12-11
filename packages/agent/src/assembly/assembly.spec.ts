@@ -145,7 +145,6 @@ describe("T-10 profile 能力诊断与 active registry schema", () => {
     expect(operationForTool("read")).toBe("file.read");
     expect(operationForTool("ls")).toBe("file.list");
 
-    // grep 的可见性必须跟随 file.read，而不是 file.list。
     const readDisabled: OperationCapabilityReport = {
       operations: { ...LOCAL_SAFE_OPERATIONS.operations, "file.read": "unsupported" },
     };

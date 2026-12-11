@@ -226,7 +226,6 @@ describe("T-22 OTLP/HTTP 真实 wire 与 sink 旁路", () => {
 
     expect(seen).toContain("effect.root");
     expect(seen).not.toContain("effect.child");
-    // observer 只收到根 meta，但 span 采集器展开真实子树，得到 root + child。
     expect(collector.spans().map((span) => span.name)).toEqual(["effect.root", "effect.child"]);
     expect(collector.spans()[0]!.traceId).toMatch(/^[0-9a-f]{32}$/);
     expect(collector.spans()[0]!.parentSpanId).toBeUndefined();

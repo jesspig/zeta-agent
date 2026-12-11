@@ -45,7 +45,6 @@ describe("T-14 IF-11 CredentialBroker", () => {
 
     expect(() => resolve("https://api.example.com/v1/chat", "POST")).not.toThrow();
     expect(() => resolve("https://api.example.com/v1", "POST")).not.toThrow();
-    // path segment 边界：/v10 与 /v1evil 不得命中 /v1。
     expect(() => resolve("https://api.example.com/v10/chat", "POST")).toThrow("CREDENTIAL_BINDING_MISMATCH");
     expect(() => resolve("https://api.example.com/v1evil", "POST")).toThrow("CREDENTIAL_BINDING_MISMATCH");
     expect(() => resolve("http://api.example.com/v1", "POST")).toThrow("CREDENTIAL_BINDING_MISMATCH");
@@ -162,7 +161,6 @@ describe("T-14 IF-11 CredentialBroker", () => {
       authorization: "Bearer request-secret",
     }]);
 
-    // Request 自身的 method 参与绑定校验，不能被默认 GET 掩盖。
     expect(() => gated(new Request("https://api.example.com/v1/chat", { method: "GET" })))
       .toThrow("CREDENTIAL_BINDING_MISMATCH");
     expect(seen).toHaveLength(1);
@@ -177,7 +175,6 @@ describe("T-14 IF-11 CredentialBroker", () => {
       (handle as { expiresAt?: number }).expiresAt = 1;
     }).toThrow();
 
-    // 副本带伪造的 revision/expiresAt 时，状态仍以 broker 内部 handle 为准。
     const tampered = { ...handle, revision: 999, expiresAt: 0 };
     expect(broker.status(tampered)).toBe("active");
     expect(broker.resolve(tampered, { url: "https://api.example.com/v1", method: "POST" })).toEqual({

@@ -2,7 +2,6 @@ import type { ResourceEntry, ResourceType } from "./registry";
 
 export type ParserKind = ResourceType;
 
-/** JSON Schema 资源：要求对象形态，name 取 title/id/relativePath。 */
 const schemaParser = defineParserPlugin({
   kind: "schema",
   parse(source, entry) {
@@ -39,7 +38,6 @@ export interface ParsedResource {
 
 export type ResourceParseErrorCode = "FORMAT_MISMATCH" | "INVALID_CONTENT";
 
-/** 资源解析的 typed 失败；单条资源坏掉不影响清单里其它资源。 */
 export class ResourceParseError extends Error {
   readonly code: ResourceParseErrorCode;
   readonly resourceId: string;
@@ -54,9 +52,7 @@ export class ResourceParseError extends Error {
 
 export interface ParserPlugin {
   readonly kind: ParserKind;
-  /** 可选格式版本；格式不匹配时声明，不破坏其他解析器。 */
   readonly accepts?: readonly string[];
-  /** 解析失败抛 ResourceParseError，由 parseResource 收敛为 typed fail。 */
   parse(source: string, entry: ResourceEntry): ParsedResource;
 }
 
@@ -68,7 +64,6 @@ export function defineParserPlugin(plugin: ParserPlugin): ParserPlugin {
   return plugin;
 }
 
-/** 解析 frontmatter；未闭合或非法行抛 FORMAT_MISMATCH。无 frontmatter 返回空元数据。 */
 function readFrontmatter(source: string, resourceId: string): { frontmatter: Record<string, string>; body: string } {
   if (!source.startsWith("---")) return { frontmatter: {}, body: source };
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
@@ -143,10 +138,6 @@ export const builtinParsers: readonly ParserPlugin[] = Object.freeze([
   schemaParser,
 ]);
 
-/**
- * 按资源类型选择解析器，并把任何抛错收敛成 typed ParseResult。
- * 不抛异常是刻意的：清单里的单条坏资源必须能被逐个识别，不拖垮其它资源。
- */
 export function parseResource(
   entry: ResourceEntry,
   content: string,

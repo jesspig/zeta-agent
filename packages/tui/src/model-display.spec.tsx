@@ -36,7 +36,6 @@ test("模型显示单一事实源：选择器选 B 后界面全显示 B 且请�
     await setup.waitForFrame((frame) => frame.includes("/model"));
     setup.mockInput.pressEnter();
     await setup.waitForFrame((frame) => frame.includes("Model B"));
-    // 打开时光标应在当前模型 A（带当前标记），下移一次到 B 后确认。
     setup.mockInput.pressArrow("down");
     setup.mockInput.pressEnter();
     await setup.waitForFrame(() => changed.length === 1);

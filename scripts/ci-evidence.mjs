@@ -1,10 +1,3 @@
-/**
- * T-01 CI 证据验真：只读本地导出的 GitHub Actions JSON，不访问网络。
- *
- * 校验项：run id、headSha 等于 baseline commit、run/job conclusion、
- * required jobs 全部 success、artifact digest 与声明值/本地文件实际字节一致。
- * 导出纯函数 verifyCiEvidence 供单测使用；I/O 集中在 readCiEvidence。
- */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -26,10 +19,6 @@ function parseDigest(value) {
   return match?.[1].toLowerCase();
 }
 
-/**
- * 纯函数：校验本地 CI JSON 数据。
- * options: { baselineCommit, expectedDigests, root, readBytes }
- */
 export function verifyCiEvidence(data, options = {}) {
   const { baselineCommit, expectedDigests = data?.expectedDigests ?? {}, root = process.cwd(), readBytes } = options;
   const reasonCodes = [];

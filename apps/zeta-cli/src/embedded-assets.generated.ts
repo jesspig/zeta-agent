@@ -1,5 +1,3 @@
-// 由 scripts/build-local.ts 按构建 target 生成；源码模式下使用当前宿主默认值。
-// 自指二进制哈希不写入嵌入 manifest；发布目录的 manifest.json 才记录它。
 import archMarker from "../assets/arch-marker.zetaasset" with { type: "file" };
 import resourceCatalog from "../assets/resource-catalog.zetaasset" with { type: "file" };
 import systemPrompt from "../assets/prompts/system.md" with { type: "file" };

@@ -17,7 +17,6 @@ export class Fiber {
   private readonly dependencies = new Map<symbol, ProviderBinding>();
   private loaded = false;
   updating = false;
-  /** 原地更新次数：replace/配置生效的可观察序号，与 uid 身份无关。 */
   revision = 0;
   private removeRequested = false;
   private removing: Promise<void> | null = null;
@@ -32,8 +31,6 @@ export class Fiber {
     this.host.effect = (callback, label) => effect(this.host, callback, label);
     if (spec.parent) {
       spec.parent.children.add(this);
-      // 子 fiber 的退役登记在父 effect/host 上：父 update/依赖撤回时 unloadHost 会
-      // 执行它，旧子 fiber 逆各一次；父重新 apply 时按新 uid 创建新子 fiber 并重新登记。
       (spec.parent.host.effects as Disposer[]).push(() => this.remove());
     }
     if (spec.autoProvide ?? true) {
@@ -81,7 +78,6 @@ export class Fiber {
       };
       this.inertia = this.unload();
     } else if (previous.kind === "ACTIVE") {
-      // 非空 target 替换：先执行旧逆，再由 unload 尾部的 target 触发新 apply。
       this.state = {
         kind: "UNLOADING",
         dispose: "dispose" in previous ? previous.dispose : NOOP,
@@ -98,7 +94,6 @@ export class Fiber {
     if (this.inertia === running) this.inertia = null;
   }
 
-  /** 同 fiber 原地更新：显式 config 覆盖 spec.config，revision 递增，供 loader/HMR 观察。 */
   async update(config?: unknown): Promise<void> {
     if (this.removeRequested || this.state.kind === "DISPOSED") return;
     if (config !== undefined) (this.spec as { config?: unknown }).config = config;
@@ -164,7 +159,6 @@ export class Fiber {
         this.commitDependencies(target);
         this.loaded = true;
         this.state = { kind: "ACTIVE", dispose, committed: target };
-        // 旧 committed view 已切换，回收此刻已无人引用的 retired binding。
         for (const binding of this.dependencies.values()) binding.provider.finalizeRetiredBindings();
         this.system.notify(this.spec.provide, this.realm);
       } else {
@@ -195,8 +189,6 @@ export class Fiber {
   }
 
   private async unload(): Promise<void> {
-    // 保留旧 committed view：非空 target 替换时 unload 尾部的 reload 读取的仍是旧值，
-    // 直到新 effect 成功提交后才切换，避免 teardown/apply 中途看到半更新状态。
     const previousCommitted: View = "committed" in this.state ? this.state.committed : new Map();
     this.releaseProvided();
     const deadline = Date.now() + this.system.guardTimeoutMs;
@@ -209,8 +201,6 @@ export class Fiber {
       );
       if (activeDependents.length === 0) break;
       if (Date.now() >= deadline) {
-        // 有界超时：显式记错并继续 teardown，不再无限轮询；consumer 会在下一次
-        // target 变化时通过 claim 通知收到撤回，不会永久悬挂。
         this.system.recordGuardTimeout(
           {
             uid: this.uid,
@@ -289,7 +279,6 @@ export class Fiber {
   private finalizeRetiredBindings(): void {
     for (const binding of this.retiredBindings) {
       if (binding.provider.dependents.size > 0) continue;
-      // 仍有 fiber 在 committed view 中引用该 impl（在途 reload 需读旧值）时保持可用。
       const stillCommitted = [...this.system.fibers.values()].some(
         (fiber) =>
           "committed" in fiber.state &&

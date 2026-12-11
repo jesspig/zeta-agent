@@ -117,7 +117,6 @@ export function createTelemetryPipeline<T>(options: TelemetryPipelineOptions<T>)
     try {
       options.onFailure?.(failure);
     } catch {
-      // 失败通知是旁路，回调异常不能破坏有界队列状态机。
     }
   };
 

@@ -1,9 +1,3 @@
-/**
- * T-24：12 target 可复现运行证据。构建矩阵（cross-build/static）与运行矩阵
- * （native / emulated / skipped）分开生成，emulated 与 skipped 永不写成 pass。
- *
- * 运行：bun scripts/target-evidence.mjs
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

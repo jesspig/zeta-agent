@@ -28,12 +28,12 @@ describe("T-09 createAgent 接入 runLoop 的事件契约", () => {
     expect(events.map((event) => event.type)).toEqual([
       "agent_start",
       "turn_start",
-      "message_start", // user
-      "message_end", // user
-      "message_start", // assistant
+      "message_start",
+      "message_end",
+      "message_start",
       "message_update",
       "message_update",
-      "message_end", // assistant
+      "message_end",
       "turn_end",
       "agent_end",
     ]);
@@ -123,17 +123,17 @@ describe("T-09 createAgent 接入 runLoop 的事件契约", () => {
     expect(events.map((event) => event.type)).toEqual([
       "agent_start",
       "turn_start",
-      "message_start", // user
-      "message_end", // user
-      "message_start", // assistant
-      "message_update", // "calling" 累积快照
-      "message_update", // 工具标记 chunk 的累积快照
-      "message_end", // assistant（工具标记不计入 content）
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_end",
       "tool_execution_start",
       "tool_execution_update",
       "tool_execution_end",
-      "message_start", // toolResult
-      "message_end", // toolResult
+      "message_start",
+      "message_end",
       "turn_end",
       "agent_end",
     ]);

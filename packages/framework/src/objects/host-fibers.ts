@@ -23,7 +23,6 @@ function startFiber<T>(runtime: HostRuntime, acquire: Acquire, attempt: Attempt<
       inject: [],
       provide: [],
       apply: async (_ctx, config) => {
-        // factory 点再强制一次：即便调用方绕过 route，也不会为被拒身份产出值。
         assertAdmitted(decideAdmission(config.callContext, provider.options.admission));
         const result = await provider.factory(config.params, self, config.callContext);
         const value = isFactoryResult<T>(result) ? result.value : (result as T);
@@ -84,7 +83,6 @@ export function startAttempt<T>(
 
     const missing = (provider.options.requires ?? []).filter((contract) => !runtime.isLive(contract));
     if (missing.length > 0) {
-      // park：依赖未就绪不启动 factory；依赖转 live 后自动重试，失败不保留半成品值。
       attempt.reason = `PARKED:${missing.map((contract) => contract.name).join(",")}`;
       runtime.emit({
         kind: "park",
@@ -110,7 +108,6 @@ export function startAttempt<T>(
         });
       }
       attempt.stateListeners.add(tryResume);
-      // 若依赖此刻其实已就绪（枚举竞态），直接启动。
       tryResume();
       return attempt;
     }

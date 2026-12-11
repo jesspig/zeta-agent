@@ -1,11 +1,3 @@
-/**
- * T-01 发布候选校验 v2：版本、架构、SBOM、迁移/回滚说明与平台冒烟证据。
- *
- * v2 报告绑定 baseline commit、source tree hash、runId、buildCommand、generatedAt
- * 与 worktreeClean；commit 来自 git 实测或 --baseline 显式传入，绝不硬编码。
- * 本机未覆盖的 target 记为 skipped，绝不写成 pass。
- * 运行：bun scripts/release-check.mjs [--baseline=<sha>] [--run-id=<id>]
- */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -94,7 +86,6 @@ function checkArtifact(root, host) {
     const embedded = {};
     for (const item of manifest.embedded) {
       const local = join(dir, item.path);
-      // 发布目录只保留目标专属的 arch-marker；通用资源随源码资产保留。
       const asset = existsSync(local) ? local : join(root, "apps/zeta-cli/assets", item.path);
       if (!existsSync(asset)) throw new Error(`EMBEDDED_ASSET_MISSING: ${item.path}`);
       embedded[item.id] = new Uint8Array(readFileSync(asset));

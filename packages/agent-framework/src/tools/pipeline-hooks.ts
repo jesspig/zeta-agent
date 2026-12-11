@@ -61,7 +61,6 @@ class ToolTimeoutError extends Error {
 }
 
 function errorResult(call: ToolCall, reason: string, startedAt: number, endedAt: number): ToolResult {
-  // 字符串输出让 String(content) 仍能读到原因，兼容旧调用方的文本断言。
   const output = reason;
   return {
     callId: call.id,

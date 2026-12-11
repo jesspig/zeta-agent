@@ -130,13 +130,11 @@ describe("T-06 loop await、队列与终态", () => {
         }
         return { message: { role: "assistant", content: "ok" }, toolCalls: [], stopReason: "stop" };
       },
-      // 不提供 finishTurn：无显式决策，内层耗尽后才是 natural end。
     });
     await runLoop(loop);
     expect(seen).toEqual(["", "steer", "follow"]);
     expect(allSeen[1]).toEqual(["steer"]);
-    expect(allSeen[2]).toEqual(["steer", "follow"]); // transcript 保留，lastTurn 不清空
-    // 两次 prepareNextTurn：steer 续跑一次，follow-up 从外层回来再一次（lastTurn 未被清空）。
+    expect(allSeen[2]).toEqual(["steer", "follow"]);
     expect(prepared).toBe(2);
     expect(inbox.size("nextTurn")).toBe(0);
     expect(inbox.size("followUp")).toBe(0);

@@ -38,7 +38,6 @@ function optionText(option: SelectOption): string {
     : `${option.label} — ${option.description}`;
 }
 
-/** 通用选择器对话框：搜索框 + 列表 + 上下边框 + 快捷键提示。 */
 export function SelectDialog(props: SelectDialogProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();

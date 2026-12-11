@@ -31,7 +31,6 @@ test("输入 / 在输入框下方显示候选命令（含说明与选中标记�
     expect(frame).toContain("→ /model");
     expect(frame).toContain("<provider/model> — 选择模型");
     expect(frame).toContain("/theme");
-    // 候选在圆角输入框下边框之后
     const rows = frame.split("\n");
     const bottomBorder = rows.findIndex((line) => line.startsWith("╰"));
     const menuRow = rows.findIndex((line) => line.includes("→ /model"));

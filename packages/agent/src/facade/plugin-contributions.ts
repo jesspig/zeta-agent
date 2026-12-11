@@ -46,18 +46,14 @@ export interface HotGenerationState {
   disposeCount: number;
   readonly disposers: Disposer[];
   readonly installations: PluginInstallation[];
-  /** 本世代贡献的工具名：在途调用据此持有旧 descriptor。 */
   readonly toolNames: readonly string[];
-  /** 本世代贡献的 service 槽位（name + realm）：在途调用据此解析旧值。 */
   readonly serviceSlots: readonly { readonly name: string; readonly realm: symbol }[];
   handle: import("./types.plugin").HotPluginGeneration;
 }
 
 type FacadeHookOptions = { readonly failClosed?: boolean; readonly reverse?: boolean };
 
-/** 插件注册、调用快照与安装事务：HMR 只影响之后的新调用，在途 lease 归零后才撤销旧世代。 */
 export function setupPluginInfrastructure(ctx: AgentContext): void {
-  // 六类贡献注册表全部来自 per-agent framework Context 的 coeffect 提供方。
   const { registries, realm: defaultRealm } = ctx.contributionContext;
   const toolRegistry = registries.tool as unknown as PluginRegistry<PluginToolEntry>;
   const loadoutRegistry = registries.loadout as unknown as PluginRegistry<import("@zeta-agent/agent-framework").PluginTool>;
@@ -65,7 +61,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
   ctx.declaredLoadoutRegistry = loadoutRegistry;
   ctx.pluginTools = registryView(toolRegistry, defaultRealm);
   ctx.declaredLoadout = registryView(loadoutRegistry, defaultRealm);
-  // 插件生命周期（有序注册 / 幂等 disposer / LIFO 撤销）由 agent-framework 的核心管线提供。
   ctx.pluginManager = ctx.options.pluginManager ?? new AgentPluginManager();
   ctx.events = createEventBus();
 
@@ -136,7 +131,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
   function captureScope(): DispatchScope {
     const generations = [...hotGenerations.values()].filter((state) => state.status === "ACTIVE");
     for (const state of generations) state.inFlight += 1;
-    // 只冻结热插件工具：宿主在 run 中直接注册的工具仍按原语义即时可见。
     const tools = new Map<string, ToolDescriptor>();
     for (const state of generations) {
       for (const name of state.toolNames) {
@@ -144,7 +138,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
         if (entry !== undefined) tools.set(name, ctx.descriptorFor(entry.tool));
       }
     }
-    // service 与工具同源冻结：只冻结热插件贡献的槽位，宿主/非热服务仍按实时注册表解析。
     const services: FrozenService[] = [];
     for (const state of generations) {
       for (const slot of state.serviceSlots) {
@@ -170,7 +163,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
       retireIfIdle(state);
     }
   }
-  /** 在当前 scope 中运行；无论正常/异常都按同一 lease 视图释放世代引用。 */
   async function withScope<T>(fn: () => Promise<T>): Promise<T> {
     const scope = captureScope();
     try {
@@ -183,7 +175,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
   ctx.releaseScope = releaseScope;
   ctx.withScope = withScope;
 
-  /** 持久 inbox：外部可在运行中 steer()/followUp()，由下一轮轮首统一 poll。 */
   ctx.inbox = createInbox();
   ctx.nextHookName = (chain: string): string => `${chain}#${++ctx.hookSequence}`;
   function registerHook<I>(
@@ -197,19 +188,16 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
       fn,
       hookOptions?.priority,
       name ?? ctx.nextHookName(chain),
-      // T-23：before 声明参与 HookChain 拓扑排序与环检测（成环条目 FAILED，其余插件继续加载）。
       hookOptions?.before === undefined ? undefined : { dependsOn: hookOptions.before }
     );
   }
   ctx.registerHook = registerHook;
   ctx.pollQueueSources = async (signal: AbortSignal, kinds: "all" | "steering" = "all"): Promise<void> => {
     await ctx.hookRun("steering", ctx.inbox, signal);
-    // prepareNextTurn 只重轮询 steering：followUp 在这里重入会与 natural end 外层消费互相喂料而无限续跑。
     if (kinds === "all") await ctx.hookRun("followUp", ctx.inbox, signal);
   };
   ctx.addDisposer = (dispose: () => void): () => void => ctx.pluginManager.addDisposer(dispose);
 
-  /** 同名工具替换：旧条目先撤销，新条目用身份 disposer 登记，旧 disposer 晚到不误删。 */
   function registerToolEntry(tool: import("@zeta-agent/agent-framework").PluginTool, meta: Partial<import("@zeta-agent/agent-framework").ContributionContext> = {}): Disposer {
     const name = tool.name;
     if (typeof name !== "string" || name.length === 0) throw new Error("api.registerTool: name required");
@@ -264,7 +252,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
         source: meta.source,
       }),
     wrap: (item, meta) => {
-      // registry 仅承载公开快照；真实执行经 manager 的 wrap 链（含拓扑排序/环隔离）。
       const stopRegistry = wrapRegistry.register({
         name: item.name,
         value: item.handler ?? (() => undefined),
@@ -314,7 +301,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
     generation: () => ctx.pluginGeneration,
   });
 
-  // 装配清单中的 builtin 服务走同一注册入口；显式 require 且不可替换。
   if (ctx.includeBuiltins) {
     for (const name of ctx.serviceNames) {
       ctx.addDisposer(ctx.contributionHost.apply(
@@ -324,18 +310,14 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
     }
   }
 
-  /** staging → validate → commit；失败即 discard，install() 原样 disposer 逐插件留档。 */
   const pluginPolicy = ctx.options.pluginPolicy ?? DEFAULT_EXTENSION_POLICY;
   ctx.pluginPolicy = pluginPolicy;
   const stage = createPluginTransaction<import("@zeta-agent/agent-framework").AgentPlugin>({ generation: () => ctx.pluginGeneration });
   const stagedInputs: any[] = [];
   for (const plugin of ctx.plugins) {
-    // 宿主显式传入的插件对象按贡献内容生成 digest；标记外部来源的插件必须自带 digest。
-    // T-14：source 构造与热替换共用 extensionSourceOf（同一审查入口）。
     const review = reviewExtension(extensionSourceOf(plugin), pluginPolicy);
     pluginReviews.push({ plugin, review });
     if (review.decision === "denied") continue;
-    // T-13：隔离插件的可执行项只能经 IPC 调用；把 T-11/T-12 边界注入到调用门禁。
     if (isIsolatedPlugin(plugin)) {
       plugin.setInvocationGate(createPluginInvocationGate(ctx.egressPolicy, ctx.allowedDirectories));
     }
@@ -362,9 +344,7 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
   const installResult = stage.commit({
     install: (entry) => {
       ctx.pluginGeneration += 1;
-      // T-13 信任收口：宿主只对可信插件调用 install()；不可信插件的 install 永不进入宿主。
       const dispose = entry.trusted ? entry.item.install() : (): void => undefined;
-      // 保留 install() 原样 disposer；管理器只登记状态/顺序，不重复调用 install。
       pluginTracking.set(entry.item, ctx.addDisposer(ctx.pluginManager.trackInstall(entry.item)));
       return dispose;
     },
@@ -384,7 +364,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
       installationContributionDisposers.set(installation, contributionDisposers);
       ctx.addDisposer(record.dispose);
       for (const item of entry.item.contributions) {
-        // T-13 信任收口：宿主只对可信插件注册可执行项；不可信工具/服务/wrap/task 同理。
         if (!entry.trusted && item.kind !== "section") continue;
         const stop = ctx.contributionHost.apply(item, {
           realm: item.realm ?? entry.realm ?? defaultRealm,
@@ -403,7 +382,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
         const tracked = ctx.addDisposer(stop);
         contributionDisposers.push(tracked);
       }
-      // 环只让目标插件 FAILED；其他插件的 hook 继续留在同一链上执行。
       installation.status = ctx.pluginManager.syncPluginStatus(entry.item).status;
     },
     unapply: (entry, record) => {
@@ -418,7 +396,6 @@ export function setupPluginInfrastructure(ctx: AgentContext): void {
     },
   });
   if (installResult.error !== undefined) throw installResult.error;
-  // 最后一批贡献也可能补全依赖图：统一重算所有插件状态，环只影响目标插件。
   for (const installation of pluginInstallations) {
     installation.status = ctx.pluginManager.syncPluginStatus(installation.plugin).status;
   }

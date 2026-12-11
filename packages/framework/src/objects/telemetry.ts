@@ -1,7 +1,6 @@
 import { ContractError } from "./contract";
 import { AdmissionError } from "./admission";
 
-/** 对象错误分类：与 contract/admission/fiber 的失败原因一一对应。 */
 export type ObjectErrorClass =
   | "CONTRACT"
   | "ADMISSION"
@@ -41,7 +40,6 @@ export interface ObjectTelemetry {
   clear(): void;
 }
 
-/** reload 排空超时：新调用等待新代码超过上限仍不能就绪。 */
 export class ObjectTimeoutError extends Error {
   readonly kind = "TIMEOUT" as const;
   constructor(message = "OBJECT_RELOAD_TIMEOUT") {
@@ -50,7 +48,6 @@ export class ObjectTimeoutError extends Error {
   }
 }
 
-/** 对象取消/撤销：release 后的旧调用不能继续使用已释放的值。 */
 export class ObjectReleasedError extends Error {
   readonly kind = "LIFECYCLE" as const;
   constructor(message = "OBJECT_RELEASED") {

@@ -1,10 +1,8 @@
-/** 四态审批：只允许 allowed-once 放行；其余状态一律 fail-closed。 */
 export type ApprovalState = "allowed-once" | "rejected" | "cancelled" | "unavailable";
 
 export const APPROVAL_STATES = ["allowed-once", "rejected", "cancelled", "unavailable"] as const satisfies readonly ApprovalState[];
 
 export interface ApprovalRequest {
-  /** 每次请求唯一；broker 保证同一 ID 只消费一次，杜绝 reply 重放。 */
   readonly requestId: string;
   readonly stage: string;
   readonly tool: string;
@@ -43,7 +41,6 @@ function isApprovalState(value: unknown): value is ApprovalState {
   return APPROVAL_STATES.includes(value as ApprovalState);
 }
 
-/** 无通道、超时、ID 不匹配与通道异常都归为 unavailable；abort 归为 cancelled。 */
 export function createApprovalBroker(channel: ApprovalChannel | undefined): ApprovalBroker {
   const used = new Set<string>();
   return {

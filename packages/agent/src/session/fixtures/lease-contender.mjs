@@ -1,4 +1,3 @@
-/** T-17 跨进程租约竞争夹具：子进程用独立进程/独立 DB 连接尝试 append。 */
 import { writeFileSync } from "node:fs";
 import { createJsonlSessionStore } from "../jsonl-store.ts";
 import { createSqliteSessionStore } from "../sqlite-store.ts";

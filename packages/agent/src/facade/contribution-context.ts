@@ -10,7 +10,6 @@ import {
   WRAP_REGISTRY_KEY,
 } from "@zeta-agent/agent-framework/plugins/keys";
 
-/** 只读视图：公共 getter 需要的 get/keys/values 全部来自 committed registry 快照。 */
 interface RegistryView<T> {
   get(name: string): T | undefined;
   keys(): readonly string[];
@@ -25,10 +24,6 @@ export function registryView<T>(registry: PluginRegistry<T>, realm: symbol): Reg
   };
 }
 
-/**
- * 每个 Agent 一个独立 framework Context：六类插件贡献注册表由 coeffect 提供方拥有，
- * 不再是 facade 自建的裸 Map。写入仍经 PluginRegistry 的 realm/order/required 语义。
- */
 export function createContributionContext(realm: symbol) {
   const context: Context = createContext({ uid: "zeta:agent:contribution-registries" });
   const section = createPluginRegistry<{ readonly text: string }>({ defaultRealm: realm });

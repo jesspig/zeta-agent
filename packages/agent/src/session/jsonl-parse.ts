@@ -21,7 +21,6 @@ export function emptySnapshot(): JsonlSnapshot {
   return { header: undefined, frames: [], pending: [], acks: new Set(), cancelled: new Set(), badLines: 0 };
 }
 
-/** 唯一的 JSONL 行切分实现，供会话与会话树共用。 */
 export function splitJsonlLines(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim().length > 0);
 }

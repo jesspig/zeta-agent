@@ -5,7 +5,6 @@ interface DualModeConfig {
   readonly preservesScrollback: boolean;
 }
 
-/** O-12 双模式裁决：OpenTUI 0.9.3 原生支持三种 screenMode，main-screen 保留 scrollback。 */
 export function resolveDualMode(mode: "regular" | "fullscreen" | undefined): DualModeConfig {
   if (mode === "regular") {
     return { screenMode: "main-screen", preservesScrollback: true };

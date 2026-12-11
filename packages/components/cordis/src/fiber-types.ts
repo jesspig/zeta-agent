@@ -4,12 +4,10 @@ import type { CoeffectKey, Effect, EffectObserver, Impl, View } from "./types";
 
 export const PROVIDER_DUPLICATE = "PROVIDER_DUPLICATE";
 
-/** guard 等待 consumer 去活的默认有界超时；超时记诊断并继续 teardown，绝不强等。 */
 export const DEFAULT_GUARD_TIMEOUT_MS = 200;
 
 export interface FiberSystemOptions {
   readonly observer?: EffectObserver;
-  /** 可配置的 guard 超时（毫秒），用于撤回等待与刷新门的有界诊断。 */
   readonly guardTimeoutMs?: number;
 }
 
@@ -33,7 +31,6 @@ export interface FiberSpec {
   readonly values?: ReadonlyMap<symbol, unknown>;
   readonly checks?: ReadonlyMap<symbol, () => boolean>;
   readonly autoProvide?: boolean;
-  /** 兼容旧调用方 apply(ctx)；新调用方可声明 apply(ctx, config)。 */
   readonly apply?: (ctx: EffectHost, config?: unknown) => Effect | Promise<Effect>;
 }
 

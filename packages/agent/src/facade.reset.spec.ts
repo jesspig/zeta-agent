@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createAgent } from "./facade";
 
-/** CR-04：reset 后下一轮请求不得携带旧会话消息。 */
 describe("T-04 会话上下文重置", () => {
   test("reset 清空 messages，下一轮请求不含旧消息", async () => {
     const requests: Array<readonly { role: string }[]> = [];

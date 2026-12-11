@@ -7,7 +7,6 @@ export interface ReleaseStore {
   write(path: string, data: string): void;
   exists(path: string): boolean;
   remove?(path: string): void;
-  /** 原子提交所需：同目录临时文件 rename 到目标路径；不提供则 staged release 失败关闭。 */
   rename?(from: string, to: string): void;
 }
 
@@ -133,9 +132,6 @@ export function rollbackRelease(
   return { from: current.version, to: target, digest };
 }
 
-// ---------------------------------------------------------------------------
-// T-24 staged release：校验 → 暂存 → 原子切换 current → 提交后探针 → 失败自动恢复。
-// ---------------------------------------------------------------------------
 
 export type ReleaseLogAction =
   | "stage"
@@ -156,9 +152,7 @@ export interface ReleaseLogEvent {
 }
 
 export interface ReleaseProbe {
-  /** 新版本启动探针；false 或抛错即失败关闭，不切换 current。 */
   startup(release: Release): boolean | Promise<boolean>;
-  /** readiness 探针；切换前后各执行一次，提交后不匹配自动恢复上一版。 */
   readiness(release: Release): boolean | Promise<boolean>;
 }
 
@@ -219,10 +213,6 @@ async function probeOrFalse(check: () => boolean | Promise<boolean>): Promise<{ 
   }
 }
 
-/**
- * 先完成 manifest/digest/config/启动与 readiness 校验，再原子切换 current；
- * 切换后的 readiness 不匹配时立即恢复切换前的指针与历史，并留下可复核日志。
- */
 export async function stageRelease(
   root: string,
   version: string,
@@ -270,7 +260,6 @@ export async function stageRelease(
   emit("stage", version, digest, `staged ${version}`, configDigest);
   emit("verified", version, digest, "manifest/digest/config 校验通过", configDigest);
 
-  // 暂存：先写目标版本的 manifest，再校验探针；此时 current 仍指向上一版。
   atomicWrite(store, releasePath(root, version), JSON.stringify(manifest));
   const staged: Release = { version, manifest, digest };
   const startup = await probeOrFalse(() => options.probe.startup(staged));
@@ -287,7 +276,6 @@ export async function stageRelease(
   }
   emit("probe", version, digest, "启动与 readiness 预检通过", configDigest);
 
-  // 原子提交：current 与 history 各经同目录 tmp → rename；history 失败时恢复旧指针。
   atomicWrite(store, pointerPath(root), JSON.stringify({ version, digest }));
   try {
     atomicWrite(store, historyPath(root), JSON.stringify([...previousHistory, version]));

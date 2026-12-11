@@ -23,7 +23,6 @@ const CANONICAL_TEST_TOOLKIT = "@zeta-agent/testing";
 const ALT_TEST_NAMESPACE =
   /^@zeta-agent\/(?:test(?:s|[-_][\w-]+)?|testing[-_][\w-]+|[\w-]+[-_](?:test|tests|testing))(?:\/[\w./-]+)?$/;
 
-/** 测试工具只保留唯一权威命名空间；换名重开一套工具链同样违规。 */
 export function findAlternateTestToolkits(workspaceRoot = root) {
   const violations = [];
   for (const file of packageManifests(workspaceRoot)) {
@@ -49,7 +48,6 @@ export function findAlternateTestToolkits(workspaceRoot = root) {
   return violations;
 }
 
-// facade/聚合包在装配时可合法依赖的组件子包；apps/tui/deploy 仍只放行 facadePackages。
 const componentPackages = new Set([
   "@zeta-agent/cordis",
   "@zeta-agent/events",
@@ -61,10 +59,6 @@ const componentPackages = new Set([
 
 const moduleSpecifierPattern = /["']([^"']+)["']/g;
 
-// 只有模块语句行才可能包含真实的模块说明符。普通代码字符串、JSDoc 注释、
-// 测试夹具字符串中的说明符-shaped 字面量一律跳过，避免误报。
-// T-39：只认真实模块语句——排除 `export const/function/class/type` 中的普通字符串字面量
-// （如 defineKey("@zeta-agent/research", ...) 的 namespace 参数不是 import 说明符）。
 const staticImportExportLine = /^\s*(?:import\b|export\s+(?:\*|\{|default\b)|export\s+type\s*\{)/;
 const multilineFromLine = /^\s*\}\s*from\b/;
 const dynamicImportLine = /\bimport\s*\(/;
@@ -73,7 +67,6 @@ const isModuleStatementLine = (line) =>
 
 const opentuiBusinessModules = new Set(["slots.ts", "signal.ts", "virtual.ts", "hud.ts", "frame-state.ts", "backend.ts"]);
 
-// 组件包只能依赖组件包；facade/聚合包是它的上游，不允许反向依赖。
 function componentPackageNames(workspaceRoot) {
   const names = new Set();
   const componentDir = join(workspaceRoot, "packages", "components");
@@ -102,7 +95,6 @@ export function findComponentFacadeDependencies(workspaceRoot = root) {
       }
     }
   }
-  // 源码级：即便 manifest 未声明，组件源码也不得 import facade/聚合包。
   for (const file of walk(componentDir, (item) => /\.[cm]?[jt]sx?$/.test(item))) {
     const segments = relative(componentDir, file).split(sep);
     if (segments.length < 2) continue;
@@ -119,7 +111,6 @@ export function findComponentFacadeDependencies(workspaceRoot = root) {
   return violations;
 }
 
-// 组件内部只能经 package.json 声明的稳定子路径访问，禁止直连 src/ 等实现路径。
 export function findDisallowedComponentSubpaths(workspaceRoot = root) {
   const violations = [];
   const components = componentPackageNames(workspaceRoot);
@@ -151,9 +142,7 @@ export function findDisallowedComponentSubpaths(workspaceRoot = root) {
   return violations;
 }
 
-// 受控 seam：仅官方 Solid slots 适配文件允许直接 import @opentui/*。
 const opentuiSeamAllowlist = new Set(["slots-native.tsx"]);
-// facade string 槽位契约（slots.ts）与业务组件仍禁止直接依赖 OpenTUI。
 
 const ignoredDirectories = new Set(["node_modules", "dist", ".git", ".worktrees", ".turbo"]);
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
@@ -165,8 +154,6 @@ function walk(dir, predicate = () => true) {
   for (const entry of readdirSync(dir)) {
     if (ignoredDirectories.has(entry)) continue;
     const full = join(dir, entry);
-    // T-48：构建生成物（*.generated.ts）不是源码——build:local 产出的 embedded assets
-    // 含跨包相对路径，扫描它会产生假违规；生成的 seam 由产物清单校验而非架构守护。
     if (!statSync(full).isDirectory() && full.endsWith(".generated.ts")) continue;
     if (statSync(full).isDirectory()) result.push(...walk(full, predicate));
     else if (predicate(full)) result.push(full);
@@ -389,7 +376,6 @@ function appSrcDirs() {
     .filter((d) => existsSync(d));
 }
 
-// packages/*/src 中的 facade/聚合层（不含 tui 与 deploy）。
 const facadeAggregationPackages = [
   "framework",
   "agent-framework",
@@ -404,7 +390,6 @@ function facadeAggregationSrcDirs() {
     .filter((d) => existsSync(d));
 }
 
-// facade/聚合层允许 facadePackages ∪ componentPackages；apps/tui/deploy 仍只允许 facadePackages。
 const facadeAllowedPackages = facadePackages;
 const aggregationAllowedPackages = new Set([...facadePackages, ...componentPackages]);
 
@@ -456,7 +441,6 @@ export function guardArchitecture(workspaceRoot = root) {
           if (isBusinessModule && (spec === "@opentui/solid" || spec.startsWith("@opentui/solid/"))) {
             violations.push(`${rel}:${index + 1}: 业务组件禁止直接 import "${spec}"（须经 RendererBackend seam）`);
           }
-          // 运行时插件 API 仅允许在受控 seam 文件中直接 import，隔离加载失败风险。
           if (
             opentuiBusinessCheck &&
             (spec.startsWith("@opentui/core/runtime-plugin") ||

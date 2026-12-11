@@ -57,7 +57,7 @@ describe("T-12 安全切点与完整消息边界", () => {
   test("safeCutIndex 不切断 tool pair", () => {
     const entries = toolPair();
     const cut = safeCutIndex(entries, 2);
-    expect(cut).toBe(3); // system + assistant/edit + toolResult
+    expect(cut).toBe(3);
     const cutForVerify = safeCutIndex(entries, 5);
     expect(cutForVerify).toBe(6);
   });
@@ -68,7 +68,6 @@ describe("T-12 安全切点与完整消息边界", () => {
     expect(tail.length).toBe(3);
     const roles = tail.map((e) => (e.kind === "message" ? e.message.role : "recap"));
     expect(roles).toEqual(["user", "assistant", "toolResult"]);
-    // 左边界落在 user 组（完整消息），随后的 assistant+toolResult 工具对不被拆开
     const assistant = tail[1];
     expect(assistant?.kind === "message" && (assistant.message as AgentMessage).toolCalls).toBeDefined();
     expect(tail[2]?.kind === "message" && (tail[2].message as AgentMessage).toolCallId).toBe("c2");

@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseArgs } from "./args";
 
-/**
- * T-38 / 汇合性：--patch 有序覆盖（后者胜）；--dump-config 显式 opt-in；未知参数零回归。
- */
 
 describe("T-38 CLI 分层参数", () => {
   test("--patch 可重复且保序（后者覆盖前者）", () => {

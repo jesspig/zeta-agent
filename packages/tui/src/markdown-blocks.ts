@@ -1,10 +1,6 @@
 import type { ColorToken } from "./theme";
 import type { StyledLine, StyledRun } from "./tool-view";
 
-/**
- * 稳定 Markdown 投影：把常见 Markdown 语法投影为带语义色的行，
- * 不依赖 tree-sitter，流式增量安全（半截语法按普通文本渲染）。
- */
 
 interface InlineStyle {
   readonly token?: ColorToken;
@@ -20,7 +16,6 @@ function pushRun(target: StyledRun[], text: string, style: InlineStyle): void {
 const INLINE_PATTERN =
   /(`[^`]*`)|(\*\*[^*]+\*\*)|(\*[^*\n]+\*)|(\[[^\]]+\]\([^)]+\))|(~~[^~]+~~)/g;
 
-/** 行内 Markdown → 多个样式 run。 */
 export function parseInline(source: string, base: InlineStyle = {}): readonly StyledRun[] {
   const runs: StyledRun[] = [];
   let cursor = 0;
@@ -67,7 +62,6 @@ function bullet(line: string): { readonly indent: number; readonly marker: strin
   return { indent: (match[1] ?? "").length, marker, text: match[3] ?? "" };
 }
 
-/** Markdown 源码 → 样式化行。 */
 export function parseMarkdown(source: string): readonly StyledLine[] {
   const lines = source.replace(/\r\n/g, "\n").replace(/\r/g, "").split("\n");
   const output: StyledLine[] = [];
@@ -146,7 +140,6 @@ function trimBlankEdges(lines: readonly StyledLine[]): readonly StyledLine[] {
   return lines.slice(start, end);
 }
 
-/** 纯文本投影（无样式），供非渲染路径与测试使用。 */
 export function markdownToPlain(source: string): string {
   return parseMarkdown(source)
     .map((line) => line.map((run) => run.text).join(""))

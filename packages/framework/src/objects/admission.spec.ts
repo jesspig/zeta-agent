@@ -120,7 +120,7 @@ describe("objects/telemetry 与诊断", () => {
 
     const ok = await host.get(Main, undefined, { principal: p, grant });
     await ok.ready;
-    await host.get(Main, undefined, { principal: p }); // denied → admission 事件
+    await host.get(Main, undefined, { principal: p });
 
     digest = "v2";
     await host.reload([{ name: "m", facet: facet() }]);

@@ -51,9 +51,7 @@ test("UI 视觉验收：用户消息高亮块 + 双行 footer", async () => {
     await setup.waitForFrame((frame) => frame.includes("你好") && frame.includes("ctx"));
     const frame = setup.captureCharFrame();
     expect(frame).toContain("你好");
-    // footer 双行：第一行含分支，第二行含 ctx
     expect(frame).toContain("ctx");
-    // 用户消息必须有蓝色高亮背景（RGBA alpha 非 0，且蓝色通道显著）
     const frame2 = setup.captureSpans();
     let userBg: number[] | null = null;
     for (const line of frame2.lines) {

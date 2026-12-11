@@ -1,7 +1,5 @@
 import { makeGate, readConfig, run, writeGates } from "./gate-lib.mjs";
 
-// 结构门：把「500 行上限」与「零调用导出棘轮」变成可执行检查。
-// 两个子检查各自读基线，只允许下降；违规时退出码非零，本门判 fail。
 const config = readConfig();
 const structure = config.structure ?? {};
 const sizeBaseline = structure.fileSizeBaseline ?? "scripts/file-size-baseline.json";

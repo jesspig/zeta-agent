@@ -7,7 +7,6 @@ export type JobStatus = "queued" | "running" | "done" | "failed";
 
 export interface JobRecord {
   readonly key: string;
-  /** 稳定幂等键：重试/崩溃复用同一条记录，不重复生效。 */
   readonly idempotencyKey: string;
   readonly payload: unknown;
   status: JobStatus;
@@ -31,15 +30,12 @@ export interface JobOptions {
 }
 
 export interface JobRunner {
-  /** 同 key 重复入队返回既有记录，不产生第二条副作用。 */
   enqueue(key: string, payload: unknown): Promise<JobRecord>;
-  /** 只处理调用时刻处于 queued 的作业；期间被 crash 退回的不会被本轮重新捞起。 */
   run(): Promise<void>;
   status(key: string): JobStatus | undefined;
   record(key: string): JobRecord | undefined;
   readonly pending: number;
   readonly active: number;
-  /** worker 崩溃：running 退回 queued；在途执行结果因 attempt 过期被忽略。 */
   crash(workerId?: string): void;
   close(): Promise<void>;
 }
@@ -120,7 +116,6 @@ export function createJobRunner(options: JobOptions): JobRunner {
   };
 }
 
-/** store 版本计数器的原生变更馈送：版本变化即投递最新已提交值。 */
 export function nativeWatch<Doc>(
   store: Store,
   handle: DocumentHandle<Doc>,
@@ -178,7 +173,6 @@ export interface LiveQuery<T> {
   stop(): void;
 }
 
-/** 多依赖 live query：任一依赖提交即重算，按规范化指纹去重通知。 */
 export function liveQuery<T>(
   store: Store,
   handles: readonly DocumentHandle<any>[],

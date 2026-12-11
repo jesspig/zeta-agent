@@ -136,8 +136,6 @@ export function evaluateItem(item, commandResults, options = {}) {
     if (commandStatus === "fail") status = "fail";
     else if (commandStatus === "blocked" && status !== "fail") status = "blocked";
   }
-  // 平台跳过门（T-06）：声明 platformSensitive 的条目（AC-23/AC-24）在平台 target 被跳过时必须 fail，
-  // skipped 不得逃逸为 pass；非平台条目不经过本门。
   if (item.platformSensitive === true) {
     const skipped = options.platformSkipped ?? defaultPlatformSkip(options.root ?? ROOT);
     if (skipped.length > 0) {
@@ -199,10 +197,6 @@ function fullPlan(ids, reasonCodes) {
   };
 }
 
-/**
- * 纯函数：只有 baseline/sourceTreeHash/criterionVersion/generatorVersion 完全一致
- * 且旧日志哈希存在并与落盘字节匹配时，才允许复用未请求项；否则全量重跑。
- */
 export function planPartialRerun(options = {}) {
   const {
     ids = [],
@@ -271,11 +265,6 @@ export function applyAcceptedRisks(items, risks = []) {
   });
 }
 
-/**
- * CI 绑定门（T-06）：声明 ciBound 的条目（AC-23/AC-24）必须绑定「本次基线 commit 的
- * 已验证 CI 证据」；ciEvidence 非 pass（unverified/fail 或 headSha 不符）时降级为 fail。
- * 只降级不升级：绝不会把 fail 改回 pass。
- */
 export function applyCiEvidenceBinding(items, ciEvidence) {
   const bound = ciEvidence?.result === "pass";
   return items.map((item) => {

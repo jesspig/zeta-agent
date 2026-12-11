@@ -9,7 +9,6 @@ interface Harness {
   readonly executions: () => number;
 }
 
-/** 每回合发一次 probe 工具调用；turns 用尽后发文本收束，避免自动续跑失控。 */
 function gatedHarness(options: {
   readonly gate: PermissionGate;
   readonly stage?: string;
@@ -99,18 +98,15 @@ describe("T-05 权限门禁在 createAgent 工具执行路径强制生效", () =
     const gate = createPermissionGate();
     const { agent, events, executions } = gatedHarness({ gate, turns: 4 });
 
-    // 未声明 → DENY
     await agent.prompt("go");
     expect(executions()).toBe(0);
     expect(JSON.stringify(endResults(events)[0]?.result)).toContain("STAGE_TOOL_UNDECLARED");
 
-    // 热新增声明 → 下一次调用即 ALLOW
     gate.declareTools([{ tool: "probe", stages: ["plan"] }]);
     await agent.continue();
     expect(executions()).toBe(1);
     expect(endResults(events)[1]?.isError).toBe(false);
 
-    // 热新增 hook → 下一次调用即 DENY；disposer 纳入 facade 生命周期栈
     const stopHook = agent.api.trackDisposer(
       gate.addBeforeToolCall((_context, next) => next({ behavior: "DENY", reason: "hot-deny" }))
     );
@@ -120,7 +116,6 @@ describe("T-05 权限门禁在 createAgent 工具执行路径强制生效", () =
     expect(endResults(events)[2]?.isError).toBe(true);
     expect(JSON.stringify(endResults(events)[2]?.result)).toContain("hot-deny");
 
-    // 撤销 hook（幂等）→ 下一次调用恢复 ALLOW
     stopHook();
     stopHook();
     expect(gate.hookCount).toBe(0);

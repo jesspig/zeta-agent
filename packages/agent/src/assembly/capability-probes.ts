@@ -37,7 +37,6 @@ interface CapabilityProbeOptions extends CapabilityProbeHooks {
   readonly childScript?: string;
   readonly fixturePath?: string;
   readonly tempRoot?: string;
-  /** 提供后端观察时，probeAll 同时折叠 layer/operation/tool/profile 报告。 */
   readonly profile?: AssemblyProfile;
   readonly capabilities?: Capabilities;
   readonly operations?: OperationCapabilityReport;
@@ -57,10 +56,6 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * active 只能来自真实执行路径的肯定证据；声明、策略、命题式自证都不算。
- * 任何声称 active 却没有对应证据的报告都直接抛错，不让工具悄悄获得权限。
- */
 export function assertActiveHasCodePath(report: CapabilityReport, id: string): void {
   if (report.state !== "active") return;
   const fromRealPath = report.evidence.some((item) =>
@@ -159,7 +154,6 @@ function probeFixture(now: () => number, read: NonNullable<CapabilityProbeHooks[
   }
 }
 
-/** 系统级沙箱无证据一律 unsupported；本地子进程目录约束不构成沙箱证据。 */
 function probeSandbox(now: () => number, spawn: NonNullable<CapabilityProbeHooks["spawnFixture"]>, script: string, tempRoot: string | undefined): CapabilityReport {
   const id = CAPABILITY_PROBE_IDS.sandbox;
   try {
@@ -182,7 +176,6 @@ function probeSandbox(now: () => number, spawn: NonNullable<CapabilityProbeHooks
   }
 }
 
-/** 只用真实执行、真实子进程、临时文件与本地 fixture 探测；任何失败都带证据关闭。 */
 export function createCapabilityProber(options: CapabilityProbeOptions = {}): CapabilityProber {
   const now = options.now ?? (() => Date.now());
   const runInProcess = options.runInProcess ?? (() => createHash("sha256").update("zeta-exec:" + process.pid).digest("hex"));
@@ -224,7 +217,6 @@ export function createCapabilityProber(options: CapabilityProbeOptions = {}): Ca
   };
 }
 
-/** 插件 API 的 capabilities() 与 facade 可见性共用同一报告；partial/pending 收敛成 degraded。 */
 export function projectCapabilities(reports: CapabilityReportMap, fallback: Capabilities): Capabilities {
   const project = (layer: keyof Capabilities): Capabilities[typeof layer] => {
     const report = reports["capability:" + layer];

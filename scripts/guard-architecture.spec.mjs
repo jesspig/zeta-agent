@@ -175,12 +175,10 @@ describe("package graph guard", () => {
   });
 });
 
-// T-39：模块语句判定收紧后，defineKey 的 namespace 字符串不再被误报为 import。
 describe("T-39 模块语句判定（防误报）", () => {
   test("export const 中的字符串字面量不算 import 说明符", () => {
     const src = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");
-    expect(src).toContain("T-39");
-    // guard 源码里正则文本的精确片段（转义保留，避免被 heredoc 吞掉反斜杠）
+    expect(src).toContain("const isModuleStatementLine");
     expect(src).toContain("export\\s+(?:\\*|\\{|default\\b)");
     expect(src).not.toContain("(?:import|export)\\b");
   });
@@ -195,7 +193,6 @@ describe("T-39 模块语句判定（防误报）", () => {
   });
 });
 
-// T-42：TUI seam 范围与守护一致（6 业务文件零直连，受控 seam 白名单例外）。
 describe("T-42 TUI seam 守护范围", () => {
   test("6 业务模块白名单由守护脚本自身承载", () => {
     const guardSrc = readFileSync(join(process.cwd(), "scripts/guard-architecture.mjs"), "utf8");

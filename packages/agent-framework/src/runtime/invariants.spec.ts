@@ -16,10 +16,6 @@ import {
 } from "./invariants-runtime-helpers.spec";
 import { registerStructureTests } from "./invariants-structure-tests.spec";
 
-/**
- * agent-core 12 条不变量：cases 与双版构造保留在本入口，供结构门逐字校验。
- * 运行时夹具、公共探针与结构门测试按职责拆到同目录辅助模块（经 import 注册同一批测试）。
- */
 export const INVARIANT_TEST_POINTS: InvariantPointTable = {
   1: { point: "assistant message_end 屏障", keywords: ["message_end", "preflight", "barrier"], assertFragment: "sawMessageEndBeforeTool", pluginFragment: "sawMessageEndBeforeTool" },
   2: { point: "完成顺序 vs 源码顺序解耦", keywords: ["tool_execution_end", "callId", "reverse"], assertFragment: "reverseOrderObserved", pluginFragment: "reverseOrderObserved" },
@@ -57,10 +53,6 @@ function makeLegacyRuntime(options: RuntimeOptions = {}) {
   return { ...probes, runtime };
 }
 
-/**
- * plugin 版：hook 由真 AgentPluginManager 驱动。
- * manager 的 decision 链负责产出决策，DecisionWaterfall 仅作桥接；不使用 decision 字段赋值。
- */
 function makePluginRuntime(options: RuntimeOptions = {}) {
   const probes = createProbes();
   const response = responseOf(options);
@@ -108,9 +100,7 @@ function makePluginRuntime(options: RuntimeOptions = {}) {
   return { ...probes, runtime, manager };
 }
 
-/** 12 条 × 2 版完全独立的行为断言（CR-39 修复后不再共享 CHECKS）。 */
 const cases: readonly InvariantCase[] = [
-  // #1 message-end 屏障
   pair(1, INVARIANT_NAMES[0], async () => {
     const { runtime, order, stream } = makeLegacyRuntime(toolTurnOptions());
     let sawMessageEndBeforeTool = false;
@@ -135,7 +125,6 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #2 完成顺序与 transcript 顺序解耦
   pair(2, INVARIANT_NAMES[1], async () => {
     const calls = toolCallPair();
     const results: ToolResult[] = reversedToolResults();
@@ -167,7 +156,6 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #3 error/aborted 硬退出
   pair(3, INVARIANT_NAMES[2], async () => {
     const { runtime, getStreamCount } = makeLegacyRuntime({
       response: { stopReason: "error", toolCalls: [] },
@@ -190,7 +178,6 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #4 {action:"end"} 不轮询队列、不 prepareNextTurn、不清队列
   pair(4, INVARIANT_NAMES[3], async () => {
     const prepare = { count: 0 };
     const { runtime, inbox, order: runtimeOrder } = makeLegacyRuntime({
@@ -202,7 +189,6 @@ const cases: readonly InvariantCase[] = [
     const endKeepsQueueObserved =
       prepare.count === 0 && runtimeOrder.filter((e) => e === "agent_end").length === 1;
     expect(prepare.count).toBe(0);
-    // end 决策不清空未消费的队列：注入 nextStep 的消息在 agent_end 后仍保留。
     expect(inbox.size("nextStep")).toBe(1);
     expect(runtimeOrder.filter((e) => e === "agent_end")).toHaveLength(1);
     expect(endKeepsQueueObserved).toBe(true);
@@ -218,14 +204,12 @@ const cases: readonly InvariantCase[] = [
     const endKeepsQueueObserved =
       prepare.count === 0 && runtimeOrder.filter((e) => e === "agent_end").length === 1;
     expect(prepare.count).toBe(0);
-    // end 决策不清空未消费的队列：注入 nextStep 的消息在 agent_end 后仍保留。
     expect(inbox.size("nextStep")).toBe(1);
     expect(runtimeOrder.filter((e) => e === "agent_end")).toHaveLength(1);
     expect(endKeepsQueueObserved).toBe(true);
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #5 {action:"continue"} 是"保证一次请求"，已有自然请求时不叠加
   pair(5, INVARIANT_NAMES[4], async () => {
     let finishCount = 0;
     const { runtime, getStreamCount } = makeLegacyRuntime({
@@ -258,10 +242,8 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #6 hook no-throw：抛错 hook 不得击穿 runLoop，须被归一化为 safe-fallback
   pair(6, INVARIANT_NAMES[5], async () => {
     let errorHookInvoked = false;
-    // legacy 版：字段赋值一个抛错的 waterfall hook，验证 runLoop 归一化而非内部自抛自捕。
     const errorWaterfall = makeThrowingWaterfall(() => {
       errorHookInvoked = true;
       throw new Error("legacy hook throw");
@@ -284,7 +266,6 @@ const cases: readonly InvariantCase[] = [
     expect(await legacyHookProbe(makeLegacyRuntime)).toBe(true);
   }, async () => {
     let errorHookInvoked = false;
-    // plugin 版：抛错来自真插件管理器 decision 链；关闭 fallback 让错误传播到 runLoop。
     const { runtime, order, manager } = makePluginRuntime({
       decisionPlugin: () => {
         errorHookInvoked = true;
@@ -306,7 +287,6 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #7 streamFn 不抛错：失败编码为 stopReason="error"，runLoop 正常收尾
   pair(7, INVARIANT_NAMES[6], async () => {
     const { runtime, order } = makeLegacyRuntime({
       response: { stopReason: "error", toolCalls: [] },
@@ -327,12 +307,10 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #8 迟到 onUpdate 丢弃 + durationMs 只计 execute()
   pair(8, INVARIANT_NAMES[7], async () => {
     const updates: unknown[] = [];
     const fixture = streamingFixture();
     const onUpdate = (partialResult: unknown): void => { updates.push(partialResult); };
-    // legacy：本地适配器维护 settle 边界，不进入框架流水线的 onUpdate/durationMs 逻辑。
     const legacy = runLegacyStreamingTool(fixture.tool, { clock: fixture.clock, onUpdate });
     expect(legacy.updates).toEqual(["early"]);
     legacy.emitLate();
@@ -350,7 +328,6 @@ const cases: readonly InvariantCase[] = [
       clock: fixture.clock,
       onUpdate: (update) => { updates.push(update.partialResult); },
     });
-    // plugin：框架管线在 settle 后丢弃迟到 onUpdate，durationMs 只计 execute()。
     const result = await toolPipeline.executeCall({ id: "s", tool: "streaming", input: {} });
     expect(updates).toEqual(["early"]);
     captured?.onUpdate("late");
@@ -361,27 +338,22 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #9 core 无持久化/provider 依赖
   pair(9, INVARIANT_NAMES[8], async () => {
     const runtimeDir = RUNTIME_DIR;
-    // legacy：直接扫描 runtime 源码的 import 声明。
     const { scanned: dependencyScanRan, offenders } = legacyDependencyScan(runtimeDir);
     expect(dependencyScanRan).toBe(true);
     expect(offenders).toEqual([]);
     expect(await legacyHookProbe(makeLegacyRuntime)).toBe(true);
   }, async () => {
     const runtimeDir = RUNTIME_DIR;
-    // plugin：经插件管理器 hook 链做 dependency 扫描，独立实现 import 提取。
     const { scanned: dependencyScanRan, offenders } = await pluginDependencyScan(runtimeDir);
     expect(dependencyScanRan).toBe(true);
     expect(offenders).toEqual([]);
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #10 terminate 全批次规则
   pair(10, INVARIANT_NAMES[9], async () => {
     const { registry, controller, batch } = terminationBatchFixture();
-    // legacy：本地 batch 适配器的 terminate 规则，混合批次不得让 controller 停机。
     const results = await runLegacyTerminateBatch(batch, registry, controller);
     const mixedBatchObserved =
       results.length === 2 && results[1]?.isError === false && controller.terminated === false;
@@ -392,7 +364,6 @@ const cases: readonly InvariantCase[] = [
     expect(await legacyHookProbe(makeLegacyRuntime)).toBe(true);
   }, async () => {
     const { registry, controller, batch } = terminationBatchFixture();
-    // plugin：框架 executeConditionalBatch 的 terminate 全批次规则。
     const results = await executeConditionalBatch(batch, { registry, controller });
     const mixedBatchObserved =
       results.length === 2 && results[1]?.isError === false && controller.terminated === false;
@@ -403,7 +374,6 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #11 嵌套调用 runToolCall 走同一管线但不发事件/不加消息
   pair(11, INVARIANT_NAMES[10], async () => {
     let legacyNestedInvoked = false;
     const registry = nestedToolRegistry(() => { legacyNestedInvoked = true; });
@@ -421,7 +391,6 @@ const cases: readonly InvariantCase[] = [
     expect(nested.isError).toBe(false);
     expect("message" in nested).toBe(false);
     expect(legacyNestedInvoked).toBe(true);
-    // 关键：嵌套 toolCall 不发事件、不加消息（与消息追加式调用相反）。
     expect(order.length).toBe(afterRunEvents);
     expect(stream.getState().messages.length).toBe(afterRunMessages);
     expect(await legacyHookProbe(makeLegacyRuntime)).toBe(true);
@@ -446,10 +415,8 @@ const cases: readonly InvariantCase[] = [
     expect(await pluginHookProbe(makePluginRuntime)).toBe(true);
   }),
 
-  // #12 system 消息单一事实源：工具清单 delta 由 declareToolChanges 一次产出
   pair(12, INVARIANT_NAMES[11], async () => {
     const { systemPrompt, previous, next } = deltaInput();
-    // legacy：本地声明适配器产出 delta，不调用框架 declareToolChanges。
     const delta = declareToolChangesLegacy(previous, next, systemPrompt);
     expect(delta.toolsAdded).toEqual(["write"]);
     expect(delta.toolsRemoved).toEqual([]);
@@ -467,7 +434,6 @@ const cases: readonly InvariantCase[] = [
     expect(await legacyHookProbe(makeLegacyRuntime)).toBe(true);
   }, async () => {
     const { systemPrompt, previous, next } = deltaInput();
-    // plugin：框架 declareToolChanges 一次产出 system delta，保持 single-source。
     const delta = declareToolChanges(previous, next, systemPrompt);
     expect(delta.toolsAdded).toEqual(["write"]);
     expect(delta.toolsRemoved).toEqual([]);

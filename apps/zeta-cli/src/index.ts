@@ -67,8 +67,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 
   mkdirSync(resolveDataDir(), { recursive: true });
 
-  // 统一流水线：parse（上）→ config → loader → root fiber → mode。
-  // 能力诊断只走到 loader 为止，不加载 TUI、不发模型请求。
   const bundle = await makeRuntime(args);
   try {
     return await dispatchMode(args, bundle, VERSION);
@@ -78,7 +76,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 }
 
-// Bun compile 的单文件产物里 import.meta.main 为 false，需用可执行文件路径判定。
 if (import.meta.main || isCompiledExecutable()) {
   const code = await main();
   process.exit(code);

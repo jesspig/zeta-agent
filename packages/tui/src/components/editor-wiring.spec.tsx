@@ -110,7 +110,6 @@ describe("U-02 编辑器交互接线（真实键盘）", () => {
       setup.mockInput.pressKey("c" as never, { ctrl: true, shift: true } as never);
       await setup.waitForFrame(() => spy.copied.includes("copy-me"));
       expect(spy.copied).toContain("copy-me");
-      // 复制不清空编辑器（与 Ctrl+C 的清空语义区分）。
       expect(setup.captureCharFrame()).toContain("copy-me");
     } finally {
       setup.renderer.destroy();

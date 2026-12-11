@@ -1,11 +1,4 @@
-/**
- * T-05 主题增强的纯函数层：OKLCH 颜色工具、从终端调色板派生 system 主题、
- * 明暗检测与主题文件 100ms 防抖热重载。
- *
- * 所有颜色输出为 #RRGGBB 字符串，不依赖 OpenTUI 的色值格式（规避 OQ-04）。
- */
 
-/** 扩展后的语义 token（前 8 个为既有基础 token，其余为高保真 UI 语义色）。 */
 export const SEMANTIC_TOKENS = [
   "accent", "text", "border", "muted", "error", "info", "warning", "thinking",
   "background", "surface", "surfaceAlt", "overlay", "selectionBg", "selectionFg", "userMessageBg", "userMessageText",
@@ -19,14 +12,12 @@ export const SEMANTIC_TOKENS = [
   "focusBorder", "hoverBg", "activeBg", "disabled", "placeholder",
   "notification", "notificationInfo", "notificationWarn", "notificationError",
   "chart1", "chart2", "chart3", "chart4",
-  // 高保真消息/工具/Markdown 语义色（与目标终端 UI 的 token 集对齐）
   "borderMuted", "borderAccent", "dim", "thinkingText", "selectedBg",
   "toolPendingBg", "toolSuccessBg", "toolErrorBg", "toolTitle", "toolOutput",
   "mdHeading", "mdLink", "mdLinkUrl", "mdCode", "mdCodeBlock", "mdCodeBlockBorder",
   "mdListBullet", "quoteText", "quoteBorder", "mdRule",
   "toolDiffAdded", "toolDiffRemoved", "toolDiffContext",
   "syntaxKeyword", "syntaxString", "syntaxNumber", "syntaxType", "syntaxFunction",
-  // 外壳层语义：抬升背景、动作背景三态、强调边框与注释语法色（总数控制在保真上限内）
   "bgRaised", "bgAction", "bgActionHover", "bgActionSelected", "borderStrong", "syntaxComment",
 ] as const;
 
@@ -66,7 +57,6 @@ function linearToSrgb(channel: number): number {
   return clamp(c) * 255;
 }
 
-/** 感知亮度（WCAG 近似），用于明暗检测；返回 0..1。 */
 export function lightnessOf(hex: string): number {
   const [r, g, b] = hexToRgb(hex);
   return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
@@ -76,7 +66,6 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-/** sRGB → OKLab（Björn Ottosson 公式）。 */
 function rgbToOklab(rgb: Rgb): Rgb {
   const r = srgbToLinear(rgb[0]);
   const g = srgbToLinear(rgb[1]);
@@ -91,7 +80,6 @@ function rgbToOklab(rgb: Rgb): Rgb {
   ];
 }
 
-/** OKLab → sRGB。 */
 function oklabToRgb(lab: Rgb): Rgb {
   const l = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
   const m = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
@@ -111,7 +99,6 @@ function oklchToRgb(l: number, c: number, hDeg: number): Rgb {
   return oklabToRgb([l, c * Math.cos(h), c * Math.sin(h)]);
 }
 
-/** OKLCH 调色板：由终端前景/背景与 ANSI 色相派生 60+ 语义色。 */
 export function generateOklchPalette(input: TerminalPaletteInput): GeneratedPalette {
   const bg = hexToRgb(input.background);
   const fg = hexToRgb(input.foreground);
@@ -245,7 +232,6 @@ export function generateOklchPalette(input: TerminalPaletteInput): GeneratedPale
   };
 }
 
-/** 构建 system 主题：检测明暗 + 派生完整语义调色板。 */
 export function buildSystemPalette(input: TerminalPaletteInput): {
   readonly mode: "dark" | "light";
   readonly colors: GeneratedPalette;
@@ -262,7 +248,6 @@ interface ThemeReloader {
   dispose(): void;
 }
 
-/** 主题文件变更的 100ms 防抖热重载：连续 notify 合并为一次触发。 */
 export function createDebouncedThemeReloader(onReload: () => void, delayMs = 100): ThemeReloader {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {

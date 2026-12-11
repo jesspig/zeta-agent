@@ -38,7 +38,6 @@ interface CallSlot {
   args: string;
 }
 
-/** 把内部消息映射为 Responses input（system 走 instructions，不在 input 内）。 */
 function toResponsesInput(messages: readonly AgentMessage[]): readonly Record<string, unknown>[] {
   const input: Record<string, unknown>[] = [];
   for (const message of messages) {
@@ -79,7 +78,6 @@ function toResponsesInput(messages: readonly AgentMessage[]): readonly Record<st
 
 async function* parseResponsesSse(body: ReadableStream<Uint8Array>, startedAt: number): AsyncIterableIterator<AgentStreamChunk> {
   const slots = new Map<number, CallSlot>();
-  // 工具调用只在响应级成功终态后交付，避免未完成/失败的回合执行副作用。
   const pendingCalls: AgentStreamChunk[] = [];
   let completed = false;
 
@@ -144,7 +142,6 @@ async function* parseResponsesSse(body: ReadableStream<Uint8Array>, startedAt: n
   if (!completed) yield incompleteStreamChunk("openai-responses", { startedAt });
 }
 
-/** OpenAI Responses API 流式实现：/responses + instructions/input，SSE 事件产出文本/推理/工具调用。 */
 export function createOpenAiResponsesStreamFn(
   config: OpenAiResponsesConfig,
   fetchImpl: typeof fetch = fetch

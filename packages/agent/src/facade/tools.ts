@@ -16,7 +16,6 @@ import { readGateDecision } from "./plugin-review";
 import { TOOL_DECISION_CODES } from "./types.stream";
 import type { AgentContext } from "./context";
 
-/** 兼容文本标记解析后，工具结果仅回传本地执行信息，不重新进入模型。 */
 const NO_TOOL_RESULT = "";
 
 function decisionAuditName(decision: DecisionEnvelope): string {
@@ -30,10 +29,8 @@ function decisionAuditName(decision: DecisionEnvelope): string {
   return `DECISION_${decision.verdict}`;
 }
 
-/** 统一工具域：模型工具与 runTool 共用 registry/hooks/审计/effects/leases。 */
 export function setupToolDomain(ctx: AgentContext): void {
   ctx.toolLeases = createToolLeaseManager();
-  /** 发射工具 callId → durable key，commit 后由 publisher 回填真实结果。 */
   ctx.emissionSlots = new Map<string, string>();
   ctx.commitPromise = undefined;
   ctx.committed = undefined;
@@ -50,7 +47,6 @@ export function setupToolDomain(ctx: AgentContext): void {
     ctx.recordAudit(event.tool, stableHash(JSON.stringify(event.args)), decision, event.reason, event.call.id);
   };
 
-  /** 工具声明（builtin/plugin/loadout/MCP）投影为真实执行 schema。 */
   function descriptorFor(
     tool: import("@zeta-agent/agent-framework").PluginTool,
     options: { readonly verify?: (signal?: AbortSignal) => void | Promise<void> } = {}
@@ -119,13 +115,10 @@ export function setupToolDomain(ctx: AgentContext): void {
   ctx.pipelineRegistry = pipelineRegistry;
 
   const publisher: ToolPublisher = async (result) => {
-    // commit 派发阶段再次进入管线时不得等待自己尚未完成的 commit。
     if (ctx.dispatchingEmission || ctx.emissionSlots.size === 0 || ctx.durableEffects === undefined) return result;
     if (ctx.committed === undefined) {
       if (ctx.commitPromise === undefined) ctx.commitPromise = ctx.durableEffects.commit();
       const receipts = await ctx.commitPromise;
-      // 回填必须查全部历史回执：重复 enqueue 命中已 settle 的幂等键时本次 commit 为空，
-      // 但调用方仍应拿回第一次执行的真实结果，而不是停在 withheld 占位值。
       ctx.committed = new Map(ctx.durableEffects.receipts().map((receipt: import("../plugins/effects/durable").Receipt) => [receipt.key, receipt]));
       for (const receipt of receipts as readonly import("../plugins/effects/durable").Receipt[]) {
         if (!receipt.ok) ctx.tenantScope?.quota.release(1);
@@ -174,7 +167,6 @@ export function setupToolDomain(ctx: AgentContext): void {
     };
     await ctx.hookRun("beforeToolCall", startEvent, toolSignal ?? ctx.activeSignal, { failClosed: true });
     await ctx.hookRun("wrap", startEvent, toolSignal ?? ctx.activeSignal, { failClosed: true });
-    // before 钩子只提供 capability 证据与 args 覆盖；是否放行由唯一裁决包决定。
     const hookDecision = readGateDecision(startEvent);
     if (hookDecision !== undefined && hookDecision.args !== null && typeof hookDecision.args === "object") {
       args = { ...(args as Record<string, unknown>), ...hookDecision.args };
@@ -185,7 +177,6 @@ export function setupToolDomain(ctx: AgentContext): void {
     const quota = ctx.tenantScope?.quota;
     const quotaActive = quota !== undefined && ctx.isEmissionTool(name)
       && ctx.durableEffects !== undefined && !ctx.dispatchingEmission;
-    // commit 派发阶段复用 enqueue 时的裁决包：同一工具调用只裁决/审批一次。
     const cached = ctx.dispatchingEmission ? ctx.emissionDecisions.get(decisionKey) : undefined;
     const decision = cached ?? await authorizeToolCall({
       subject,

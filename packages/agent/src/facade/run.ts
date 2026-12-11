@@ -24,13 +24,10 @@ import {
   type RunResult,
 } from "./types.stream";
 
-/** 模型在纯文本流中用该标记请求工具调用（stub 期间尚无结构化 tool-call 通道）。 */
 const TOOL_MARKER_RE = /@@TOOL:([A-Za-z0-9_.:-]+):(.*?)@@/g;
-// 与 runLoop 的默认终局判断相反：无工具调用的单轮也应结束，而非显式续跑。
 const TURN_CONTINUE_DECISION = { action: "continue" } as const;
 const TURN_END_DECISION = { action: "end" } as const;
 
-/** 从真实工具声明投影 provider schema：builtin、插件、loadout 与 MCP 共用同一来源。 */
 function toToolSchema(tool: PluginTool): AgentToolSchema {
   return {
     name: tool.name,
@@ -52,7 +49,6 @@ function isAgentRunErrorCode(value: unknown): value is AgentRunErrorCode {
     || value === AGENT_ERROR_CODES.RUN_FAILED;
 }
 
-/** 工具参数按 JSON 解析；流式拼装中途失败时退回空对象，由工具实现自行拒绝。 */
 function parseToolArguments(raw: string | undefined): unknown {
   try {
     return JSON.parse(raw ?? "{}") as unknown;
@@ -61,7 +57,6 @@ function parseToolArguments(raw: string | undefined): unknown {
   }
 }
 
-/** 错误分类只读结构化字段；message 文本永不参与判定。 */
 function toRunError(error: unknown, fallback: AgentRunErrorCode): AgentRunError {
   if (typeof error === "object" && error !== null) {
     const record = error as { readonly code?: unknown; readonly retryable?: unknown; readonly status?: unknown };
@@ -81,7 +76,6 @@ function toRunError(error: unknown, fallback: AgentRunErrorCode): AgentRunError 
   return { code: fallback, message: streamErrorMessage(error) };
 }
 
-/** provider schema 从最终 active registry 生成，未支持工具不进入模型可见面。 */
 export function providerToolSchemas(ctx: AgentContext): AgentToolSchema[] {
   const active = new Set(ctx.activeToolNamesSnapshot());
   const schemas = new Map<string, AgentToolSchema>();
@@ -129,7 +123,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
   ctx.activeSignal = signal;
   if (userText === undefined && ctx.stream.getState().messages.length === 0) return createRunResult(ctx.stream.getState().messages);
   await ctx.stream.emit({ type: "agent_start" }, signal);
-  // task 贡献作为后台作业在轮首执行（失败不影响主流程，由 hook chain 归一化）。
   const tasks = ctx.dispatchScope.getStore()?.tasks
     ?? ctx.taskRegistry.snapshot().map((slot) => ({ name: slot.name, handler: slot.value }));
   for (const task of tasks) {
@@ -142,10 +135,7 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
 
   if (userText !== undefined) ctx.inbox.steer({ role: "user", content: userText });
   await ctx.pollQueueSources(signal);
-  // followUp 不在这里 promote：自然终局由 runLoop 外层 pollFollowUp 消费；
-  // 硬终局保留的队列在下一个 run 的自然终局外层消费，不会永久滞留。
 
-  // 工具域在 agent 作用域只建一次；每回合仅重置发射槽与 durable commit 快照。
   ctx.emissionSlots = new Map<string, string>();
   ctx.commitPromise = undefined;
   ctx.committed = undefined;
@@ -172,7 +162,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       const next = ctx.toolNamesSnapshot();
       const delta = declareToolChanges(ctx.declaredToolNames, next);
       ctx.declaredToolNames = next;
-      // 权限策略热更新不改变工具集合时返回 undefined，避免无意义的 system 声明/reload。
       return delta.messages.length > 0 ? delta : undefined;
     },
     prepareRequest: async (request) => {
@@ -185,8 +174,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
             ctx.compactionOptions?.maxOutputBytes
           );
       const prompt = ctx.resolveSystemPrompt();
-      // 系统提示词只进入请求，不写入会话状态，避免 transcript 出现 system 行。
-      // 工具声明 system 消息可能排在 transcript 首位；按内容判重，保证提示词恰好注入一次。
       const alreadyInjected = projectedMessages.some((message) => message.role === "system" && message.content === prompt) === true;
       const seeded = {
         ...(request as object),
@@ -206,11 +193,8 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
       const event = { type: "turn_end" as const, message: turn.message, toolResults: turn.toolResults };
       const outcome = await ctx.hookRun("turnBoundary", event, signal);
       if (isLoopDecision(outcome)) return outcome;
-      // 原生工具调用需要显式续跑一轮，让模型消费工具结果。
       if (ctx.lastTurnHadNativeTools && turn.toolResults.length > 0) return TURN_CONTINUE_DECISION;
-      // 文本标记协议保持单轮收束：结果已落盘，不能把 toolCalls 交给默认续跑反复解析。
       if (turn.toolResults.length > 0) return TURN_END_DECISION;
-      // 无显式决策时交还 runLoop 走 natural end，由外层消费 follow-up / explicitContinuation。
       return undefined;
     },
 
@@ -298,8 +282,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
           toolCalls.push({ id, name: call.name, args });
           records.push({ id, name: call.name, arguments: call.arguments ?? JSON.stringify(args) });
         }
-        // 文本标记是可选的兼容通道：默认关闭，正文中的标记保持为普通文本，
-        // 不进入工具执行路径；只有显式 opt-in 时才解析并消费标记。
         if (ctx.allowTextToolMarkers) {
           for (const match of content.matchAll(TOOL_MARKER_RE)) {
             const name = match[1];
@@ -331,7 +313,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
         stopReason,
         ...terminal,
         ...(failure !== undefined ? { error: failure } : {}),
-        // 增量已在流式过程中通过 onPartial 发出，避免重复。
         updates: onPartial === undefined ? updates : [],
       };
     },
@@ -346,7 +327,6 @@ export async function executeRun(ctx: AgentContext, lease: RunLease, userText?: 
         surface: ctx.compaction.surface,
         offloader: ctx.compaction.offloader,
         persist: ctx.persistCompaction,
-        // system 提示词只存在请求里；构造 recap 时作为合成 system 条目逐字进入 objective。
         buildRecap: (block, uris) => {
           const prompt = ctx.resolveSystemPrompt();
           return classifyRecap(

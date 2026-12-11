@@ -23,7 +23,6 @@ afterEach(async () => {
         rmSync(dir, { recursive: true, force: true });
         break;
       } catch {
-        // Windows 上 WAL 文件句柄释放可能晚于 close()；短暂重试后再报告。
         await Bun.sleep(10);
       }
     }

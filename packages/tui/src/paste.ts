@@ -1,4 +1,3 @@
-/** 按 Unicode 扩展字素簇切分，避免 CJK/emoji 组合被从中间切断。 */
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export function graphemes(text: string): string[] {
@@ -73,12 +72,10 @@ export function undoStack(): UndoStack {
   };
 }
 
-/** 大段粘贴折叠文案。 */
 export function formatPasteBlock(id: number, extraLines: number): string {
   return `[paste #${id} +${extraLines} lines]`;
 }
 
-/** >10 行折叠为 [paste #N +X lines]，<=10 行原样保留。 */
 export function foldLargePaste(text: string, id: number): string {
   const lines = text.split("\n");
   if (lines.length <= 10) return text;
@@ -93,7 +90,6 @@ interface FoldedPaste {
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 
-/** bracketed paste 折叠为 `[paste #N]` 原子块，保留粘贴原文供展开。 */
 export function foldBracketedPaste(input: string): FoldedPaste {
   const blocks: { id: number; content: string }[] = [];
   let text = input;

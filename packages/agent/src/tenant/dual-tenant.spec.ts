@@ -64,7 +64,6 @@ describe("T-15 双租户 realm 渗透测试", () => {
     expect(a.streamFn).not.toBe(b.streamFn);
     expect(a.research).not.toBe(b.research);
 
-    // 配额以 coeffect key 按 realm provide；预算互不共享。
     expect(a.get(quotaKey)).toBe(a.quota);
     expect(b.get(quotaKey)).toBe(b.quota);
     expect(a.get(quotaKey)).not.toBe(b.get(quotaKey));
@@ -72,7 +71,6 @@ describe("T-15 双租户 realm 渗透测试", () => {
     expect(a.quota.reserve({ tool: "shell", tokens: 1 })).toBe(false);
     expect(b.quota.remaining()).toBe(2);
 
-    // host 实例身份绑定 realm/principal/space：同契约双 realm 各自 live，跨 realm grant 被拒。
     const facet = defineFacet((host) => {
       host.serve(Service, () => ({ value: "ok" }));
     });
@@ -91,14 +89,12 @@ describe("T-15 双租户 realm 渗透测试", () => {
     await Promise.all([fromA.ready, fromB.ready]);
     expect(fromA.state).toBe("live");
     expect(fromB.state).toBe("live");
-    // 在 B 的 host 上用 A 的 grant 调用：realm 不匹配必须失败关闭。
     const breach = await b.objectHost.get(Service, undefined, {
       principal: { userId: "u-b", spaceId: "r-b", realm: b.realm },
       grant: grantA,
     });
     expect(breach.state).toBe("denied");
 
-    // 事件与 fiber notify 只在目标 realm 触达，兄弟 realm 不串。
     const key = defineKey<string>("@zeta-agent/t15", "realm-resource");
     const seenA: string[] = [];
     const seenB: string[] = [];
@@ -135,7 +131,6 @@ describe("T-15 双租户 realm 渗透测试", () => {
     expect(() => noFactory.resolve({})).toThrow("TENANT_ORIGIN_REQUIRED");
     expect(() => noFactory.resolve({ spaceId: "only-principal" })).toThrow("TENANT_FACTORY_REQUIRED");
 
-    // 自定义 resolver 也不能绕过 origin 门禁。
     const custom = createTenantGovernance({
       createExperienceStore: freshResearch,
       resolver: () => ({ userId: "u", spaceId: "custom", realm: realmForSpace("custom") }),
@@ -216,7 +211,6 @@ describe("T-15 双租户 realm 渗透测试", () => {
         },
       });
 
-    // 只在 A 的子 realm provide，notify A 后不得触达兄弟子 realm 的 reader。
     childA.use(reader(seenA));
     childB.use(reader(seenB));
     childA.provide(key, "a-only");
@@ -248,7 +242,7 @@ describe("T-15 双租户 realm 渗透测试", () => {
     expect(quotaA.check({ tool: "shell", tokens: 3 })).toBe(true);
     expect(quotaA.reserve({ tool: "shell", tokens: 3 })).toBe(true);
     expect(quotaA.remaining()).toBe(5);
-    expect(quotaA.reserve({ tool: "shell", tokens: 1 })).toBe(false); // qps 命中上限
+    expect(quotaA.reserve({ tool: "shell", tokens: 1 })).toBe(false);
     expect(quotaB.check({ tool: "shell", tokens: 3 })).toBe(true);
     expect(quotaB.reserve({ tool: "shell", tokens: 3 })).toBe(true);
     expect(quotaB.qpsRemaining()).toBe(0);

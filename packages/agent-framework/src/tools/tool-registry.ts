@@ -25,18 +25,15 @@ export interface ToolExecuteContext {
 export interface ToolDescriptor {
   readonly name: string;
   readonly inputSchema: ToolInputSchema;
-  /** 省略时不做输出字段约束（应用层工具的返回值形状由自身契约负责）。 */
   readonly outputSchema?: readonly string[];
   readonly execute: (
     input: Readonly<Record<string, unknown>>,
     exec: ToolExecuteContext
   ) => unknown | Promise<unknown>;
-  /** 校验前把原始参数投影为工具期望的形状；与 AgentTool.prepareArguments（T-20 契约）语义统一。 */
   readonly prepareArguments?: (args: unknown) => unknown | Promise<unknown>;
   readonly executionMode?: ToolExecutionMode;
   readonly timeoutMs?: number;
   readonly retry?: ToolRetryPolicy;
-  /** 返回 promise 即视为 acknowledgement；ack 之前不发布事件。 */
   readonly cleanup?: (context: ToolCleanupContext) => void | Promise<void>;
 }
 

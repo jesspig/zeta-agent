@@ -19,7 +19,6 @@ function budgetBlocked(call: UnifiedToolCall): ToolResult {
   return errorResult(asPipelineCall(call), "TOOL_CALL_BUDGET_EXCEEDED", 0, 0);
 }
 
-/** 兼容导出：默认并行；preflight 串行，执行并行，完成即发布，结果按源码顺序落盘。 */
 export async function executeBatch(
   batch: readonly UnifiedToolCall[],
   ctx: BatchContext
@@ -52,10 +51,6 @@ export async function executeBatch(
   );
 }
 
-/**
- * 公开嵌套调用入口：与模型工具共用 registry/hooks/审计/effects/timeout/cleanup；
- * 只关掉事件 sink 与消息追加，publisher（durable commit）仍走同一路径。
- */
 export async function runToolCall(call: UnifiedToolCall, ctx: BatchContext): Promise<ToolResult> {
   const result = await publishResult(await executeCall(call, ctx), ctx, { sink: false });
   const { message: _message, ...withoutMessage } = result;
@@ -67,7 +62,6 @@ function declarationName(value: string | { readonly name: string }): string {
   return typeof value === "string" ? value : value.name;
 }
 
-/** 工具声明 delta：以 system 消息承载工具清单变更，保持 system 消息为单一事实源。 */
 export function declareToolChanges(
   previous: readonly (string | { readonly name: string })[],
   next: readonly (string | { readonly name: string })[],
@@ -100,7 +94,6 @@ export interface ToolPipeline {
   shouldTerminate(results: readonly UnifiedToolResult[]): boolean;
 }
 
-/** 绑定上下文的管线句柄，供 loop 与嵌套调用共享同一实现。 */
 export function createToolPipeline(ctx: BatchContext): ToolPipeline {
   return {
     context: ctx,

@@ -41,7 +41,6 @@ export interface ToolState {
   readonly args: unknown;
   readonly status: ToolStateStatus;
   readonly durationMs?: number;
-  /** 工具最终结果（T-06 预览/图片识别消费），由 tool_execution_end 填充。 */
   readonly result?: unknown;
 }
 
@@ -56,9 +55,7 @@ export interface AgentSignals {
   readonly toolStates: Signal<ReadonlyMap<string, ToolState>>;
   readonly completedTools: Signal<readonly ToolResultMessage[]>;
   readonly statusMessage: Signal<StatusMessage>;
-  /** run_error 事件的结构化载荷；UI 可据此显示失败码与消息。 */
   readonly runError: Signal<{ readonly code: string; readonly message: string } | null>;
-  /** 统一时间线：用户/助手/工具按发生顺序内联排列。 */
   readonly timeline: Signal<TimelineState>;
   dispose(): void;
 }

@@ -7,9 +7,6 @@ import {
   type ExposedTool,
 } from "./loadout";
 
-/**
- * T-31 / AC-31：五态行为可测；默认 profile 不意外扩大暴露。
- */
 
 const tool = <P,>(name: string, props: Partial<ExposedTool<P>> = {}): ExposedTool<P> => ({
   name,
@@ -28,7 +25,6 @@ describe("T-31 工具暴露与 loadout", () => {
       tool("hidden", { exposure: "hidden" }),
     ]);
     expect(loadout.modelVisible).toEqual(["direct", "model-only"]);
-    // 存在但不给模型：entries 仍含全部五类。
     expect(loadout.entries).toHaveLength(5);
     expect(loadout.entries.find((e) => e.name === "hidden")?.exposure).toBe("hidden");
   });
@@ -47,14 +43,11 @@ describe("T-31 工具暴露与 loadout", () => {
     ]);
     expect(base.modelVisible).toEqual([]);
     const activated = base.activate("deferred");
-    // deferred 激活后仍不进模型（exposure 决定可见性，active 只是激活状态）
     expect(activated.modelVisible).toEqual([]);
-    // model-only + deferred 的组合：激活后可进
     const combo = prepareLoadout([tool("x", { exposure: "deferred" })], {
       exposureOverrides: { x: "model-only" },
     });
     expect(combo.activate("x").modelVisible).toEqual(["x"]);
-    // hidden 工具即便显式 activate 也不生效（安全边界）。
     const withHidden = prepareLoadout([tool("hidden", { exposure: "hidden" })]);
     expect(withHidden.activate("hidden").entries[0]?.active).toBe(false);
   });
@@ -84,7 +77,7 @@ describe("T-31 工具暴露与 loadout", () => {
     expect(ts.exposure).toBe("deferred");
     expect(cm.namespace).toBe("builtin");
     const loadout = prepareLoadout([cm as ExposedTool, ts as ExposedTool]);
-    expect(loadout.modelVisible).toEqual([]); // 默认 profile 不意外扩大暴露
+    expect(loadout.modelVisible).toEqual([]);
     expect(loadout.entries).toHaveLength(2);
   });
 });

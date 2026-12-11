@@ -242,7 +242,6 @@ describe("T-14 IF-11 统一 credential boundary", () => {
     )).rejects.toThrow("EGRESS_DENIED");
     expect(calls).toHaveLength(3);
 
-    // 至少三跳全部由注入的 transport 承载，且未跟随到未放行的 deny.test。
     expect(calls.filter((url) => url.includes("api.test"))).toHaveLength(3);
     expect(calls.some((url) => url.includes("deny.test"))).toBe(false);
   });

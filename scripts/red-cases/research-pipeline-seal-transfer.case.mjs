@@ -1,6 +1,5 @@
 import { anchor } from "./common.mjs";
 
-/** RED-04：原始 18 条之一；研究轨收敛后生产模块已删除，按 needs-fixture 如实记录，不伪造 RED。 */
 export default {
   id: "RED-04-research-pipeline-seal-transfer",
   expected: "green",

@@ -21,7 +21,6 @@ describe("T-23 keymap 响应式热更新", () => {
       { combo: "ctrl+g", action: "b", layer: "user" },
     ];
     expect(() => keymap.setBindings(bindings)).toThrow(KeymapConflictError);
-    // 失败后保留上一次生效的键位表。
     expect(keymap.resolve("ctrl+d")?.action).toBe("exit");
   });
 });

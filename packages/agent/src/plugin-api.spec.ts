@@ -19,7 +19,6 @@ function markerAgent(script: () => AsyncGenerator<string>): ReturnType<typeof cr
   return createAgent({
     includeBuiltins: false,
     streamFn: script,
-    // 测试夹具依赖文本标记工具协议；显式 opt-in，生产默认仍关闭。
     allowTextToolMarkers: true,
   });
 }
@@ -222,12 +221,12 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
     });
 
     await agent.prompt("x");
-    expect(turns).toBe(0); // 首轮严格不进入 step1
+    expect(turns).toBe(0);
     await agent.continue();
-    expect(turns).toBe(0); // facade 单轮 continue 不构成后续轮次
+    expect(turns).toBe(0);
     stop();
     await agent.continue();
-    expect(turns).toBe(0); // disposer 撤销后保持不变
+    expect(turns).toBe(0);
   });
 
   test("provideSteering 把 source.next() 注入 inbox，disposer 可撤销", async () => {
@@ -318,7 +317,6 @@ describe("T-10 完整 AgentPluginApi 契约", () => {
       set: () => {},
       onDispose: () => () => {},
     };
-    // 未注入时 api.useContext() 仍返回 core 适配器视图（T-25），不再为 undefined。
     expect(createAgent({ coreContext: context }).api.useContext()).toBeDefined();
     expect(createAgent().api.useContext()).toBeUndefined();
   });

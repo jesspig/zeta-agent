@@ -70,23 +70,17 @@ export interface DefaultRuntimeOptions {
   readonly streamFn?: AgentStreamFn;
   readonly allowedDirectories?: readonly string[];
   readonly profile?: string | AssemblyProfile;
-  /** 安全后端档位；与产品 profile 分离，local-safe 是默认且默认失败关闭。 */
   readonly backendProfile?: BackendProfile;
   readonly includeBuiltins?: boolean;
   readonly agentRoot?: string;
   readonly projectRoot?: string;
   readonly sessionId?: string;
-  /** 显式注入 SessionStore；与 sessionStorePath 二选一。 */
   readonly sessionStore?: SessionStore;
-  /** 按路径创建正式后端；不传时保持 T-10 的纯内存会话零回归。 */
   readonly sessionStorePath?: string;
   readonly sessionStoreBackend?: "jsonl" | "sqlite";
-  /** 文件持久 workspace 根目录；提供后压缩块跨进程可取回。 */
   readonly workspaceStorePath?: string;
-  /** 显式开启压缩并指定预算；未提供时保持既有装配零回归。 */
   readonly compactionBudget?: CompactionBudget;
   readonly compactionMode?: CompactionMode;
-  /** 压缩外置块与工具输出的字节上限；与阈值联动。 */
   readonly compactionMaxOutputBytes?: number;
   readonly permissionGate?: AgentOptions["permissionGate"];
   readonly approvalChannel?: AgentOptions["approvalChannel"];
@@ -96,19 +90,11 @@ export interface DefaultRuntimeOptions {
   readonly auditTransport?: AgentOptions["auditTransport"];
   readonly auditEndpoint?: AgentOptions["auditEndpoint"];
   readonly auditToken?: AgentOptions["auditToken"];
-  /** principal resolver 的输入；提供后按 spaceId 解析独立 realm 作用域。 */
   readonly principalInput?: PrincipalInput;
-  /** 外部持有的治理器；不传但提供 principalInput 时按 tokensPerTenant 内部创建。 */
   readonly tenantGovernance?: TenantGovernance;
   readonly tokensPerTenant?: number;
-  /** 插件热重载目录；提供后用同一 ctx/root fiber 装配真实文件 watcher。 */
   readonly hotReloadDirs?: readonly string[];
-  /**
-   * 项目信任门（T-15）：缺省自建空授权门——项目级资源与热替换目录未授权一律
-   * 拒绝（fail-closed）；授权经 runtime.trustGate.authorize 显式进行并进入审计。
-   */
   readonly trustGate?: TrustGate;
-  /** 显式注入 broker；缺省时由生产装配创建，所有模型请求统一经它路由。 */
   readonly providerBroker?: ProviderBroker;
   readonly providerRoutes?: ProviderBrokerOptions["routes"];
   readonly providerFallback?: ProviderBrokerOptions["fallback"];
@@ -121,9 +107,7 @@ export interface DefaultRuntimeOptions {
   }[];
   readonly provider?: string;
   readonly model?: string;
-  /** 单文件嵌入资源（prompts/skills/schema）；与磁盘资源合并进同一注册表。 */
   readonly embeddedResources?: readonly ResourceEntry[];
-  /** 显式注入已探测的能力报告；缺省时由真实探针现场探测。 */
   readonly capabilityReports?: CapabilityReportMap;
 }
 
@@ -141,33 +125,21 @@ export interface DefaultRuntime {
   readonly governance: TenantGovernance | undefined;
   readonly hotReload: PluginHotReloader | undefined;
   readonly providerBroker: ProviderBroker;
-  /** 与 facade 共用、供 RPC approve 复用的唯一审批 broker。 */
   readonly approval: ApprovalBroker;
-  /** 真实安全后端；暴露供 profile conformance 与 shell 真实验收使用。 */
   readonly backend: StructuredExecutionBackend;
-  /** 本次装配真实探测的能力报告；manifest、agent 可见性与探针共用同一份。 */
   readonly capabilityReports: CapabilityReportMap;
-  /** 按 profile 安装的真实资源 coeffect + watcher；local-safe 不安装。 */
   readonly resourceWatcher: ResourcePluginHandle | undefined;
-  /** 项目信任门（T-15）：授权/撤销命令入口；变更进入 trustAudit 与可选 auditSink。 */
   readonly trustGate: TrustGate;
-  /** 信任状态变更审计记录（内存视图；注入 auditSink 时同步追加）。 */
   readonly trustAudit: readonly AuditRecord[];
   dispose(): Promise<void>;
 }
 
-/**
- * 统一默认装配 loader：
- *   config（profile / 目录）→ 资源注册表发现 → manifest → facade agent → root fiber → 协议。
- * CLI 与 SDK 都调用此函数，保证 manifest、工具、服务、session 与 mode 装配完全一致。
- */
 export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}): Promise<DefaultRuntime> {
   const profile = resolveAssemblyProfile(options.profile);
   const policy = policyForProfile(profile);
   const allowedDirectories = options.allowedDirectories ?? [process.cwd()];
   const agentRoot = options.agentRoot ?? join(process.cwd(), ".zeta-agent");
   const projectRoot = options.projectRoot ?? process.cwd();
-  // profile 声明与后端执行必须同源：显式冲突直接失败关闭，禁止两套装配。
   if (options.backendProfile !== undefined && options.backendProfile !== policy.backend) {
     throw new Error(
       `PROFILE_BACKEND_MISMATCH: ${profile} requires ${policy.backend}, got ${options.backendProfile}`
@@ -186,9 +158,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     ...diagnoseProfilePolicy(profile, capabilityReports),
   ];
 
-  // T-15：项目信任门缺省装配，授权清单初始为空（未授权项目资源一律拒绝）。
-  // 信任状态变更（authorize/revoke）进入审计并携带 realm 标识（realm 隔离）；
-  // recordTrustChange 闭包引用的 tenantScope 在调用时才求值（装配完成后）。
   const baseTrustGate = options.trustGate ?? createTrustGate();
   const trustAudit: AuditRecord[] = [];
   const recordTrustChange = (action: "authorize" | "revoke", root: string): void => {
@@ -244,7 +213,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
   const ownsGovernance =
     options.tenantGovernance === undefined &&
     (options.principalInput !== undefined || policy.tenantMode === "multi-tenant");
-  // runtime 自身只承载一个 principal；multi-tenant profile 强制 origin 与 per-realm 工厂。
   const governance = options.tenantGovernance ?? (ownsGovernance
     ? createTenantGovernance({
         mode: policy.tenantMode,
@@ -256,7 +224,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     : undefined);
   const tenantScope = governance?.resolve(options.principalInput ?? {});
 
-  // local-safe 保持 T-10 内存零回归；其余 profile 默认使用真实持久 SessionStore。
   const sessionStorePath =
     options.sessionStorePath ?? (policy.persistentSession ? join(agentRoot, "session.jsonl") : undefined);
   if (sessionStorePath !== undefined) mkdirSync(dirname(sessionStorePath), { recursive: true });
@@ -335,19 +302,16 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
       });
   const protocol = createRuntimeProtocol(agent, sessionId, sessionControl);
 
-  // root fiber 持有运行时生命周期；dispose 是唯一的逆操作。
   const ctx = createContext({ uid: `zeta:runtime:${sessionId}` });
   const rootFiber = ctx.use(
     defineComponent({
       name: "zeta:runtime",
       apply: () => () => {
-        // 协议与 agent 无宿主资源；生命周期逆由 ctx.dispose 统一驱动。
       },
     })
   );
   await rootFiber.ready;
 
-  /** 资源 coeffect/watcher 按 profile 安装；local-safe 收敛不安装。 */
   const resourceWatcher = policy.resourceWatcher
     ? installResourcePlugin({ ctx, registry: resources, roots: [agentRoot, projectRoot] })
     : undefined;
@@ -365,12 +329,8 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
           root: options.hotReloadDirs![0],
           units: hotReloadUnits,
           auto: true,
-          // T-15：热替换目录经项目信任门审查——所在项目未授权即拒绝求值（fail-closed）。
           trustReview: () => options.hotReloadDirs!.some((dir) => trustGate.isTrusted(dir)),
           applyPlugin: (unit, instance) => {
-            // T-13：隔离求值句柄经宿主侧受限翻译安装真实贡献（工具/hook 走 IPC）；
-            // 只有 default export 显式携带 contributions 数组（插件意图）才进入插件事务，
-            // 纯数据扩展维持值投影语义。
             const isolated = instance as IsolatedUnitInstance;
             if (isolated.plugin === undefined) return undefined;
             const data = isolated.value;
@@ -392,7 +352,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
       if (sessionControl === undefined) throw new Error("SESSION_CONTROL_UNAVAILABLE");
       services[name] = sessionControl;
     } else {
-      // skills / prompts / themes registry 都指向同一真实注册表，不是占位值。
       services[name] = resources;
     }
   }
@@ -428,8 +387,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
     trustAudit,
     dispose() {
       if (disposal !== undefined) return disposal;
-      // 所有权顺序：停止新准入与 watcher → agent 排空 run/tool/listener/插件/审计
-      // → ctx fiber → session → tenant governance → backend。重复调用共享同一 promise。
       disposal = (async () => {
         agent.closeAdmission();
         resourceWatcher?.close();
@@ -437,7 +394,6 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
         await agent.dispose();
         await ctx.dispose();
         if (ownsSessionStore) sessionStore?.close();
-        // 外部注入的 governance 由调用方持有；只回收本 runtime 创建的治理器。
         if (ownsGovernance) await governance?.dispose();
         securityBackend.dispose();
       })();

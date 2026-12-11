@@ -1,9 +1,3 @@
-/**
- * 逐个产出 SSE 帧中的 data: 负载。
- *
- * 与各 provider 既有解析保持一致：按空行切帧、只取 data: 行、trim 后跳过空负载，
- * 流结束时未闭合的尾帧丢弃（不臆造缺失事件）。
- */
 export async function* readSsePayloads(body: ReadableStream<Uint8Array>): AsyncIterableIterator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();

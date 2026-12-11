@@ -4,7 +4,6 @@ interface DeferredTelemetry {
   start(): Promise<void>;
 }
 
-/** 遥测激活只在显式 start 后发生，失败经 done 暴露而不冒泡阻塞调用方。 */
 export function createDeferredTelemetry(load: () => Promise<void>): DeferredTelemetry {
   let started = false;
   let done: Promise<void> = Promise.resolve();
@@ -24,7 +23,6 @@ export function createDeferredTelemetry(load: () => Promise<void>): DeferredTele
   };
 }
 
-/** 首帧渲染与遥测激活的分界：render 在前，激活不参与 await。 */
 export async function withFirstFrame<T>(deps: {
   render(): Promise<T>;
   afterFirstFrame(): Promise<void>;

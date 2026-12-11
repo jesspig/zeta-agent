@@ -62,7 +62,6 @@ test("真实 context listener：退订后事件不再投递，assertNoResidue �
 test("负例：真实 context 未退订监听器被 assertNoResidue 抓到，不靠改阈值蒙混", async () => {
   const ctx = createContext({ uid: "teardown-context-leak" });
   let seen = 0;
-  // 故意不调用返回的 disposer：生产事件总线仍会投递，这是可观察的真实残留。
   ctx.on("teardown.leak", () => {
     seen += 1;
   });

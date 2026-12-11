@@ -114,7 +114,6 @@ interface AnthropicAdapterConfig {
   readonly provider: string;
 }
 
-/** Anthropic Messages 唯一的请求构造与 SSE 解析入口。 */
 export function createAnthropicStreamFn(config: AnthropicAdapterConfig, fetchImpl: typeof fetch) {
   return async function* (request: AgentStreamRequest) {
     const startedAt = Date.now();

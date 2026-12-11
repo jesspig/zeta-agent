@@ -17,7 +17,6 @@ afterEach(() => {
     try {
       rmSync(dir, { recursive: true, force: true });
     } catch {
-      // Windows WAL 句柄释放可能稍晚；下一用例自然清理。
     }
   }
 });

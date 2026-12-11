@@ -82,10 +82,6 @@ export function telemetrySpoolLockPort(path: string): number {
   return 20_000 + hash.readUInt16BE(0) % 40_000;
 }
 
-// 进程内同端口持有标记：路径 hash 碰撞时，第二个实例在 TCP listen 前先按 timeout 确定等待，
-// 避免全量并行下 EADDRINUSE 轮询的时序 flaky；跨进程互斥仍由 TCP listen 保证。
-// 进程内互斥按「真实路径身份」而非 hash 后的端口：不同路径即便 hash 碰撞也互不阻塞；
-// 同路径（Windows 大小写别名/多实例）才共享锁——跨进程互斥仍由 TCP listen 保证。
 const localPathHeld = new Map<string, boolean>();
 const serverPaths = new WeakMap<Server, string>();
 
@@ -115,10 +111,6 @@ async function acquirePortLock(port: number, identity: string, timeoutMs: number
     if (Date.now() >= deadline) throw new Error("TELEMETRY_SPOOL_LOCK_TIMEOUT");
     await sleep(retryMs);
   }
-  // EACCES（Windows excludedportrange / 保留端口）时跳跃换端口：保留区间是连续的，
-  // 逐个 +1 重试 64 次仍会落在同一区间内；用质数 97 大跨度，64 次覆盖 6000+ 端口，
-  // 足以跳出任何保留区间。进程内互斥已按真实路径 identity 保证，端口只承担跨进程互斥，
-  // 跳跃换端口不破坏同路径语义。
   let effectivePort = port;
   let eaccesRetries = 0;
   for (;;) {
@@ -234,7 +226,6 @@ async function syncDirectory(path: string): Promise<void> {
 
 export function createFileTelemetrySpool<T>(options: FileTelemetrySpoolOptions): FileTelemetrySpool<T> {
   const path = options.path;
-  // 进程内锁身份：规范化绝对路径，Windows 大小写折叠（与 telemetrySpoolLockPort 的 identity 口径一致）。
   const resolvedPath = process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
   const port = telemetrySpoolLockPort(path);
   const createId = options.createId ?? randomUUID;

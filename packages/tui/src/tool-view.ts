@@ -2,14 +2,6 @@ import type { ColorToken } from "./theme";
 import { diffLines } from "./components/diff-view";
 import type { TimelineToolEntry } from "./timeline";
 
-/**
- * 工具执行呈现：把工具名 / 参数 / 结果投影成带语义色的行。
- *
- * 目标是复刻目标终端 UI 的逐工具呈现：
- * - read/write/edit/ls/grep/find/bash 各自不同的标题与结果形态；
- * - 预览默认折叠，提示键位与隐藏行数；
- * - 失败行用错误色，耗时用暗淡色单独成行。
- */
 
 export interface StyledRun {
   readonly text: string;
@@ -23,19 +15,14 @@ export type StyledLine = readonly StyledRun[];
 export interface ToolViewOptions {
   readonly cwd?: string;
   readonly expanded?: boolean;
-  /** 展开提示里显示的键名，默认 Ctrl+O。 */
   readonly expandKey?: string;
-  /** 折叠预览行数，默认 10。 */
   readonly previewLines?: number;
 }
 
 export interface ToolView {
   readonly header: StyledLine;
-  /** 正文（不含标题），已按折叠策略裁剪。 */
   readonly body: readonly StyledLine[];
-  /** 分隔的空行标记：为 true 时正文前渲染一行空白。 */
   readonly bodySpaced: boolean;
-  /** 耗时 / 错误摘要等尾注。 */
   readonly note?: StyledLine;
 }
 
@@ -75,7 +62,6 @@ function firstString(record: Record<string, unknown> | undefined, keys: readonly
   return undefined;
 }
 
-/** 把工具参数里的路径投影为相对 cwd 的短路径。 */
 export function displayPath(rawPath: string | undefined, cwd: string | undefined): string {
   if (rawPath === undefined) return "";
   if (cwd === undefined || cwd.length === 0) return rawPath.replace(/\\/g, "/");
@@ -102,14 +88,12 @@ function patternOf(args: unknown): string | undefined {
   return firstString(record, ["pattern", "query", "search"]);
 }
 
-/** 结果对象 → 可展示文本。兼容内置工具的 {ok, content/stdout/entries/matches/paths} 形状。 */
 export function resultToText(result: unknown): string {
   if (result === undefined || result === null) return "";
   if (typeof result === "string") return result;
   const record = asRecord(result);
   if (record === undefined) return String(result);
   if (record.ok === false) {
-    // 失败时保留摘要与有界的两路输出，便于展开后查看诊断。
     const error = firstString(record, ["error", "reason", "message"]);
     const streams = [record.stdout, record.stderr]
       .filter((part): part is string => typeof part === "string" && part.length > 0)
@@ -162,12 +146,10 @@ export function resultToText(result: unknown): string {
   if (typeof record.replacements === "number") {
     return record.replacements === 0 ? "No replacements" : `${record.replacements} replacement${record.replacements === 1 ? "" : "s"}`;
   }
-  // 不可序列化（BigInt/循环引用等）时降级为占位字符串，保证工具卡渲染不抛错。
   try {
     const text = JSON.stringify(record);
     if (typeof text === "string") return text;
   } catch {
-    // 落到下面的占位。
   }
   return "[unserializable tool result]";
 }
@@ -199,7 +181,6 @@ function bodyFromText(
   return { body, spaced: true };
 }
 
-/** 文件内容预览（write 的调用预览 / read 的结果预览）。 */
 function contentBody(
   text: string,
   max: number,
@@ -298,7 +279,6 @@ function summarizeArgs(args: unknown): string {
   return parts.join(" ");
 }
 
-/** 生成一条工具执行的完整呈现。 */
 export function presentTool(entry: TimelineToolEntry, options: ToolViewOptions = {}): ToolView {
   const cwd = options.cwd;
   const expanded = options.expanded === true;
@@ -324,7 +304,6 @@ export function presentTool(entry: TimelineToolEntry, options: ToolViewOptions =
     const before = firstString(args, ["from", "oldText", "old_string"]);
     const after = firstString(args, ["to", "newText", "new_string"]);
     if (before !== undefined && after !== undefined) {
-      // 目标 UI 的 edit 在折叠状态也展示完整 diff。
       push(diffBody(before, after, Number.MAX_SAFE_INTEGER, expandKey));
     }
   }
@@ -346,7 +325,6 @@ export function presentTool(entry: TimelineToolEntry, options: ToolViewOptions =
     }
   }
 
-  // read 折叠时不展示文件内容（避免长文件刷屏）；展开后显示全文。
   if (name === "read" && expanded) {
     const output = entry.result === undefined ? "" : resultToText(entry.result);
     if (output.length > 0) push(bodyFromText(output, Number.MAX_SAFE_INTEGER, "start", expandKey));

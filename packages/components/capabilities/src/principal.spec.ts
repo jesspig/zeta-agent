@@ -19,7 +19,6 @@ describe("T-13 Principal resolver 与 realm 作用域", () => {
   test("resolver 注入 agent/session/tool/audit/research 时各消费者看到同一 principal", () => {
     const resolve = createPrincipalResolver();
     const principal = resolve({ spaceId: "space-x", userId: "user-x" });
-    // 四个消费点都由同一 resolver 注入，不得各自重新推导 realm。
     const consumers = {
       agent: principal,
       session: principal,

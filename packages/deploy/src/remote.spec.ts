@@ -226,7 +226,6 @@ describe("T-21 remote SDK / gRPC 语义", () => {
       token: "test-token-for-daemon-control-plane-000001",
       egress: { allow: [egressRuleFromUrl(daemon.url)] },
     });
-    // 只有收到真实远端能力证明后才允许把隔离层标成 active 并执行。
     const proof = await probeRemoteCapabilities(client);
     const backend = createRemoteBackend({ client, name: "remote-test", proof });
     expect(backend.name).toBe("remote-test");

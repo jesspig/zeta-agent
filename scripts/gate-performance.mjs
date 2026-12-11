@@ -14,7 +14,6 @@ import {
 } from "./gate-lib.mjs";
 import { evaluatePerf } from "./lib/quality-gates.ts";
 
-/** 真实执行测试组，记录墙钟耗时作为回归代理；耗时自身也来自实测，不是预算占位。 */
 const groups = [
   {
     key: "effectMs",
@@ -64,7 +63,6 @@ const metrics = {
 };
 const gates = [];
 
-/** 首帧：真实子进程执行宿主发布二进制的 --version，取 3 次中位数。 */
 const platform = process.platform;
 const arch = process.arch;
 const binaryName = platform === "win32" ? `zeta-${platform}-${arch}.exe` : `zeta-${platform}-${arch}`;
@@ -115,7 +113,6 @@ for (const group of groups) {
   gates.push(gate);
 }
 
-/** 合成长会话基准：使用真实模块（VariableLayout/FiberSystem/BudgetTracker），非伪造数据。 */
 const sampler = createMetricsSampler({ capacity: 4096 });
 const layout = createVariableLayout(20_001, (index) => (index % 7) + 20);
 let peakRss = process.memoryUsage().rss;
@@ -137,7 +134,6 @@ const tracker = createBudgetTracker({ totalContextLimit: 32_000, compactionThres
 let liveTokens = 0;
 for (let index = 0; index < 800; index += 1) {
   const entry = { id: `msg-${index}`, role: index % 2 === 0 ? "user" : "assistant", text: "x".repeat(64 + (index % 32)) };
-  // 与 offload.ts 的 defaultCountTokens 同算法：JSON 字节数 / 4 向上取整（显式标注为估算）。
   liveTokens += Math.ceil(JSON.stringify(entry).length / 4);
   tracker.observe(liveTokens);
 }

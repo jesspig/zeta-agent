@@ -1,11 +1,3 @@
-/**
- * RED-13：SessionStore 恢复/崩溃并发的两个缺口（本地 fixture，不访问外网）。
- *
- * 子探针 A：坏 frame（坏行/截断行/未知 schemaVersion）必须强制 readonly/unknown，
- *           不得被静默跳过后再静默重写干净文件。
- * 子探针 B：租约必须 CAS：旧 writer 的迟到 release 不得删除接管 writer 的租约；
- *           两个 writer 通过 writerId 分区进程内锁模拟跨进程，只有文件/库租约裁决唯一写者。
- */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +131,6 @@ async function leaseCasProbe(name, create) {
       return { green: false, actual: { name, phase: "A 未在租约获取后暂停", aOwner: a.lease()?.owner }, reason: "租约获取后无 CAS 切点，无法形成可复现的跨 writer 交错" };
     }
 
-    // A 的租约过期；B 作为另一个 writer 合法接管（跨进程语义由 writerId 分区进程内锁模拟）。
     clock.now += 101;
     const bAppend = b.append(M.msg("B"));
     appends.push(bAppend);
@@ -152,7 +143,6 @@ async function leaseCasProbe(name, create) {
       };
     }
 
-    // A 迟到完成；其 release 不得删除 B 当前持有的租约。
     releaseA?.();
     await aAppend;
     const bStillOwner = b.lease()?.owner === "writer-B";

@@ -41,7 +41,6 @@ gates.push(
   })
 );
 
-// 依赖策略扫描全部 workspace：不维护手写清单，新增包自动纳入。
 const packageFiles = ["package.json"];
 for (const parent of ["packages", "packages/components", "apps"]) {
   let entries = [];
@@ -100,7 +99,6 @@ gates.push(
   })
 );
 
-/** release-age：只使用 npm registry 的真实发布时间；查询失败如实记为 skipped，不写 pass。 */
 const rootPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const direct = Object.keys({ ...rootPkg.dependencies, ...rootPkg.devDependencies });
 const versions = new Map(sbom.components.map((item) => [item.name, item.version]));
@@ -134,8 +132,6 @@ writeJson("reports/release-ages.json", {
   result: age,
   queryFailures,
 });
-// 该门唯一要拦的场景是「依赖刚发布就被升级」，因此过新必须 fail；
-// 只有网络不可达或版本缺失才降级为 unverified，且不掩盖已经核验出的过新。
 const tooNew = age.tooNew.length > 0;
 const ageStatus = tooNew ? "fail" : age.checked > 0 && queryFailures.length === 0 ? "pass" : "unverified";
 gates.push(

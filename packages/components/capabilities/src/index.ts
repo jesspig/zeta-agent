@@ -23,10 +23,6 @@ const catalog = new Map<symbol, SeamCatalogEntry>();
 export function seamCatalog(): SeamCatalogEntry[] {
   return [...catalog.values()];
 }
-/**
- * T-38 校验门禁：每个已登记 seam 至少 1 provider 与 1 consumer（伪 seam 即失败）。
- * 返回问题列表；空列表表示 catalog 健康。
- */
 export function validateSeamCatalog(): readonly string[] {
   const problems: string[] = [];
   for (const [id, entry] of catalog) {
@@ -56,7 +52,6 @@ export function provide<T>(seam: Seam<T>, impl: T): Disposer {
   };
 }
 
-/** 可选解析：缺失 provider 返回 undefined，不抛错。 */
 export function resolveOptional<T>(seam: Seam<T>): T | undefined;
 export function resolveOptional<C, V>(registry: Registry<C, V>): V;
 export function resolveOptional(target: Seam<unknown> | Registry<unknown, unknown>): unknown {
@@ -68,7 +63,6 @@ export function resolveOptional(target: Seam<unknown> | Registry<unknown, unknow
   return target.compose(target.contributions as never[]);
 }
 
-/** T-38：记录一次 consumer 使用（每 seam 计数，用于 catalog 校验）。 */
 function bumpConsumer(id: symbol): void {
   const entry = catalog.get(id);
   if (entry !== undefined) catalog.set(id, { ...entry, consumers: entry.consumers + 1 });

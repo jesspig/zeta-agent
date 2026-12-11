@@ -32,15 +32,11 @@ interface TranscriptProps {
   readonly initialMessages?: readonly AgentMessage[];
   readonly cwd?: string;
   readonly resources?: TranscriptResources;
-  /** 变化时重置时间线（/clear /new）。 */
   readonly resetKey?: number;
-  /** 宿主注入的提示行（追加在时间线末尾）。 */
   readonly notices?: readonly TimelineNoticeEntry[];
-  /** 测试/观测 seam：每个真正实例化的时间线条目回调一次。 */
   readonly onRenderEntry?: (entry: TimelineDisplayEntry, index: number) => void;
 }
 
-/** 长会话行高估计：条目文本 + 容器边距；上限防止单个巨型工具输出撑爆窗口计算；组行按展开态合计子条目。 */
 function estimateEntryHeight(
   entry: TimelineDisplayEntry,
   width: number,
@@ -57,18 +53,12 @@ function estimateEntryHeight(
   return estimateTextHeight(text, width) + chrome;
 }
 
-/**
- * 对话视口：单一时间线内联渲染用户消息、思考、助手正文与工具执行。
- * Ctrl+O 全局展开/折叠工具输出，Ctrl+T 全局展开/折叠思考块（与目标终端 UI 一致）。
- */
 export function Transcript(props: TranscriptProps) {
   const theme = useTheme();
-  // 种子时间线：历史消息先填入信号时间线，实时事件在其上追加，避免首事件冲掉历史条目。
   const signals = createAgentSignals(props.source, createTimelineState(props.initialMessages ?? []));
   const dimensions = useTerminalDimensions();
   const [state, setState] = createSignal<TimelineState>(createTimelineState(props.initialMessages ?? []));
   const [toolsExpanded, setToolsExpanded] = createSignal(false);
-  // 推理默认最小模式（单行摘要），Ctrl+T 或点击展开由 thinkingExpanded 全局切换。
   const [thinkingExpanded, setThinkingExpanded] = createSignal(false);
   const [expandedGroups, setExpandedGroups] = createSignal<ReadonlySet<string>>(new Set());
   const toggleGroup = (id: string) =>
@@ -203,7 +193,6 @@ export function Transcript(props: TranscriptProps) {
   const [findQuery, setFindQuery] = createSignal("");
   const [hitIndex, setHitIndex] = createSignal(0);
   const hits = createMemo(() => findEntryIndices(displayEntries(), findQuery()));
-  // 跳转后保持视口：条目变化时优先保住跳转位置，不被底部跟随或旧锚点拉走（AC-13）。
   let jumpHold = false;
   const scrollToDisplayIndex = (index: number): void => {
     const target = Math.max(0, Math.min(maxScroll(), layout().offsetOf(index) - Math.floor(viewport() / 2)));
@@ -248,7 +237,6 @@ export function Transcript(props: TranscriptProps) {
     }
     const following = untrack(() => followBottom());
     let next = 0;
-    // 短会话走完整渲染：滚动偏移恒为 0，保持既有逐条布局与帧快照。
     if (currentKeys.length > 0 && currentLayout.totalHeight > height * 2) {
       next = top;
       if (following || previousKeys.length === 0) {

@@ -6,11 +6,8 @@ export interface ListOptions {
 }
 
 export interface ModelRegistry {
-  /** 按完整 id / 别名 / provider 侧模型名解析；返回 undefined 表示未知。 */
   resolve(reference: string): Model | undefined;
-  /** 列出模型，可按 provider 与 input 能力过滤。 */
   list(options?: ListOptions): readonly Model[];
-  /** 检测到的重复别名（首个注册项胜出）。 */
   readonly duplicateAliases: readonly string[];
 }
 

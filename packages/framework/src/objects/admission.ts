@@ -1,10 +1,3 @@
-/**
- * 对象准入（IF-18）：principal / origin / grant 在 factory、route、admission 三处强制。
- *
- * 身份与隔离复用 T-13（Principal/RealmScoped）的结构，framework 不反向依赖 capabilities 以避免包环；
- * origin 的 scheme/host/pathSegments/method 与 T-14 credential binding 同构。
- * 默认 fail-closed：没有 grant、realm 不对齐、资源/动作未授权一律拒绝，且不保留任何对象值。
- */
 export interface ObjectPrincipal {
   readonly userId: string;
   readonly spaceId: string;
@@ -54,7 +47,6 @@ export type AdmissionDecision =
 
 export type AdmissionPolicy = (context: AdmissionContext) => AdmissionDecision;
 
-/** 准入被拒：对象 state = denied，不保留值。 */
 export class AdmissionError extends Error {
   readonly kind = "DENIED" as const;
   readonly reason: AdmissionDenyReason;
@@ -97,10 +89,6 @@ function originMatches(rule: ObjectOrigin, origin: ObjectOrigin): boolean {
   return true;
 }
 
-/**
- * 判定准入：先跑不可绕过的默认 fail-closed 检查，再叠加 custom policy（只能进一步收紧）。
- * 返回 decision，绝不抛异常；调用方据此决定是否为对象保留值。
- */
 export function decideAdmission(context: AdmissionContext, policy?: AdmissionPolicy): AdmissionDecision {
   const principal = context.principal;
   if (principal === undefined) return deny("MISSING_PRINCIPAL");
@@ -138,12 +126,10 @@ export function decideAdmission(context: AdmissionContext, policy?: AdmissionPol
   return ALLOW;
 }
 
-/** 便于调用方以 decision 强制失败关闭。 */
 export function assertAdmitted(decision: AdmissionDecision): void {
   if (decision.kind === "deny") throw new AdmissionError(decision.reason, decision.detail);
 }
 
-/** 便捷构造：由 principal 派生 grant（不新建 resolver，直接复用传入身份）。 */
 export function grantFor(
   principal: ObjectPrincipal,
   resources: readonly string[],

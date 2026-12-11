@@ -1,4 +1,3 @@
-/** T-27 A39：校验能力矩阵中的机器可读装配清单与真实 builtin 注册表一致。 */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

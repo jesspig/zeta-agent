@@ -4,7 +4,6 @@ import { displayWidth } from "./display-width";
 import { ZetaApp, ZetaFrame } from "./runtime";
 import { ViewportLayout } from "./components/layout-view";
 
-/** 取每一行的行号，便于断言上下分区与自适应宽度。 */
 function lineAt(frame: string, marker: string): number {
   const index = frame.split("\n").findIndex((line) => line.includes(marker));
   if (index < 0) throw new Error(`帧中未找到标记: ${marker}`);
@@ -13,7 +12,6 @@ function lineAt(frame: string, marker: string): number {
 
 function rowWidths(frame: string): number[] {
   const lines = frame.split("\n");
-  // 末行为快照尾随换行产生的空串，排除。
   return lines.slice(0, -1).map((line) => line.length);
 }
 
@@ -39,12 +37,9 @@ describe("T-02 视口布局重构", () => {
       const transcriptRow = lineAt(frame, "T-ROW-1");
       const editorRow = lineAt(frame, "DOCK-EDITOR");
       const footerRow = lineAt(frame, "DOCK-FOOTER");
-      // 上层 transcript 必须先于下层 dock。
       expect(transcriptRow).toBeLessThan(editorRow);
       expect(editorRow).toBeLessThan(footerRow);
-      // dock 紧贴底部：footer 位于倒数第二行（末行为尾随换行空串）。
       expect(footerRow).toBe(9);
-      // 可滚 transcript 占据上方剩余高度：editor 与 transcript 之间留有填充行。
       expect(editorRow - transcriptRow).toBeGreaterThan(1);
     } finally {
       setup.renderer.destroy();
@@ -70,9 +65,7 @@ describe("T-02 视口布局重构", () => {
     try {
       await setup.waitForFrame((frame) => frame.includes("DOCK-EDITOR"));
       const frame = setup.captureCharFrame();
-      // dock 仍在底部，未被大量 transcript 文本挤出屏幕。
       expect(lineAt(frame, "DOCK-FOOTER")).toBe(7);
-      // transcript 可滚：最后一行消息可见，首行已滚出可视区。
       expect(frame).toContain("LINE-29");
       expect(frame).not.toContain("LINE-00");
     } finally {
@@ -102,7 +95,6 @@ describe("T-02 视口布局重构", () => {
       setup.resize(40, 6);
       await setup.waitForFrame((frame) => frame.includes("T-ROW"));
       const after = setup.captureCharFrame();
-      // resize 后所有行宽度自适应到新宽度，且没有任何行超过终端宽度。
       expect(rowWidths(after).every((width) => width === 40)).toBe(true);
       expect(Math.max(...rowWidths(after))).toBeLessThanOrEqual(40);
     } finally {
@@ -129,12 +121,10 @@ describe("T-02 视口布局重构", () => {
       await setup.waitForFrame((frame) => frame.includes("hello-viewport"));
       const frame = setup.captureCharFrame();
       const messageRow = lineAt(frame, "hello-viewport");
-      // 编辑器占位提示与 footer 位于消息下方（dock 区）。
       const editorRow = lineAt(frame, "输入消息");
       const footerRow = lineAt(frame, "ctx");
       expect(messageRow).toBeLessThan(editorRow);
       expect(editorRow).toBeLessThan(footerRow);
-      // NFR-02：帧中每一行都不超过终端宽度。
       expect(Math.max(...rowWidths(frame))).toBeLessThanOrEqual(40);
     } finally {
       setup.renderer.destroy();
@@ -161,7 +151,6 @@ describe("T-02 视口布局重构", () => {
       { width: 40, height: 14 },
     );
     try {
-      // FR-01：空会话为首页路由；首条消息事件后切入会话页，消息行须位于 footer 之上。
       const user = { role: "user" as const, content: "source-上层探针" };
       emit({ type: "agent_start" });
       emit({ type: "message_start", message: user });

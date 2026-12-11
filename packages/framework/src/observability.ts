@@ -1,4 +1,3 @@
-// observability adapter 的稳定 facade 入口：effect 观测桥与日志/导出适配器。
 export {
   createEffectBridge,
   createLogger,
@@ -31,7 +30,6 @@ export type {
 } from "@zeta-agent/observability";
 export type { EffectMeta, EffectObserver } from "@zeta-agent/cordis/types";
 
-// T-27 结构化日志与文件 sink（IF-18）：从 observability 组件转发稳定入口。
 export {
   clearStaleLock,
   createFileLogSink,
@@ -44,7 +42,6 @@ export {
   type FileLogSinkOptions,
 } from "@zeta-agent/observability";
 
-// T-28 默认脱敏插件（IF-18）：从 observability 组件转发。
 export {
   createRedactorPlugin,
   DEFAULT_REDACT_RULES,
@@ -53,7 +50,6 @@ export {
   type RedactorPluginOptions,
 } from "@zeta-agent/observability";
 
-// T-29 OTLP 资源与上下文传播（IF-19）：从 observability 组件转发。
 export {
   createContextManager,
   filterSpansByDimension,
@@ -65,7 +61,6 @@ export {
   type SpanDimensions,
 } from "@zeta-agent/observability";
 
-// T-30 SLO/metric/HUD（IF-20）：从 observability 组件转发。
 export {
   COST_MODEL,
   createContextCostMetrics,

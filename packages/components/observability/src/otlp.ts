@@ -12,17 +12,11 @@ import {
 } from "@zeta-agent/security";
 import type { AsyncOtlpExporter, ExportResult } from "./index";
 
-// ── 真实 OTLP/HTTP wire ────────────────────────────────────────────────────
-// 这里不是 seam：exporter 实际向 endpoint 发出 HTTP POST，fixture server 可校验
-// method/path/content-type 与 body 字节。失败由调用方（resolveLogSink/采集器）旁路。
 
 export interface OtlpWireOptions {
   readonly endpoint: string;
-  /** 已受 egress gateway 约束的客户端；所有遥测 POST 只经它的 fetch 发出。 */
   readonly outbound?: OutboundClient;
-  /** 底层 transport：仅作为 resolveOutboundFetch 的入参，绝不直接用于遥测请求。 */
   readonly fetchImpl?: typeof fetch;
-  /** 未注入 outbound 时的策略；缺省只放行 endpoint 自身。 */
   readonly egress?: EgressPolicy | EgressPolicyOptions;
   readonly dns?: DnsGate;
   readonly transport?: EgressTransport;
@@ -31,7 +25,6 @@ export interface OtlpWireOptions {
   readonly serviceName?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
-  /** 导出失败的可观测出口；结果仍由 export 的 Promise 明确返回。 */
   readonly onAsyncFailure?: (error: Error) => void;
 }
 
@@ -106,11 +99,9 @@ function reportAsyncFailure(options: OtlpWireOptions, error: Error): void {
   try {
     options.onAsyncFailure?.(error);
   } catch {
-    // 观测回调故障不得改变 export 的明确结果。
   }
 }
 
-/** 遥测出口只有两条受控路径：注入的 OutboundClient，或由 endpoint 推导策略后包装的 fetch。 */
 function resolveOtlpFetch(endpoint: string, options: OtlpWireOptions): typeof fetch {
   if (options.outbound !== undefined) return options.outbound.fetch;
   return resolveOutboundFetch({
@@ -172,7 +163,6 @@ async function postOtlp(
   }
 }
 
-/** OTLP/HTTP JSON logs exporter：真实 POST 到 endpoint，并返回明确投递结果。 */
 export function createOtlpHttpExporter(options: OtlpWireOptions): AsyncOtlpExporter {
   const endpoint = new URL(options.endpoint).toString();
   const serviceName = options.serviceName ?? "zeta-agent";
@@ -208,7 +198,6 @@ export function createOtlpHttpExporter(options: OtlpWireOptions): AsyncOtlpExpor
   };
 }
 
-/** OTLP/HTTP JSON traces exporter：真实 POST 到 endpoint，并返回明确投递结果。 */
 export function createOtlpSpanExporter(options: OtlpWireOptions): AsyncSpanExporter {
   const endpoint = new URL(options.endpoint).toString();
   const serviceName = options.serviceName ?? "zeta-agent";

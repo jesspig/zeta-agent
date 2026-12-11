@@ -46,7 +46,6 @@ export default {
         origin: "remote",
         capabilities: ["prompt:section", "events:on"],
       });
-      // T-13：不可信源码默认拒绝求值——拒绝即为正确隔离证据（宿主零逃逸）。
       let denied = false;
       let plugin;
       try {

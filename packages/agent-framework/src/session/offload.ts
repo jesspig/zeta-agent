@@ -16,13 +16,11 @@ export interface CompactionBudget {
 
 export type BudgetDecision = "ok" | "compact" | "exceeded";
 
-/** EoCC=阈值触发（默认）；SAC=每动作一次，共享同一 recap schema。 */
 export type CompactionMode = "EoCC" | "SAC";
 
 export interface ResolveCompactionBudgetInput {
   readonly totalContextLimit: number;
   readonly compactionThreshold?: number;
-  /** 外置块/工具输出字节上限；与阈值联动，保证 verbose 轨迹仍有工作空间。 */
   readonly maxOutputBytes?: number;
   readonly mode?: CompactionMode;
 }
@@ -39,7 +37,6 @@ export interface WorkspaceStore {
 }
 
 export interface OffloaderOptions {
-  /** 外置块序列化后的输出字节上限；超限按完整条目裁剪。缺省不限制。 */
   readonly maxOutputBytes?: number;
 }
 
@@ -84,11 +81,8 @@ export interface CompactionListenerOptions {
   readonly persist: (lineages: readonly CompactionLineage[]) => void | Promise<void>;
   readonly countTokens?: (entries: readonly SurfaceEntry[]) => number;
   readonly buildRecap?: (block: readonly SurfaceEntry[], uris: readonly string[]) => SemanticRecap;
-  /** started/completed/failed/interrupted 事件；facade 可据此落审计。 */
   readonly emit?: (event: CompactionEvent) => void | Promise<void>;
-  /** 中断信号：abort 时不改上下文并发 interrupted。 */
   readonly signal?: AbortSignal;
-  /** 旁路 peak 指标观测点；与 budget 阈值独立。 */
   readonly budgetTracker?: BudgetTracker;
 }
 
@@ -116,12 +110,6 @@ function assertBudget(budget: CompactionBudget): void {
   }
 }
 
-/**
- * EoCC/SAC 与 maxOutputBytes 的唯一解析入口：
- * - EoCC 缺省阈值取上下文上限的 3/4；SAC 缺省为 1（每动作压缩）。
- * - 显式阈值与 maxOutputBytes 取更严格者：threshold <= totalContextLimit - maxOutputBytes，
- *   防止 verbose 轨迹在紧阈值下没有工作空间而崩塌。
- */
 export function resolveCompactionBudget(input: ResolveCompactionBudgetInput): CompactionBudget {
   const { totalContextLimit, compactionThreshold, maxOutputBytes, mode = "EoCC" } = input;
   if (mode !== "EoCC" && mode !== "SAC") throw new Error("budget: invalid compaction mode");
@@ -185,7 +173,6 @@ function serializedBytes(value: unknown): number {
   return textEncoder.encode(JSON.stringify(value)).length;
 }
 
-/** 按完整条目裁剪序列化输出，避免把半条消息写进 workspace 或回显给调用方。 */
 export function boundOutputBytes<T>(value: T, maxOutputBytes: number | undefined): T {
   if (maxOutputBytes === undefined || !Number.isFinite(maxOutputBytes) || maxOutputBytes < 0) return value;
   if (serializedBytes(value) <= maxOutputBytes) return value;
@@ -201,8 +188,6 @@ export function boundOutputBytes<T>(value: T, maxOutputBytes: number | undefined
   return JSON.stringify(value).slice(0, maxOutputBytes) as T;
 }
 
-// 进程级唯一序列：跨实例（乃至跨重启后复用 store）都不复用同一 URI，
-// 否则旧血缘会指向后来写入的区块。
 let offloaderSequence = 0;
 function nextOffloadId(): string {
   offloaderSequence += 1;
@@ -273,7 +258,6 @@ export function createCompactionListener(options: CompactionListenerOptions): Ag
     await emit(event);
   };
 
-  /** 单次外置 + 原子替换；block/cut 在首个 await 之前捕获，避免错过并发变更窗口。 */
   async function compactOnce(
     block: readonly SurfaceEntry[],
     cut: number,
@@ -302,7 +286,6 @@ export function createCompactionListener(options: CompactionListenerOptions): Ag
 
   return async (event) => {
     if (event.type !== "agent_end") return;
-    // 同步捕获计划：事件派发中的 await 之前完成，保证条件提交的身份比较仍基于原始条目。
     const snapshot = surface.snapshot();
     const preTokenCount = countTokens(snapshot.entries);
     const decision = checkBudget(budget, preTokenCount);
@@ -322,7 +305,6 @@ export function createCompactionListener(options: CompactionListenerOptions): Ag
       if (decision !== "ok") {
         uris = await compactOnce(plannedBlock, cut, preTokenCount);
         if (decision === "exceeded") {
-          // 硬超限只允许一次恢复；再检查仍超限即失败并回滚。
           const recovered = countTokens(surface.entries());
           tracker?.observe(recovered);
           if (checkBudget(budget, recovered) === "exceeded") {

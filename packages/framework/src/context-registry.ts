@@ -37,7 +37,6 @@ export function defineRegistry<C, V>(name: string, options: RegistryOptions<C, V
   return registry;
 }
 
-/** 贡献值返回逆；重复 dispose 只生效一次；增删都通知 watcher 且隔离其异常。 */
 export function contribute<C, V>(registry: Registry<C, V>, value: C): Disposer {
   const compare = registryComparators.get(registry);
   const index = compare

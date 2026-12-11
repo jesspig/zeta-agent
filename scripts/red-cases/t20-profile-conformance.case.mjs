@@ -1,8 +1,3 @@
-/**
- * RED-15（T-20，本地 fixture，不访问外网）：
- * 六 profile 声明与真实装配一致；local-full 真实 shell 可执行；
- * local 嵌入真实 prompts/skills/schema；插件隔离系统沙箱如实标注平台限制。
- */
 import { anchor } from "./common.mjs";
 
 const EXPECTED_PROFILES = ["local-safe", "local-full", "daemon", "remote", "multi-tenant"];

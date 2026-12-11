@@ -37,10 +37,6 @@ export interface ZetaAppDeps {
   readonly reporter: OscReporter;
 }
 
-/**
- * native 与可注入 backend 共用的完整 App 工厂。
- * 七槽位、三层键位热更新、审批覆盖层与遥测都在 ZetaApp 内，backend 只负责终端 I/O。
- */
 export function createZetaAppElement(options: RuntimeTuiOptions, deps: ZetaAppDeps): () => unknown {
   return () => (
     <ThemeProvider initial={options.theme ?? "dark"}>
@@ -86,7 +82,6 @@ const CONTROL_ACTIONS: ReadonlySet<string> = new Set<ControlAction>([
   "prompt", "continue", "steer", "followUp", "abort", "reset",
 ]);
 
-/** 注入 backend 时由它接管完整生命周期：不再创建默认原生渲染器。 */
 export async function renderTuiWithBackend(
   options: RuntimeTuiOptions,
   backend: RendererBackend,
@@ -209,7 +204,6 @@ export async function renderTuiWithBackend(
   };
 }
 
-/** 自定义后端实现 renderApp 时，与 native 共用同一个完整 App 工厂。 */
 export async function renderTuiWithBackendApp(
   options: RuntimeTuiOptions,
   backend: RendererBackend,
@@ -272,11 +266,6 @@ export async function renderTuiWithBackendApp(
   };
 }
 
-/**
- * 宿主 SIGWINCH 订阅（T-18）：注册/退订使用同一函数引用，destroy 后无 listener
- * 残留。ConPTY 在部分平台只触发 SIGWINCH 不派发 RESIZE——宿主 PTY 尺寸先于
- * 渲染器更新时由该订阅上报。返回退订函数；多实例各自持有，互不影响。
- */
 export function subscribeHostResize(
   reportResize: (width?: number, height?: number) => void
 ): () => void {

@@ -25,7 +25,6 @@ const contentAssets = [
 ] as const;
 const outputRoot = join(root, "dist/local");
 
-/** 架构标记只描述目标可执行格式的机器码，不是伪造的原生库。 */
 function archMarkerBytes(plan: LocalBuildPlan): Uint8Array {
   const bytes = new Uint8Array(128);
   const view = new DataView(bytes.buffer);
@@ -76,7 +75,6 @@ function embeddedResources(plan: LocalBuildPlan, markerPath: string): EmbeddedRe
   ];
 }
 
-/** 源码模式没有可执行文件架构可比，默认 manifest 把标记当普通数据资源。 */
 function defaultResources(): EmbeddedResource[] {
   return [
     dataResource("arch-marker", trackedMarkerPath),
@@ -115,9 +113,7 @@ function writeGenerated(
   const encoded = resources
     .map((item) => JSON.stringify(item, null, 2).split("\n").map((line) => `    ${line}`).join("\n"))
     .join(",\n");
-  const body = `// 由 scripts/build-local.ts 按构建 target 生成；源码模式下使用当前宿主默认值。
-// 自指二进制哈希不写入嵌入 manifest；发布目录的 manifest.json 才记录它。
-${imports}
+  const body = `${imports}
 import type { ArtifactManifest } from "@zeta-agent/deploy";
 
 export const EMBEDDED_ASSETS: Readonly<Record<string, string>> = Object.freeze({
@@ -195,8 +191,6 @@ function requestedPlans(argv: readonly string[]): LocalBuildPlan[] {
   return [buildPlanFor(host)];
 }
 
-// T-46：若进入时 generated 文件已引用 dist/local（上次构建异常残留），不把它当作「原始版本」写回——
-// 否则构建幂等性被污染锁死（每次 finally 恢复污染，再被 POLLUTION 检查拒绝）。
 const existingGenerated = existsSync(generatedFile) ? readFileSync(generatedFile, "utf8") : undefined;
 const originalGenerated = existingGenerated !== undefined && !existingGenerated.includes("dist/local")
   ? existingGenerated
@@ -210,8 +204,6 @@ try {
   }
   console.log(`build-local: ${plans.length} target(s) built`);
 } finally {
-  // 构建期会把 generated 文件临时指向 dist/local 目标目录的 marker；
-  // 无论成功或异常，都必须按进入脚本前的字节原样恢复源码，绝不留下跨包相对 import。
   if (originalGenerated !== undefined) {
     writeFileSync(generatedFile, originalGenerated, "utf8");
   } else {

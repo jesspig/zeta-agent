@@ -32,19 +32,12 @@ export interface ToolDefinition extends PluginTool<Readonly<Record<string, unkno
   renderResult(value: unknown): string;
 }
 
-/** read/grep/find 等工具的可配置资源上限；超限按 onLimit 截断或失败。 */
 export interface ToolResourceLimits {
-  /** 单次读取的最大 UTF-8 字节数（默认 1 MiB）。 */
   readonly maxReadBytes?: number;
-  /** find 访问的最大条目数（默认 2000）。 */
   readonly maxEntries?: number;
-  /** find 递归的最大深度（默认 32）。 */
   readonly maxDepth?: number;
-  /** grep/find 的最大运行时间毫秒数（默认 5000）。 */
   readonly maxRuntimeMs?: number;
-  /** grep 返回的最大匹配行数（默认 500）。 */
   readonly maxMatchLines?: number;
-  /** 超限策略：truncate（默认，显式标记 truncated）或 fail。 */
   readonly onLimit?: "truncate" | "fail";
 }
 
@@ -73,17 +66,13 @@ function resolveLimits(limits: ToolResourceLimits | undefined) {
 interface BuiltinToolOptions {
   readonly securityBackend: ExecutionBackend;
   readonly allowedDirectories: readonly string[];
-  /** 可选真实结构化后端；未注入时由 securityBackend 兼容解析得到。 */
   readonly structuredBackend?: StructuredExecutionBackend;
   readonly limits?: ToolResourceLimits;
-  /** shell 命令的出站绑定；缺省默认拒绝。 */
   readonly egress?: EgressPolicy;
   readonly egressTarget?: EgressTarget;
-  /** shell CPU/时间/输出上限；由 ShellRequest 透传，平台不支持时失败关闭。 */
   readonly maxOutputBytes?: number;
   readonly maxCpuMs?: number;
   readonly maxRuntimeMs?: number;
-  /** 注入的伪凭证；子进程真实环境只走最小 allow-list。 */
   readonly fakeCredentials?: Readonly<Record<string, string>>;
   readonly now?: () => number;
 }
@@ -100,7 +89,6 @@ function ok(extra: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return { ok: true, ...extra };
 }
 
-/** 结构化结果失败统一投影为工具失败，保留 code 与后端名作为证据。 */
 function backendFailure(
   result: { readonly code: string; readonly error: string },
   backend: string
@@ -385,10 +373,6 @@ interface ShellToolConfig {
   readonly fakeCredentials?: Readonly<Record<string, string>>;
 }
 
-/**
- * bash/powershell 统一走 structured.shell.start(ShellRequest)，不再以
- * backend.run({argv:[flag,command]}) 绕过结构化执行边界。
- */
 function commandTools(config: ShellToolConfig): ToolDefinition[] {
   const make = (name: string, label: string, flag: string): ToolDefinition => ({
     name,

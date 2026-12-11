@@ -4,7 +4,6 @@ interface TelemetryActivation {
   readonly sink: ObjectTelemetry;
 }
 
-/** 重遥测模块只在首帧之后动态加载；此文件本身不在入口顶层出现。 */
 export async function activateTelemetry(): Promise<TelemetryActivation> {
   const { createObjectTelemetry } = await import("@zeta-agent/framework");
   const sink = createObjectTelemetry();

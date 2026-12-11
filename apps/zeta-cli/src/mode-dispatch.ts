@@ -4,7 +4,6 @@ import { collectRpcLines, loadModePlugin, readStdinFrames, runHeadless, runTui }
 import { runDaemonMode } from "./daemon";
 import { runRemoteMode } from "./remote";
 
-/** --capabilities 只打印统一装配的诊断，不加载 TUI、不发模型请求。 */
 export function printCapabilities(bundle: AgentBundle): void {
   const manifest = bundle.runtime.manifest;
   process.stdout.write(JSON.stringify({
@@ -24,7 +23,6 @@ export function printCapabilities(bundle: AgentBundle): void {
   }) + "\n");
 }
 
-/** CLI 模式分派：只在这里选择并运行 tui/headless/json/rpc/daemon/remote。 */
 export async function dispatchMode(args: CliArgs, bundle: AgentBundle, version: string): Promise<number> {
   if (args.capabilities) {
     printCapabilities(bundle);

@@ -11,7 +11,6 @@ import {
   type StoreSessionControlOptions,
 } from "@zeta-agent/agent";
 
-/** approve 复用 T-14 四态审批通道；这里只声明最小 seam，不新建审批路径。 */
 export type ApprovalSeam = ApprovalChannel;
 
 export interface ProbeSource {
@@ -27,15 +26,10 @@ export interface RpcSessionControl {
   compact(sessionId: string): Promise<{ readonly sessionId: string; readonly compacted: boolean }>;
 }
 
-/**
- * 真实 SessionStore 适配器：生产 daemon / CLI / remote 注入它替换内存 stub。
- * load/fork/resume/compact 的返回值全部来自 committed frame 与 workspace 记录。
- */
 export function createStoreSessionControl(options: StoreSessionControlOptions): RpcSessionControl {
   return createAgentStoreSessionControl(options);
 }
 
-/** 仅供 RPC 协议/传输夹具使用的内存 seam；生产路径禁止把它当作真实会话能力。 */
 export function createMemorySessionControl(): RpcSessionControl {
   return {
     async load(sessionId) {
@@ -58,9 +52,7 @@ export interface RpcRuntime {
   readonly probes: ProbeSource;
   readonly session?: RpcSessionControl;
   readonly approval?: ApprovalSeam | ApprovalBroker;
-  /** control-plane 创建的单一 broker；优先于通道，确保 facade/RPC 同一实例。 */
   readonly approvalBroker?: ApprovalBroker;
-  /** 宿主扩展方法（如 remote backend 执行）；与内建方法走同一 dispatch 与错误契约。 */
   readonly methods?: Readonly<Record<string, (params: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown>>;
 }
 
@@ -74,7 +66,6 @@ export interface RpcRequest {
 export interface RpcError {
   readonly code: number;
   readonly message: string;
-  /** 结构化运行错误码；消费方按 code 判定，不解析 message 文本。 */
   readonly data?: { readonly code: string; readonly retryable?: boolean };
 }
 
@@ -163,10 +154,6 @@ function success(id: number, result: unknown): RpcResponse {
 
 let approvalSeq = 0;
 
-/**
- * T-10 control 协议 + T-14 审批通道 + 探针的 JSON-RPC 投影。
- * 所有方法都经同一 dispatcher，daemon / remote / headless 共用。
- */
 function resolveBroker(runtime: RpcRuntime): ApprovalBroker | undefined {
   if (runtime.approvalBroker !== undefined) return runtime.approvalBroker;
   const seam = runtime.approval;
@@ -336,7 +323,6 @@ const RPC_CONTROL_ACTIONS: readonly string[] = Object.freeze([
   "reset",
 ]);
 
-/** JSON-RPC 行编码：stdout 专属 writer 只写这个编码结果。 */
 export function encodeRpcResponse(response: RpcResponse): string {
   return JSON.stringify(response);
 }

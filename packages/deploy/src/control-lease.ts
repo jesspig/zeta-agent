@@ -6,7 +6,6 @@ import {
   type AdmissionPolicy,
 } from "@zeta-agent/framework";
 
-/** 准入只消费 T-19 的 principal/grant/origin，不另建身份或审批路径。 */
 export interface ControlAdmission {
   readonly context: AdmissionContext;
   readonly policy?: AdmissionPolicy;
@@ -28,7 +27,6 @@ export interface ControlLease {
   readonly decision: AdmissionDecision;
   renew(at?: number): boolean;
   release(): void;
-  /** 旧进程的迟到消息代次不等于当前权威代次时直接失效。 */
   isCurrent(generation: number): boolean;
 }
 
@@ -90,7 +88,6 @@ function decide(options: { readonly admission?: ControlAdmission }): AdmissionDe
   return decision;
 }
 
-/** 独立租约：用于不需要跨进程协调、只需 fail-closed 准入的单点持有者。 */
 export function acquireControlLease(options: ControlLeaseOptions): ControlLease {
   if (typeof options.owner !== "string" || options.owner.length === 0) throw new Error("CONTROL_OWNER_REQUIRED");
   const now = options.now ?? (() => Date.now());
@@ -122,19 +119,13 @@ export interface ControlFence {
   readonly generation: number;
   readonly holder: string | undefined;
   readonly lease: ControlLease | undefined;
-  /** 已有未过期 holder 时返回 undefined，不抢占、不双启动。 */
   tryAcquire(owner: string): ControlLease | undefined;
-  /** 显式替换：无论旧 holder 是否存在都提升代次，旧租约与迟到消息全部失效。 */
   replace(owner: string): ControlLease;
   release(owner: string, generation: number): boolean;
   isCurrent(generation: number): boolean;
   close(): void;
 }
 
-/**
- * 控制面租约 + 替换代次栅栏：同一时刻只有一个权威 holder；
- * replace 提升 generation，旧 generation 的 IPC/RPC 帧被 fence 掉。
- */
 export function createControlFence(options: ControlFenceOptions = {}): ControlFence {
   const now = options.now ?? (() => Date.now());
   const ttlMs = options.ttlMs ?? 30_000;
@@ -210,21 +201,18 @@ export function createControlFence(options: ControlFenceOptions = {}): ControlFe
   };
 }
 
-/** 租约状态机：ACTIVE --续租失败--> EXPIRED --重新获取--> ACTIVE；RELEASED 为终态。 */
 export type LeasePhase = "active" | "expired" | "released";
 
 export interface LeaseRenewerOptions {
   readonly lease: ControlLease;
   readonly ttlMs: number;
   readonly now?: () => number;
-  /** 过期后重新获取租约；返回 undefined 表示已被其它 holder 接管，保持 fail-closed。 */
   readonly reacquire?: () => ControlLease | undefined;
   readonly onPhaseChange?: (phase: LeasePhase, reason: string) => void;
 }
 
 export interface LeaseRenewer {
   readonly phase: LeasePhase;
-  /** phase 为 active 且底层租约未越过 TTL 时才为 true。 */
   readonly active: boolean;
   readonly lease: ControlLease;
   readonly renewals: number;
@@ -234,10 +222,6 @@ export interface LeaseRenewer {
   release(): void;
 }
 
-/**
- * 显式租约状态机 + 可注入时钟的续租器。daemon 用定时器驱动 tick，
- * 测试可用假时钟直接 tick 而不依赖真实时间。
- */
 export function createLeaseRenewer(options: LeaseRenewerOptions): LeaseRenewer {
   if (!Number.isFinite(options.ttlMs) || options.ttlMs <= 0) throw new Error("CONTROL_LEASE_TTL_INVALID");
   const now = options.now ?? (() => Date.now());

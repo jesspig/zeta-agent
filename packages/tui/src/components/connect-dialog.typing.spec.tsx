@@ -3,7 +3,6 @@ import { testRender } from "@opentui/solid";
 import { ThemeProvider } from "../theme-context";
 import { ConnectDialog } from "./connect-dialog";
 
-/** CR-13：手输凭据的大小写必须保留。 */
 test("手输大写字符保留原始大小写", async () => {
   let submitted: { url: string; key: string } | undefined;
   const setup = await testRender(

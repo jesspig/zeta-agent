@@ -18,7 +18,6 @@ const EXTENSIONS = [".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.mjs
 
 function collect(dir, output = []) {
   for (const entry of readdirSync(dir)) {
-    // T-08：排除 worktree 副本与本地快照，避免同一测试文件被重复计数
     if (
       entry === "node_modules" ||
       entry === ".git" ||
@@ -77,7 +76,6 @@ try {
   );
 }
 
-// 空断言独立门（T-08）：expect(字面量).toBe(字面量) 不具备验证力，命中即 fail。
 gates.push(
   makeGate({
     id: "authenticity:empty-assertions",
@@ -92,7 +90,6 @@ gates.push(
   })
 );
 
-// skip 零容忍：静态 skip/skipIf/todo 一律失败，没有可配置豁免。
 const skipped = findSkippedTests(sources);
 gates.push(
   makeGate({
@@ -108,7 +105,6 @@ gates.push(
   })
 );
 
-// 按「文件 × 标记」计数：每个标记必须在该文件出现达到 minCounts，语法级伪标记直接抛错。
 const markerChecks = checkRequiredMarkers(sources, config.authenticity.requiredMarkers);
 for (const requirement of config.authenticity.requiredMarkers) {
   const checks = markerChecks.filter((item) => item.file === requirement.file);
@@ -129,7 +125,6 @@ for (const requirement of config.authenticity.requiredMarkers) {
   );
 }
 
-/** 真实故障注入：临时目录中的文件被真实删除，观察进程必须报错。 */
 const injection = run("bun", ["scripts/gate-inject-probe.mjs"]);
 gates.push(
   makeGate({

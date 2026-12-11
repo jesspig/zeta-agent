@@ -79,7 +79,6 @@ describe("T-15 默认装配接入插件 HMR", () => {
   test("真实插件文件变更替换工具/section；dispose 停止 watcher/HMR 队列且幂等", async () => {
     const dir = tempDir();
     const file = join(dir, "plugin.ts");
-    // compat 风味：经隔离求值桥注册真实贡献（工具走 IPC 代理，宿主不执行插件代码）。
     const source = (version: string): string =>
       `api.addSection("HOT:${version}");\napi.registerTool({ name: "hotping", execute: async () => "${version}" });\n`;
     writeFileSync(file, source("v1"));
@@ -114,7 +113,6 @@ describe("T-15 默认装配接入插件 HMR", () => {
     const file = join(dir, "plugin.ts");
     writeFileSync(file, 'api.registerTool({ name: "gated", execute: async () => "ok" });\n');
 
-    // 默认装配：信任门空授权 → 求值被拒（fail-closed），无可执行项注册。
     const runtime = await createDefaultRuntime({ includeBuiltins: false, hotReloadDirs: [dir] });
     expect(runtime.hotReload).toBeDefined();
     await runtime.hotReload!.ready();
@@ -122,19 +120,16 @@ describe("T-15 默认装配接入插件 HMR", () => {
     expect(runtime.hotReload!.failed()).toContain("plugin.ts");
     expect(runtime.trustAudit).toHaveLength(0);
 
-    // 显式授权（trustGate.authorize 是授权命令入口）：变更进入审计。
     runtime.trustGate.authorize(dir);
     expect(runtime.trustAudit).toHaveLength(1);
     expect(runtime.trustAudit[0]!.toolName).toBe("authorize");
     expect(runtime.trustAudit[0]!.actor).toBe("trust-gate");
     expect(runtime.trustAudit[0]!.decision).toBe("allowed");
 
-    // 授权后重新落脏求值：工具经隔离求值 + 审查放行注册。
     runtime.hotReload!.markDirty([file]);
     await runtime.hotReload!.flush();
     expect(runtime.agent.toolNames).toContain("gated");
 
-    // 撤销授权：变更进入审计且新求值被拒（存量世代按既有契约保留）。
     runtime.trustGate.revoke(dir);
     expect(runtime.trustAudit).toHaveLength(2);
     expect(runtime.trustAudit[1]!.toolName).toBe("revoke");

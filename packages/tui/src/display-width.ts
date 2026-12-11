@@ -1,9 +1,5 @@
 import { graphemes } from "./paste";
 
-/**
- * 终端显示宽度：CJK/全角与 emoji 记 2 列，组合符/变体选择器记 0 列，
- * 其余记 1 列；按扩展字素簇聚合，避免把 emoji 组合或中文从中间切开。
- */
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const VS16 = 0xfe0f;
 const ZWJ = 0x200d;
@@ -51,12 +47,10 @@ export function displayWidth(text: string): number {
   return total;
 }
 
-/** 终端宽度下限：避免零/负宽度导致截断为空；需要更宽的最小布局时显式传 min。 */
 export function atLeastWidth(width: number, min = 1): number {
   return Math.max(min, width);
 }
 
-/** 只取不超过 maxWidth 的前缀，不补省略号；用于逐 run 拼接。 */
 export function takeWidth(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
   let used = 0;
@@ -70,14 +64,12 @@ export function takeWidth(text: string, maxWidth: number): string {
   return out;
 }
 
-/** 按终端显示列截断；超宽时保留末尾省略号并把它计入总宽度。 */
 export function truncateToWidth(text: string, maxWidth: number, ellipsis = "…"): string {
   if (displayWidth(text) <= maxWidth) return text;
   const mark = displayWidth(ellipsis) <= maxWidth ? ellipsis : "";
   return `${takeWidth(text, Math.max(0, maxWidth - displayWidth(mark)))}${mark}`;
 }
 
-/** 右侧定宽补齐，按显示列计算而非 UTF-16 长度。 */
 export function padToWidth(text: string, width: number): string {
   const padding = Math.max(0, width - displayWidth(text));
   return `${text}${" ".repeat(padding)}`;
@@ -87,7 +79,6 @@ interface StyledRunLike {
   readonly text: string;
 }
 
-/** 逐 run 截断到总显示宽度，保留原有样式与 run 边界；truncated 表示确实丢字。 */
 export function truncateRuns<T extends StyledRunLike>(runs: readonly T[], maxWidth: number): {
   readonly runs: readonly T[];
   readonly truncated: boolean;

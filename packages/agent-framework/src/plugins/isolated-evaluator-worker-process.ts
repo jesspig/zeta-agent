@@ -32,7 +32,6 @@ export const defaultSpawn: EvalSpawn = (command, args, options) => {
       try {
         child.kill();
       } catch {
-        // 已退出：视为已确认终止。
       }
     },
   };
@@ -58,7 +57,6 @@ export function reconciliation(reason: string): string {
   return `PLUGIN_EVAL_TERMINATION_UNKNOWN:${reason};DO_NOT_RETRY`;
 }
 
-/** 按 UTF-8 字节限制单行输出；超限即抛错，由上层终止子进程。 */
 export async function* linesFrom(
   stream: AsyncIterable<string | Uint8Array>,
   maxBytes = DEFAULT_MAX_WORKER_LINE_BYTES
@@ -81,6 +79,5 @@ export async function* linesFrom(
 export async function drain(stream: AsyncIterable<string | Uint8Array> | null | undefined): Promise<void> {
   if (stream === null || stream === undefined) return;
   for await (const _chunk of stream) {
-    // 只消费，避免 stderr 背压；诊断由结果消息承载。
   }
 }

@@ -29,13 +29,11 @@ export interface RolloutController {
   readonly previousGeneration: number | undefined;
   hosts(): readonly RolloutHost[];
   generationFor(hostId: string): number;
-  /** 路由门禁：消息代次必须与目标 host 当前代次一致，且 host 不在排空中。 */
   route(hostId: string, messageGeneration: number): boolean;
   beginCanary(ids: readonly string[], generation?: number): Promise<RolloutReport>;
   promote(): Promise<RolloutReport>;
   rollback(): Promise<RolloutReport>;
   acquireWork(hostId: string): WorkLease;
-  /** 等待所有在途工作释放后结束旧代次 host；返回被排空的 host id。 */
   drain(hostId?: string): Promise<string[]>;
   close(): Promise<void>;
 }

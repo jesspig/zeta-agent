@@ -11,14 +11,10 @@ import type { InvocationGate, IsolatedPlugin, PluginProcessLauncher, EvalSpawn }
 export interface EvaluateOptions {
   readonly signal?: AbortSignal;
   readonly invocationGate?: InvocationGate;
-  /** 摘要校验后的宿主策略钩子；抛错即失败关闭且不启动 worker。 */
   readonly beforeEvaluate?: (source: PluginSource) => void | Promise<void>;
-  /** 显式批准不可信源码求值；默认关闭，仅供已审查的测试或集成路径使用。 */
   readonly allowUntrustedEvaluation?: boolean;
   readonly launcher?: PluginProcessLauncher;
-  /** 统一进程 seam：注入后作为默认 launcher 的实现；launcher 显式提供时优先生效。 */
   readonly processLauncher?: ProcessLauncher;
-  /** 兼容旧注入点；新代码应使用 launcher。 */
   readonly spawnImpl?: EvalSpawn;
   readonly execPath?: string;
   readonly cwd?: string;
@@ -26,20 +22,12 @@ export interface EvaluateOptions {
   readonly terminateGraceMs?: number;
 }
 
-/**
- * 隔离求值入口：
- * 1. 宿主先做 SHA-256 digest 校验，不匹配立即拒绝；
- * 2. digest 校验后执行宿主策略钩子，untrusted 默认拒绝；
- * 3. 子进程（process.execPath + 随包 worker）内用受限 vm 求值顶层代码，环境按白名单过滤；
- * 4. 返回只含序列化贡献的受限宿主代理；函数执行一律 IPC。
- */
 export async function evaluatePluginSource(
   source: PluginSource,
   options: EvaluateOptions = {}
 ): Promise<IsolatedPlugin> {
   if (source?.kind !== "PluginSource") throw new Error("PLUGIN_SOURCE_INVALID");
   const sourceLimits = { ...DEFAULT_EVALUATE_LIMITS, ...(source.limits ?? {}) };
-  // 校验在宿主进行且早于任何子进程创建：格式/长度/不匹配立即拒绝。
   verifyPluginSourceDigest(source, sourceLimits);
   await options.beforeEvaluate?.(source);
   if (source.trusted !== true && options.allowUntrustedEvaluation !== true) {
@@ -79,7 +67,6 @@ export async function evaluatePluginSource(
   );
   const child = launcher.spawn(execPath, [memoryFlag, workerPath()], {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    // 显式传 env，避免 node:child_process 在缺省时继承整个 process.env。
     env: buildPluginWorkerEnv(options.env),
   });
   void drain(child.stderr);

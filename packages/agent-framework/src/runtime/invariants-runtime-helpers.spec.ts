@@ -13,33 +13,27 @@ import { AgentPluginManager } from "../plugins/manager";
 interface InvariantCase {
   readonly id: number;
   readonly name: string;
-  /** 两版独立的断言体：各自构造接线、各自设哨兵、各自内联全部行为断言。 */
   readonly legacy: () => void | Promise<void>;
   readonly plugin: () => void | Promise<void>;
 }
 
-/** 运行时构造选项：覆盖各不变量所需的钩子与响应。 */
 interface RuntimeOptions {
   readonly response?: Partial<AssistantResult>;
-  /** 按轮次覆盖响应：索引 i 对应第 i+1 次 streamAssistant，缺省沿用 response。 */
   readonly responses?: readonly Partial<AssistantResult>[];
   readonly toolResults?: readonly ToolResult[];
   readonly finishTurnLegacy?: (turn: LastTurn) => { action: "continue" | "end" } | undefined;
   readonly decisionPlugin?: (state: AgentState, turn: LastTurn) => AgentDecision;
   readonly prepareNextTurnCalls?: { count: number };
   readonly onRequest?: (request: unknown) => void;
-  /** #6 专用：legacy 版字段赋值一个抛错 hook 的 waterfall。 */
   readonly waterfall?: DecisionWaterfall;
 }
 
-/** 决策链在插件管理器中流转的输入。 */
 interface PluginDecisionInput {
   readonly decision: AgentDecision;
   readonly state: AgentState;
   readonly turn: LastTurn;
 }
 
-/** 只负责观察（事件序列 / 工具 id / 计数），与行为断言体无关，两版共用不构成共享断言。 */
 function createProbes() {
   const stream = createEventStream();
   const order: string[] = [];
@@ -81,13 +75,11 @@ function nextResponse(
   response: AssistantResult
 ): AssistantResult {
   const n = probes.nextStream();
-  // 安全阀：continue 场景在若干轮后强制硬退出，避免断言用例无限循环。
   if (n > 3) return { ...response, stopReason: "error", toolCalls: [] };
   const override = options.responses?.[n - 1];
   return override === undefined ? response : { ...response, ...override };
 }
 
-/** legacy 版：hook 通过字段赋值驱动（finishTurn / waterfall 字段）。 */
 function makeLegacyRuntime(options: RuntimeOptions = {}) {
   const probes = createProbes();
   const response = responseOf(options);
@@ -111,10 +103,6 @@ function makeLegacyRuntime(options: RuntimeOptions = {}) {
   return { ...probes, runtime };
 }
 
-/**
- * plugin 版：hook 由真 AgentPluginManager 驱动。
- * manager 的 decision 链负责产出决策，DecisionWaterfall 仅作桥接；不使用 decision 字段赋值。
- */
 function makePluginRuntime(options: RuntimeOptions = {}) {
   const probes = createProbes();
   const response = responseOf(options);
@@ -171,13 +159,7 @@ function pair(
   return { id, name, legacy, plugin };
 }
 
-/**
- * #8/#9/#10/#12 是工具/静态性质，不构造 runLoop runtime。旧版两版仅哨兵不同、属复制逻辑；
- * 这里为每条引入真实双适配器：legacy 走本地旧路径实现，plugin 走框架实现（pipeline / parallel /
- * declareToolChanges / 插件管理器 hook 链）。两版各自断言，不再只靠末尾哨兵区分。
- */
 
-/** #8 legacy：本地直接调用工具，settle 边界由自身维护，不经过框架流水线。 */
 function runLegacyStreamingTool(
   tool: ToolDescriptor,
   options: {
@@ -209,7 +191,6 @@ function runLegacyStreamingTool(
   };
 }
 
-/** #9 legacy：直接扫描 runtime 源码的 import 声明。 */
 function legacyDependencyScan(runtimeDir: string): { readonly scanned: boolean; readonly offenders: string[] } {
   const files = readdirSync(runtimeDir).filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".spec.ts"));
   const forbidden = /(?:@zeta-agent\/)?(?:deploy|session-persistence|persistence|provider(?:s)?)(?:\/|["']|$)/;
@@ -228,7 +209,6 @@ function legacyDependencyScan(runtimeDir: string): { readonly scanned: boolean; 
   return { scanned, offenders };
 }
 
-/** #9 plugin：同一 dependency 性质经插件管理器 hook 链驱动，独立实现 import 提取。 */
 async function pluginDependencyScan(runtimeDir: string): Promise<{ readonly scanned: boolean; readonly offenders: string[] }> {
   type ScanInput = { readonly runtimeDir: string; scanned: boolean; offenders: string[] };
   const manager = new AgentPluginManager();
@@ -258,7 +238,6 @@ async function pluginDependencyScan(runtimeDir: string): Promise<{ readonly scan
   return { scanned: result.scanned, offenders: result.offenders };
 }
 
-/** #10 legacy：本地批处理适配器，仅整批全部 terminate 才让 controller 停机。 */
 async function runLegacyTerminateBatch(
   batch: readonly ConditionalCall[],
   registry: ReturnType<typeof createToolRegistry>,
@@ -287,7 +266,6 @@ async function runLegacyTerminateBatch(
   return results;
 }
 
-/** #12 legacy：本地工具声明 delta 构造器，不调用框架 declareToolChanges。 */
 function declareToolChangesLegacy(
   previous: readonly string[],
   next: readonly string[],
@@ -309,18 +287,18 @@ function declareToolChangesLegacy(
 }
 
 const INVARIANT_NAMES = [
-  "message-end-barrier", // #1
-  "completion-order-decoupled", // #2
-  "error-aborted-hard-exit", // #3
-  "end-keeps-queue", // #4
-  "continue-one-request", // #5
-  "hook-no-throw", // #6
-  "streamfn-no-throw", // #7
-  "late-update-dropped", // #8
-  "core-no-persistence-provider", // #9
-  "terminate-all-batch", // #10
-  "runtoolcall-hooks-no-event", // #11
-  "system-single-source", // #12
+  "message-end-barrier",
+  "completion-order-decoupled",
+  "error-aborted-hard-exit",
+  "end-keeps-queue",
+  "continue-one-request",
+  "hook-no-throw",
+  "streamfn-no-throw",
+  "late-update-dropped",
+  "core-no-persistence-provider",
+  "terminate-all-batch",
+  "runtoolcall-hooks-no-event",
+  "system-single-source",
 ] as const;
 
 export async function legacyHookProbe(factory: LegacyFactory): Promise<boolean> {
@@ -344,7 +322,6 @@ export async function pluginHookProbe(factory: PluginFactory): Promise<boolean> 
     },
   });
   await runLoop(runtime);
-  // 哨兵强化：decision 钩子确实注册并运行在插件管理器的链上，而非字段赋值。
   expect(manager.chain("decision").size).toBeGreaterThan(0);
   return invoked;
 }

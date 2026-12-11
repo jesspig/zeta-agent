@@ -6,7 +6,6 @@ import { createDefaultRuntime } from "@zeta-agent/agent";
 import { parseArgs } from "./args";
 
 const CLI = join(import.meta.dir, "index.ts");
-// local-full 等 profile 默认持久会话；测试显式隔离到临时目录，避免污染工作树。
 const cliTemp = mkdtempSync(join(tmpdir(), "zeta-cli-bootstrap-"));
 afterAll(() => rmSync(cliTemp, { recursive: true, force: true }));
 

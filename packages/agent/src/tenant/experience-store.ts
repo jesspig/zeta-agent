@@ -37,7 +37,6 @@ export function createExperienceStore(options: ExperienceStoreOptions = {}): Exp
       persist();
     },
     putRevision(entry) {
-      // 显式 revision 更新路径：调用方必须明确意图，不静默覆盖。
       assertEntry(entry);
       if (!entries.has(entry.id)) throw new Error("EXPERIENCE_NOT_FOUND: " + entry.id);
       entries.set(entry.id, cloneExperienceValue(entry) as ExperienceEntry);

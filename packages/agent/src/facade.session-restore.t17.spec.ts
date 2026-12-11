@@ -46,7 +46,6 @@ describe("T-17 SessionStore 恢复与崩溃并发（facade 真实 transcript）"
       streamFn: stubStream((messages) => requests.push([...messages])),
       sessionStore: store,
     });
-    // 证据来自真实 agent 状态，而不是“store 能读盘”。
     expect(contents(reopened.state.messages)).toContain("turn-one");
     expect(contents(reopened.state.messages).filter((content) => content === "turn-one")).toHaveLength(1);
     expect(reopened.state.messages.filter((message) => message.role === "system")).toHaveLength(0);

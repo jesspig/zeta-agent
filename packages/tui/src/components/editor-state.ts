@@ -7,21 +7,14 @@ export interface EditorHandle {
   value(): string;
   setValue(value: string): void;
   onKey(key: KeyEvent): boolean;
-  /** 以编程方式登记一张图片附件并在光标处插入筹码（宿主注入与测试缝）。 */
   addImageAttachment?(mimeType: string, bytes: Uint8Array): void;
-  /** 当前附件登记表快照（草稿保存用）。 */
   snapshotAttachments?(): readonly import("../attachments").ImageAttachment[];
-  /** 还原附件登记表（草稿恢复用；不改文本）。 */
   restoreAttachments?(attachments: readonly import("../attachments").ImageAttachment[]): void;
-  /** 当前排队条目文本（按队序）。 */
   queueEntries?(): readonly string[];
-  /** 按下标取回一条排队项并移出队列。 */
   takeQueuedAt?(index: number): string | undefined;
-  /** 按下标撤销一条排队项（不进入编辑器）。 */
   dropQueuedAt?(index: number): boolean;
 }
 
-/** T-08 提交语义：Enter=steer（当前轮），Alt/Option+Enter=follow-up（下一轮排队）。 */
 export type SubmitMode = "steer" | "follow-up";
 
 export function resolveSubmitMode(
@@ -49,7 +42,6 @@ export interface FollowUpQueue {
   entries(): readonly string[];
 }
 
-/** FIFO follow-up 队列：Alt+Up 取回最早一条，abort 时整队退回编辑器。 */
 export function createFollowUpQueue(): FollowUpQueue {
   const items: string[] = [];
   return {
@@ -64,7 +56,6 @@ export function createFollowUpQueue(): FollowUpQueue {
   };
 }
 
-/** abort 时把队列内容按序取回（供编辑器回填）。 */
 export function drainQueue(queue: FollowUpQueue): string[] {
   const drained: string[] = [];
   for (;;) {
@@ -75,7 +66,6 @@ export function drainQueue(queue: FollowUpQueue): string[] {
   return drained;
 }
 
-/** 增强编辑器状态：历史上下翻、kill-ring、undo、bracketed paste 折叠、CJK 安全截断。 */
 export function createEditorState(existingFollowUps?: FollowUpQueue) {
   const history = createHistory(100);
   const ring = killRing();
@@ -96,7 +86,6 @@ export function createEditorState(existingFollowUps?: FollowUpQueue) {
   }
 
   function handleKey(key: KeyEvent): boolean {
-    // T-08：Alt+Up 从 follow-up 队列取回最早一条到编辑器。
     if (key.name === "up" && (key.meta || key.option)) {
       const next = followUps.take();
       if (next !== undefined) {
@@ -139,7 +128,6 @@ export function createEditorState(existingFollowUps?: FollowUpQueue) {
     return text;
   }
 
-  /** 按提交模式处理当前输入：steer 直接返回文本；follow-up 入队并返回空串。 */
   function submitWithMode(mode: SubmitMode): string {
     const text = value().trim();
     if (text.length === 0) return "";
@@ -151,7 +139,6 @@ export function createEditorState(existingFollowUps?: FollowUpQueue) {
     return submit();
   }
 
-  /** abort：把 follow-up 队列内容以换行拼接退回编辑器。 */
   function abort(): string {
     const drained = drainQueue(followUps);
     if (drained.length === 0) return value();

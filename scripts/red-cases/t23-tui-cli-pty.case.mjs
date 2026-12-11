@@ -1,9 +1,3 @@
-/**
- * RED-17（T-23，本地 fixture，不访问外网）：
- * TTY 守卫早于任何 TUI import；headless 全模式不加载 OpenTUI；
- * CLI RPC 走完整 dispatcher（真实 method/错误码，非固定响应）；
- * 真实 PTY 启动 TUI 并验证退出/备用屏/raw 模式（非合成 escape、非 skip）。
- */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

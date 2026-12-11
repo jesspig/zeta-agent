@@ -153,7 +153,6 @@ describe("A15 durable outbox/journal 崩溃重启恢复", () => {
       expect(first.pending().map((intent) => intent.seq)).toEqual([1, 2]);
       expect(existsSync(file)).toBe(true);
 
-      // 模拟进程崩溃：pending 未 commit，下一进程用同一 journal 恢复。
       const restarted = createDurableEffects(dispatch, { journal: createFileDurableJournal(file) });
       const recovered = restarted.recover();
       expect(recovered).toEqual({ restored: true, pending: 2, receipts: 0 });
@@ -163,7 +162,6 @@ describe("A15 durable outbox/journal 崩溃重启恢复", () => {
       expect(receipts.map((receipt) => receipt.key)).toEqual(["m1", "f1"]);
       expect(dispatched).toEqual(["1:message:m1", "2:file:f1"]);
 
-      // 二次重启：回执保留，重复幂等键不再入队也不再派发。
       const again = createDurableEffects(dispatch, { journal: createFileDurableJournal(file) });
       expect(again.recover()).toEqual({ restored: true, pending: 0, receipts: 2 });
       again.enqueue("message", "m1", { text: "again" });

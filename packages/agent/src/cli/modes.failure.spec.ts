@@ -3,7 +3,6 @@ import { createAgent } from "../facade";
 import { AGENT_ERROR_CODES } from "../facade/types.stream";
 import { MODES } from "./modes";
 
-/** CR-09 / T-13：模型失败必须以非零退出码和结构化错误码暴露，不做文本嗅探。 */
 describe("T-09 非交互失败语义", () => {
   test("print 模式遇到失败返回非零退出码", async () => {
     const agent = createAgent({

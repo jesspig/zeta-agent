@@ -18,7 +18,6 @@ import {
 } from "./backend";
 import { createEgressPolicy, type EgressTarget } from "./egress";
 
-/** T-09：shell 的最小 env allow-list、fake credential、workspace confine、输出上限与 egress。 */
 describe("T-09 shell 控制面", () => {
   let root: string;
 

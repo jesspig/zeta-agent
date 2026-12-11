@@ -105,14 +105,12 @@ describe("T-16 租约续期状态机", () => {
       onPhaseChange: (phase, reason) => phases.push(`${phase}:${reason}`),
     });
 
-    // 跳过整个 TTL 才 tick：续租必然失败，租约立刻失效。
     now = 1200;
     expect(renewer.tick()).toBe(false);
     expect(renewer.phase).toBe("expired");
     expect(renewer.active).toBe(false);
     expect(renewer.failures).toBe(1);
 
-    // 下一个周期重新获取：代次提升，迟到消息被栅栏隔离。
     const staleGeneration = renewer.lease.generation;
     expect(renewer.tick()).toBe(true);
     expect(renewer.phase).toBe("active");

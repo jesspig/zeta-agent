@@ -42,7 +42,6 @@ describe("T-20 运行探针接入真实 AgentRuntime", () => {
       createRuntimeProbeSource(fakeRuntime("ACTIVE", { manifest: { profile: "local-safe", tools: ["read", "bash"] } })).configDigest()
     ).not.toBe(base);
     expect(createRuntimeProbeSource(fakeRuntime("ACTIVE", { target: "darwin-arm64" })).configDigest()).not.toBe(base);
-    // T-16：相同配置的摘要必须跨 session / PID 变化保持稳定。
     expect(
       createRuntimeProbeSource(
         fakeRuntime("ACTIVE", { protocol: { session: { id: "another-session" } } })

@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-// T-09：测试工具命名空间唯一性。facade 白名单不得残留 @zeta-agent/testing，
-// 也不得通过换名重开第二套测试工具包或 import 命名空间绕过架构守护。
 import { facadePackageNames, findAlternateTestToolkits } from "./guard-architecture.mjs";
 
 const violations = [...findAlternateTestToolkits()];

@@ -1,6 +1,3 @@
-/**
- * RED-16（T-22，本地 fixture，不访问外网）：OTLP/HTTP 真实 wire 可达；研究轨已删除，不再由本 case 承载。
- */
 import { anchor } from "./common.mjs";
 import { join } from "node:path";
 

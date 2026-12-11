@@ -3,11 +3,6 @@ import { TextAttributes } from "@opentui/core";
 import { useTerminalDimensions } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 
-/**
- * 品牌字标：按既定图案排布的方块字形（# 为方块单元，七行高、每字八列），按宽度分三档组合。
- * 宽 ≥44：左右双段并排；宽 22–43：上下叠排；宽小于 22：只显后段；高小于 12：隐藏。
- * 图案由全空分隔列切分为四个等宽字块，双段拼接后与原图案逐列一致。
- */
 const GLYPHS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   z: ["########", "     ## ", "    ##  ", "   ##   ", "  ##    ", " ##     ", "########"],
   e: ["########", "##      ", "##      ", "######  ", "##      ", "##      ", "########"],

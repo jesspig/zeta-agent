@@ -48,7 +48,6 @@ describe("T-11 内置工具真实化", () => {
   const toolText = (name: string, args: Record<string, unknown>): string =>
     `@@TOOL:${name}:${JSON.stringify(args)}@@`;
 
-  /** 默认发射工具需确认；显式注入批准通道，保持被测工具边界本身可观察。 */
   const approval: ApprovalChannel = {
     async request(request) {
       return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
@@ -65,7 +64,6 @@ describe("T-11 内置工具真实化", () => {
       streamFn: async function* () {
         yield toolText(name, args);
       },
-      // 测试通过文本标记驱动内置工具；显式 opt-in。
       allowTextToolMarkers: true,
       approvalChannel: approval,
       ...options,
@@ -266,7 +264,6 @@ describe("T-11 内置工具真实化", () => {
       name: "read",
       execute: () => ({ ok: true, overridden: true }),
     };
-    // T-20 契约：PluginTool.outputSchema 为 unknown（MCP 原始 schema），AgentTool 收窄为 object——经兼容投影接入。
     const agent = createAgent({
       plugins: [],
       streamFn: async function* () {

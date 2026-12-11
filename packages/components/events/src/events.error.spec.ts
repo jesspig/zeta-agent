@@ -7,7 +7,6 @@ declare module "./types" {
   }
 }
 
-/** 补审 CR-S02：emit 的异步监听器拒绝必须有明确错误出口，不产生未处理拒绝。 */
 describe("T-43 事件异步拒绝出口", () => {
   test("emit 捕获同步抛错并交给 onError", () => {
     const errors: unknown[] = [];

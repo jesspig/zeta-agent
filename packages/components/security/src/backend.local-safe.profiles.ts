@@ -67,11 +67,6 @@ export function resolveStructuredBackend(
     delegate: local,
     allowedDirectories,
   });
-  /**
-   * 旧式 backend 的结构化 shell 适配：工具层只调用 shell.start(ShellRequest)，
-   * 由这里以 "shell.start" 标记 + 完整 argv 交给 backend.run 授权执行，
-   * 杜绝 {argv:[flag,command]} 形式的直接绕过。
-   */
   const legacyShell: StructuredShellBackend = {
     async start(request) {
       try {
@@ -135,7 +130,6 @@ interface GatedConfig {
   readonly allowedDirectories: readonly string[];
 }
 
-/** run() 授权 → 委托真实边界；证据与失败关闭集中在此。 */
 export function createGatedStructuredBackend(config: GatedConfig): {
   file: StructuredFileBackend;
   shell: StructuredShellBackend;
@@ -155,7 +149,6 @@ export function createGatedStructuredBackend(config: GatedConfig): {
     return undefined;
   };
 
-  // 越界目标在授权前就被拒绝：既不留 backend 调用证据，也不触碰宿主。
   const preflight = (operation: OperationName, path: string): StructuredResult<never> | undefined => {
     try {
       confinedPath(path, config.allowedDirectories);
@@ -235,7 +228,6 @@ export interface StructuredRecordingOptions {
   readonly allowedDirectories?: readonly string[];
 }
 
-/** 测试用结构化后端：记录每次 run/结构化操作，可注入失败验证宿主零变化。 */
 export function createStructuredRecordingBackend(options: StructuredRecordingOptions = {}): StructuredExecutionBackend {
   const evidenceLog: BackendEvidence[] = [];
   const local = createLocalSafeBackend({ allowedDirectories: options.allowedDirectories ?? [] });
@@ -271,7 +263,6 @@ export function createStructuredRecordingBackend(options: StructuredRecordingOpt
   });
 }
 
-/** 按 profile 构造后端：local-safe 收敛、local-full 真实可执行；沙箱档位明确失败关闭。 */
 export function createProfileBackend(
   profile: Parameters<typeof profileSupport>[0],
   options: { readonly platform?: NodePlatform; readonly allowedDirectories?: readonly string[] } = {}
