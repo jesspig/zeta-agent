@@ -347,7 +347,20 @@ export function ZetaApp(props: ZetaAppProps) {
                     <ZetaEditor
                       commands={catalog()}
                       status={status()}
-                      placeholder="输入消息，/ 查看命令"
+                      placeholders={[
+                        "输入消息，/ 查看命令",
+                        "问问这个项目的技术栈",
+                        "帮我修复一个小问题",
+                      ]}
+                      metaLabel={
+                        [
+                          props.provider,
+                          modelLabel(),
+                          effort(),
+                        ]
+                          .filter((part) => part !== undefined && part.length > 0)
+                          .join(" · ") || undefined
+                      }
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
