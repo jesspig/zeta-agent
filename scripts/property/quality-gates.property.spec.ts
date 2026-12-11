@@ -16,7 +16,6 @@ function randomInt(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
-/** 随机化属性用例：预算边界上每个被收紧的指标必须且只能单独失败。 */
 test("property: evaluatePerf 收紧任一预算项只让该项失败", () => {
   for (let iteration = 0; iteration < ITERATIONS; iteration += 1) {
     const metrics: PerfMetrics = {
@@ -47,7 +46,6 @@ test("property: evaluatePerf 收紧任一预算项只让该项失败", () => {
   }
 });
 
-/** 随机化属性用例：发布时间的阈值判定与 skipped 计数不混写。 */
 test("property: checkReleaseAges 对随机发布时间严格按窗口判定", () => {
   const now = new Date("2026-11-25T00:00:00.000Z");
   for (let iteration = 0; iteration < ITERATIONS; iteration += 1) {
@@ -70,7 +68,6 @@ test("property: checkReleaseAges 对随机发布时间严格按窗口判定", ()
   }
 });
 
-/** 随机化属性用例：汇总计数与按类别计数必须等于逐门计数的结果。 */
 test("property: summarizeReport 的随机门分布守恒", () => {
   const statuses: GateResult["status"][] = ["pass", "fail", "skipped", "unverified"];
   for (let iteration = 0; iteration < ITERATIONS; iteration += 1) {

@@ -5,9 +5,7 @@ export type SupportedPlatform = "win32" | "darwin" | "linux";
 export interface CapabilityInput {
   readonly platform?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** native（OpenTUI Zig 绑定）是否成功加载；由调用方探测，缺省视为不可用。 */
   readonly nativeAvailable?: boolean;
-  /** 是否可分配真实 PTY；由调用方探测，缺省视为不可用。 */
   readonly ptyAvailable?: boolean;
 }
 
@@ -15,9 +13,7 @@ export interface PlatformCapability {
   readonly platform: SupportedPlatform;
   readonly nativeAvailable: boolean;
   readonly ptyAvailable: boolean;
-  /** 只跳过 native/PTY 相关测试；无头逻辑测试不受影响。 */
   readonly skipNativeTests: boolean;
-  /** 无头模式永不依赖 native；该标志恒为 true。 */
   readonly headlessSafe: true;
   readonly termProgram?: string;
   readonly colorTerminal: boolean;
@@ -45,7 +41,6 @@ export function alternateScreenSequence(action: "enter" | "exit"): string {
   return action === "enter" ? "\x1b[?1049h" : "\x1b[?1049l";
 }
 
-/** xterm window-change 上报；resize 与 PTY 尺寸同步共用。 */
 export function resizeSequence(size: BackendSize): string {
   if (!Number.isInteger(size.width) || size.width <= 0) throw new Error("width: expected a positive integer");
   if (!Number.isInteger(size.height) || size.height <= 0) throw new Error("height: expected a positive integer");
@@ -64,7 +59,6 @@ export function bracketedPasteSequence(enabled: boolean): string {
   return enabled ? "\x1b[?2004h" : "\x1b[?2004l";
 }
 
-/** 退出/异常恢复时复位光标键模式，避免宿主命令行留下应用程序光标键。 */
 export function cursorKeyResetSequence(): string {
   return "\x1b[?1l\x1b>";
 }
@@ -85,7 +79,6 @@ function assertState(session: PtySessionHandle, allowed: readonly PtySessionStat
   if (!allowed.includes(session.state())) throw new Error(`PTY_STATE: ${action} not allowed in ${session.state()}`);
 }
 
-/** 平台无关的 PTY 会话状态机：正常退出与异常终止都保证终端协议被复位。 */
 export function createPtySession(): PtySessionHandle {
   let state: PtySessionState = "main";
   let output = "";

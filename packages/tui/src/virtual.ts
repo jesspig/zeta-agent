@@ -33,14 +33,11 @@ export function clampScroll(totalRows: number, viewportHeight: number, scrollTop
   return Math.min(maxScroll, Math.max(0, Math.floor(scrollTop)));
 }
 
-/** 可变行高的只读布局模型：前缀和 + 二分查找，查找成本 O(log n) 与会话长度解耦。 */
 export interface VariableLayout {
   readonly count: number;
   readonly totalHeight: number;
   heightAt(index: number): number;
-  /** 第 index 行顶部相对内容起点的像素偏移；index === count 时返回 totalHeight。 */
   offsetOf(index: number): number;
-  /** 返回顶部不晚于 offset 的最大行号，结果落在 [0, count]。 */
   indexOfOffset(offset: number): number;
 }
 
@@ -92,7 +89,6 @@ export interface VisibleRange {
   readonly totalHeight: number;
 }
 
-/** 可见行区间；多带一行边界行作为安全余量，overscan 只在前后各扩若干行。 */
 export function visibleRange(
   layout: VariableLayout,
   scrollTop: number,
@@ -117,9 +113,7 @@ export function visibleRange(
 }
 
 export interface ScrollAnchor {
-  /** 稳定身份：时间线条目 id，而非数组下标。 */
   readonly key: string;
-  /** 视口顶部相对锚点行顶部的偏移；流式内容增长时该值保持不变。 */
   readonly offsetWithin: number;
 }
 

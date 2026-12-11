@@ -7,19 +7,12 @@ export interface CliArgs {
   readonly prompt?: string;
   readonly help: boolean;
   readonly version: boolean;
-  /** 产品 profile；local-safe 默认，local-full 显式 opt-in。 */
   readonly profile: AssemblyProfile;
-  /** 打印统一装配的能力诊断后退出（不加载 TUI、不发模型请求）。 */
   readonly capabilities: boolean;
-  /** 插件热重载目录；可重复指定，变更后不重启进程即生效。 */
   readonly watchDirs: readonly string[];
-  /** daemon/remote 控制面令牌；缺省时由 ZETA_DAEMON_TOKEN 提供。 */
   readonly token?: string;
-  /** remote 模式的 daemon HTTP 端点。 */
   readonly endpoint?: string;
-  /** T-38：有序配置覆盖（`--patch <key>=<value>`，可重复；后者覆盖前者）。 */
   readonly patchLayer: readonly string[];
-  /** T-38：打印派生配置后退出（复用 deriveConfig/dumpConfig，不加载 TUI）。 */
   readonly dumpConfig: boolean;
 }
 

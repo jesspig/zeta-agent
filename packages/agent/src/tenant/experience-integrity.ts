@@ -28,7 +28,6 @@ function assertNoLeakage(value: unknown): void {
   }
 }
 
-/** 语义级 tripwire 的 marker：只针对判分产物，不拦合法 fitness 分数。 */
 export const GRADER_VERDICT_MARKERS: readonly string[] = Object.freeze([
   "verdict",
   "rubric",
@@ -74,7 +73,6 @@ const MARKER_SCAN_SUFFIXES = new Set([
   ".diff",
 ]);
 
-/** 文件名 + 正文双扫；命中正文给出偏移与上下文，便于定位注入读路径。 */
 export function assertNoGraderVerdicts(
   tree: Readonly<Record<string, unknown>>,
   markers: readonly string[] = GRADER_VERDICT_MARKERS
@@ -118,7 +116,6 @@ function entryEvidence(entry: ExperienceEntry): Record<string, unknown> {
   return tree;
 }
 
-/** 原始 trace 全文摘要：按 \0 连接后 sha256，任何截断/改写都会改变摘要。 */
 export function rawTraceDigest(traces: readonly string[]): string {
   if (!Array.isArray(traces) || traces.some((item) => typeof item !== "string")) {
     throw new Error("INVALID_RAW_TRACE");
@@ -126,7 +123,6 @@ export function rawTraceDigest(traces: readonly string[]): string {
   return createHash("sha256").update(traces.join("\0")).digest("hex");
 }
 
-/** 拒绝以省略号/占位符代替完整 trace 的入库记录。 */
 export function assertRawTraceIntegrity(entry: ExperienceEntry): true {
   if (
     !Array.isArray(entry.traces) ||

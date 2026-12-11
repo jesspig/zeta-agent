@@ -1,12 +1,10 @@
 import { hashValue } from "./contract";
 
-/** delta / pending 的品牌标记：外部无法伪造。 */
 export declare const deltaBrand: unique symbol;
 export declare const pendingBrand: unique symbol;
 
 export type PathSegment = string | number;
 
-/** 精确 op：set / delete / replace-root，按跟踪顺序排列。 */
 export type DeltaOp =
   | readonly ["s", readonly PathSegment[], unknown]
   | readonly ["d", readonly PathSegment[]]
@@ -14,11 +12,9 @@ export type DeltaOp =
 
 export interface Delta {
   readonly [deltaBrand]: true;
-  /** 权威分配的全局递增序号，副本按此顺序应用。 */
   readonly seq: number;
   readonly ops: readonly DeltaOp[];
   readonly baseFingerprint: string;
-  /** 产生该 delta 的代码/进程代次；跨代次消息必须被拒。 */
   readonly generation?: number;
 }
 
@@ -159,7 +155,6 @@ function applyAt(root: unknown, path: readonly PathSegment[], value: unknown, re
   return container;
 }
 
-/** 不可变应用：全程深拷贝，结果不与输入共享任何可变对象；op 按序执行。 */
 export function applyImmutable<T>(root: T, delta: Delta): T {
   if (typeof delta !== "object" || delta === null || !DELTAS.has(delta)) {
     throw new Error("INVALID_DELTA");
@@ -184,7 +179,6 @@ export function applyImmutable<T>(root: T, delta: Delta): T {
 
 export type StaleReason = "FINGERPRINT" | "SEQ" | "GENERATION";
 
-/** 副本应用了不属于当前权威基线的 delta：FAILED，不覆写本地状态。 */
 export class StaleDeltaError extends Error {
   readonly kind = "STALE" as const;
   readonly reason: StaleReason;
@@ -201,7 +195,6 @@ export interface BaselineOptions {
   readonly generation?: number;
 }
 
-/** 权威基线：值 + 指纹 + 全局 seq + 代次；只接受严格其后继且指纹/代次一致。 */
 export interface Baseline<T> {
   readonly value: T;
   readonly fingerprint: string;

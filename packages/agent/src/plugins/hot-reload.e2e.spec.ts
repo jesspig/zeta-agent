@@ -76,7 +76,6 @@ describe("T-15 真实插件文件变更 HMR E2E", () => {
     expect(asRecord(reloader.valueOf("plugin")).tag).toBe("v1");
     expect(harnessResult.evaluations).toBe(2);
 
-    // 真实文件改动：仅目标 unit 求值，不重启进程即可生效。
     writeFileSync(
       pluginFile,
       `import { tag } from "./shared";\nexport default { name: "plugin", version: 2, tag };\n`
@@ -87,13 +86,11 @@ describe("T-15 真实插件文件变更 HMR E2E", () => {
     expect(asRecord(reloader.valueOf("plugin")).version).toBe(2);
     expect(harnessResult.evaluations).toBe(3);
 
-    // 未变 digest：重新落脏但不求值。
     reloader.markDirty([pluginFile]);
     const reused = await reloader.flush();
     expect(reused.reused).toEqual(["plugin"]);
     expect(harnessResult.evaluations).toBe(3);
 
-    // 共享依赖变更：连通 unit 同事务求值，其他 unit 不受影响。
     writeFileSync(sharedFile, 'export const tag = "v2";\n');
     reloader.markDirty([sharedFile]);
     const shared = await reloader.flush();
@@ -101,7 +98,6 @@ describe("T-15 真实插件文件变更 HMR E2E", () => {
     expect(asRecord(reloader.valueOf("plugin")).tag).toBe("v2");
     expect(asRecord(reloader.valueOf("other")).version).toBe(1);
 
-    // 故障注入：语法错误保留旧导出（closure rule）。
     const good = reloader.valueOf("plugin");
     writeFileSync(pluginFile, "export default { broken\n");
     reloader.markDirty([pluginFile]);
@@ -110,7 +106,6 @@ describe("T-15 真实插件文件变更 HMR E2E", () => {
     expect(reloader.valueOf("plugin")).toBe(good);
     expect(reloader.failed()).toEqual(["plugin"]);
 
-    // 恢复源码后下次变更重试成功。
     writeFileSync(
       pluginFile,
       `import { tag } from "./shared";\nexport default { name: "plugin", version: 3, tag };\n`

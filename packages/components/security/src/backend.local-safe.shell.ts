@@ -55,8 +55,6 @@ export function createLocalSafeShellBackend(ctx: LocalSafeContext, _io: LocalSaf
           }
         );
 
-        // 超时与外部 signal 都只经独立 AbortController 取消进程树，避免把
-        // "发出 kill" 误当作 "已确认终止"。
         const controller = new AbortController();
         let abortReason: "external" | "timeout" | "manual" | undefined;
         let runtimeTimer: ReturnType<typeof setTimeout> | undefined;

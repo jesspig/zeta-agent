@@ -12,11 +12,6 @@ import {
   type ModelDescriptor,
 } from "./agent";
 
-/**
- * T-19 / AC-19：AgentState 公开形状补齐（model/thinkingLevel/tools），
- * 赋值 slice() 拷贝成立，systemPrompt 由 transcript 回放且构造参数兼容，
- * 旧插件（reduce 既有消费者）零回归。
- */
 
 const model: ModelDescriptor = { providerId: "openai", modelId: "gpt-test", label: "Test" };
 const tools: readonly AgentToolRef[] = [
@@ -44,15 +39,12 @@ describe("T-19 AgentState 公开形状", () => {
     const mutable: AgentToolRef[] = [...tools];
     const state = withTools(createInitialState(), mutable);
     expect(state.tools).toHaveLength(2);
-    // 外部突变原数组：state 不受影响。
     mutable.push({ name: "sneaky" });
     expect(state.tools).toHaveLength(2);
-    // state.tools 上的 push 不改变当前 state，也不影响原数组。
     const before = state.tools;
     (state.tools as AgentToolRef[]).push({ name: "mutated" });
     expect(state.tools).toBe(before);
-    expect(state.tools).toHaveLength(3); // 同一引用被突变——契约要求赋值走 withTools
-    // 正确用法：再次赋值产生新快照。
+    expect(state.tools).toHaveLength(3);
     const next = withTools(state, state.tools!);
     (next.tools as AgentToolRef[]).push({ name: "again" });
     expect(state.tools).toHaveLength(3);
@@ -104,7 +96,6 @@ describe("T-19 AgentState 公开形状", () => {
     const systemEnd: AgentEvent = { type: "message_end", message: systemMessage("replayed") };
     state = reduceState(state, systemEnd);
     expect(state.systemPrompt).toBe("replayed");
-    // 既有消费者零回归：messages 仍按落盘顺序累积。
     expect(state.messages.map((message) => message.role)).toEqual(["user", "system"]);
   });
 

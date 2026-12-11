@@ -52,15 +52,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     mkdir = (path) => mkdirSync(path, { recursive: true }),
   } = deps;
   const context = deps.context ?? collectRunContext({ root, baselineArg: args.baseline, runIdArg: args.runId, runGit, now });
-  // AC→用例映射启动校验（T-10）：映射缺失或不可读即拒绝生成报告
   const acceptanceMap = deps.acceptanceMap ?? validateAcceptanceMap(root);
   if (acceptanceMap.warnings.length > 0) {
     console.warn(`acceptance-map warnings: ${acceptanceMap.warnings.join("; ")}`);
   }
 
-  // 骨架模式（T-04）：只生成结构与判据清单，不执行任何命令；
-  // 全部条目 unverified 且 reasonCodes 标记 SKELETON_NOT_EXECUTED，退出码非零，
-  // 骨架永远不能被当作验收结论（partialRerun 也会因缺日志哈希强制全量重跑）。
   if (args.skeleton) {
     const skeletonPlan = { mode: "skeleton", reusedIds: [], rerunIds: ITEM_IDS.slice(), reasonCodes: ["SKELETON_NOT_EXECUTED"] };
     const skeletonItems = ITEMS.map((item) => ({

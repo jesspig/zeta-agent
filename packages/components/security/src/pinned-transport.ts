@@ -3,7 +3,6 @@ import https from "node:https";
 import { isIP } from "node:net";
 import type { DnsResolver, EgressTransport } from "./egress";
 
-/** 生产 resolver：IP 字面量直通，主机名才经系统解析；解析结果交给数据面绑定。 */
 export function createSystemDnsResolver(): DnsResolver {
   return async (host) => {
     if (isIP(host) !== 0) return host;
@@ -13,10 +12,6 @@ export function createSystemDnsResolver(): DnsResolver {
   };
 }
 
-/**
- * 受控传输层：始终用已解析的 pinned.address 建连，原主机名只用于 Host/SNI。
- * 底层 fetch 不再获得主机名，因此没有二次解析与 DNS rebinding 窗口。
- */
 export function createPinnedTransport(): EgressTransport {
   return async (url, init, pinned) => {
     const parsed = new URL(url);

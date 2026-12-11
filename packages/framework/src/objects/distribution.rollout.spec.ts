@@ -29,8 +29,8 @@ describe("T-19/rollout: 灰度、不串代次、回滚与排空", () => {
     expect(rollout.generationFor("h1")).toBe(2);
     expect(rollout.generationFor("h2")).toBe(1);
     expect(rollout.route("h1", 2)).toBe(true);
-    expect(rollout.route("h1", 1)).toBe(false); // 旧进程迟到消息
-    expect(rollout.route("h2", 2)).toBe(false); // 未灰度 host 不接受新代次
+    expect(rollout.route("h1", 1)).toBe(false);
+    expect(rollout.route("h2", 2)).toBe(false);
     await rollout.close();
   });
 
@@ -54,7 +54,7 @@ describe("T-19/rollout: 灰度、不串代次、回滚与排空", () => {
       return ids;
     });
     await Promise.resolve();
-    expect(drained).toBe(false); // 在途工作未释放，排空未完成
+    expect(drained).toBe(false);
     lease.release();
     expect((await draining).sort()).toEqual(["h1", "h2"]);
     expect(rollout.hosts().every((host) => !host.draining)).toBe(true);

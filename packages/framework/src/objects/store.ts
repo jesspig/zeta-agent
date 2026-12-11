@@ -2,7 +2,6 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-/** table 的品牌标记：仅 defineTable 可填入。 */
 export declare const tableBrand: unique symbol;
 
 export interface Table<T> {
@@ -10,7 +9,6 @@ export interface Table<T> {
   readonly name: string;
 }
 
-/** 提交上下文：只在 transact 回调内有效，写入先暂存，回调成功后整批原子落后端。 */
 export interface CommitContext {
   read<T>(table: Table<T>): T;
   write<T>(table: Table<T>, value: T): number;
@@ -22,14 +20,11 @@ export interface Store {
   defineTable<T>(name: string, initial: T): Table<T>;
   read<T>(table: Table<T>): T;
   version(table: Table<unknown>): number;
-  /** 并发提交按调用顺序串行执行；回调内的全部写入一次性原子提交。 */
   transact<R>(work: (ctx: CommitContext) => R | Promise<R>): Promise<R>;
   commit<T>(table: Table<T>, value: T): Promise<number>;
-  /** 幂等关闭：重复调用返回同一个 Promise。 */
   close(): Promise<void>;
 }
 
-/** 一次暂存写入的只读投影，供故障注入与审计使用。 */
 export interface CommitWriteView {
   readonly table: string;
   readonly version: number;
@@ -39,7 +34,6 @@ export interface CommitWriteView {
 export interface StoreFaults {
   beforeCommit?(writes: readonly CommitWriteView[]): void | Promise<void>;
   duringCommit?(writes: readonly CommitWriteView[]): void | Promise<void>;
-  /** 提交已落后端后触发：结果未知，需由 recover() 对账。 */
   afterCommit?(writes: readonly CommitWriteView[]): void | Promise<void>;
 }
 
@@ -62,7 +56,6 @@ export interface RecoveryReport {
 
 export interface SqliteStoreOptions extends StoreOptions {
   readonly path: string;
-  /** 租约/提交 id 的拥有者标识，崩溃恢复时用于区分写入者。 */
   readonly owner?: string;
   readonly now?: () => number;
 }
@@ -71,7 +64,6 @@ export interface SqliteStore extends Store {
   pragma(name: string): string | number;
   readonly state: "ready" | "unknown-outcome";
   commits(): readonly CommitRecord[];
-  /** 未对账的 outbox 意图（崩溃恢复窗口）。 */
   pending(): readonly CommitRecord[];
   recover(): RecoveryReport;
   checkpoint(): void;
@@ -92,7 +84,6 @@ interface CommitHooks {
 const TABLES = new WeakSet<object>();
 let storeSeed = 0;
 
-/** 对外只暴露固定 PRAGMA 语句；名字必须命中白名单，禁止拼接任意 SQL。 */
 const PRAGMA_STATEMENTS: Readonly<Record<string, { readonly sql: string; readonly key: string }>> = Object.freeze({
   journal_mode: { sql: "PRAGMA journal_mode", key: "journal_mode" },
   synchronous: { sql: "PRAGMA synchronous", key: "synchronous" },
@@ -128,7 +119,6 @@ function makeHooks(faults?: StoreFaults): CommitHooks {
   };
 }
 
-/** 共享的暂存/排队/关闭骨架；后端只负责"整批原子落盘"与恢复语义。 */
 function createStore(backend: {
   install(table: Table<unknown>, initial: unknown): void;
   read(table: Table<unknown>): unknown;
@@ -220,7 +210,6 @@ function createStore(backend: {
   };
 }
 
-/** 进程内 store：写入串行排队，整批提交；故障注入可对账提交后故障。 */
 export function openStore(options: StoreOptions = {}): Store {
   const values = new Map<Table<unknown>, { version: number; value: unknown }>();
   return createStore(
@@ -268,7 +257,6 @@ function parseCommit(payload: string): CommitRecord {
   return JSON.parse(payload) as CommitRecord;
 }
 
-/** SQLite/WAL store：整批写入在一个事务内落盘，outbox 先于提交写入，提交后故障可恢复对账。 */
 export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
   const path = resolve(options.path);
   mkdirSync(dirname(path), { recursive: true });
@@ -344,7 +332,6 @@ export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
           createdAt: new Date(now()).toISOString(),
         };
         const payload = JSON.stringify(record);
-        // outbox 意图先独立落盘：此后任一崩溃窗口都留一条可对账记录。
         db.exec("BEGIN IMMEDIATE");
         try {
           db.query("INSERT INTO outbox (id, seq, payload) VALUES (?, ?, ?)").run(id, seq, payload);
@@ -353,7 +340,6 @@ export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
           try {
             db.exec("ROLLBACK");
           } catch {
-            // 事务已结束；保留原始错误。
           }
           throw error;
         }
@@ -378,14 +364,12 @@ export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
           try {
             db.exec("ROLLBACK");
           } catch {
-            // 事务已结束；保留原始错误。
           }
           throw error;
         }
         try {
           await hooks.after(writeViews);
         } catch (error) {
-          // 提交已落 WAL 但 outbox 未清：交给 recover() 对账。
           throw error;
         }
         db.query("DELETE FROM outbox WHERE id = ?").run(id);
@@ -449,7 +433,6 @@ export function openSqliteStore(options: SqliteStoreOptions): SqliteStore {
           try {
             db.exec("ROLLBACK");
           } catch {
-            // 保留原始错误。
           }
           throw error;
         }

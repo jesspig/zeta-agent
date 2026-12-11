@@ -8,7 +8,6 @@ import {
 } from "@zeta-agent/security";
 import { createAgent } from "../facade";
 
-/** T-09 AC：每个文件工具都留下 backend 证据；degraded/抛错时宿主零变化。 */
 describe("T-09 工具 backend 证据与失败关闭", () => {
   let root: string;
 

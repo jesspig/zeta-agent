@@ -1,4 +1,3 @@
-/** T-27 A32：公开 API 不得残留显式未实现标记；静默降级由契约测试单独覆盖。 */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

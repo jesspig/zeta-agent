@@ -35,7 +35,6 @@ export type {
 } from "./facade/types.stream";
 export { AGENT_ERROR_CODES } from "./facade/types.stream";
 
-// 插件管线归位到 agent-framework；类型重导出不进入运行时导出面，保持旧路径零回归。
 export type {
   AgentPlugin,
   AgentPluginManager,
@@ -68,13 +67,8 @@ export type {
 export { DEFAULT_ASSEMBLY, listAssembly };
 export { createCapabilityProber } from "./assembly/capability-probes";
 
-/**
- * 装配顺序与原实现一致：会话/安全 → 权限/审计/发射/压缩 → 工具与插件注册 →
- * 遥测/provider/工具域 → 对外门面。各阶段只通过 per-agent context 共享状态。
- */
 export function createAgent(options: AgentOptions = {}): Agent {
   const ctx = createAgentContext(options);
-  // 同步入口不自行探测：只消费注入的报告；缺省报告来自后端已经完成的真实探测。
   ctx.capabilityReports = options.capabilityReports ?? reportsFromBackend(
     ctx.securityBackend.capabilities(),
     ctx.structuredBackend.operations,
@@ -87,7 +81,6 @@ export function createAgent(options: AgentOptions = {}): Agent {
   setupCompaction(ctx);
   setupToolAssembly(ctx);
   setupPluginInfrastructure(ctx);
-  // T-26：观测服务插件默认禁用（noop 实现就绪）；显式 export 才接真实 sink。
   ctx.observabilityService = defineServicePlugin();
   setupTelemetry(ctx);
   setupProviders(ctx);

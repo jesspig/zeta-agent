@@ -41,7 +41,6 @@ function parseArgs(raw: string | undefined): Record<string, unknown> {
   }
 }
 
-/** 把 assistant 的工具调用与紧随其后、按 toolCallId 匹配的 toolResult 合成一组。 */
 export function groupEntries(entries: readonly SurfaceEntry[]): readonly EntryGroup[] {
   const groups: EntryGroup[] = [];
   let index = 0;
@@ -78,7 +77,6 @@ export function groupEntries(entries: readonly SurfaceEntry[]): readonly EntryGr
   return groups;
 }
 
-/** 切割点永远落在完整组边界上，不会把工具调用与结果拆到两侧。 */
 export function safeCutIndex(entries: readonly SurfaceEntry[], preferred: number): number {
   if (entries.length === 0) return 0;
   const target = Math.max(1, Math.min(Math.trunc(preferred), entries.length));
@@ -86,7 +84,6 @@ export function safeCutIndex(entries: readonly SurfaceEntry[], preferred: number
   return (groups.find((group) => group.end >= target) ?? groups[groups.length - 1]!).end;
 }
 
-/** 取不超过 maxEntries 条、且左右边界都落在完整组上的尾部。 */
 export function messageBoundaryTail(entries: readonly SurfaceEntry[], maxEntries: number): readonly SurfaceEntry[] {
   if (maxEntries <= 0 || entries.length === 0) return [];
   const groups = groupEntries(entries);
@@ -127,11 +124,6 @@ function fieldOf(args: Record<string, unknown>, ...names: readonly string[]): st
 const EDIT_TOOLS = /^(write|edit|create|apply_patch)$/i;
 const CHECK_TOOLS = /test|check|verif|lint|bun|npm|pnpm|grep|bash|shell/i;
 
-/**
- * 从待压缩块构造 typed recap：system 逐字进 objective，工具成功输出是 observation，
- * 用户/助手正文只作 unverified，失败工具进 deadEnds，编辑/check 工具分别进
- * appliedChanges / verification。分类刻意保守，不把未验证声称提升为事实。
- */
 export function classifyRecap(block: readonly SurfaceEntry[], uris: readonly string[]): SemanticRecap {
   const messages = block.filter(isMessageEntry).map((entry) => entry.message);
   const objective = messages

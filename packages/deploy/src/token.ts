@@ -4,14 +4,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
 export const MIN_CONTROL_TOKEN_CHARS = 32;
 
 export interface TokenVerifierDeps {
-  /** 可注入的常数时间比较实现，用于直接断言 daemon 不会使用 `===` 比较 token。 */
   readonly equal?: (left: Uint8Array, right: Uint8Array) => boolean;
 }
 
 export interface TokenVerifier {
-  /** SHA-256 十六进制摘要，不保存明文 token。 */
   readonly hash: string;
-  /** 对候选 token 走哈希 + 常数时间比较；任意输入（含非字符串）都走同一比较路径。 */
   verify(candidate: unknown): boolean;
 }
 
@@ -30,7 +27,6 @@ export function createTokenVerifierFromHash(hash: string, deps: TokenVerifierDep
   return {
     hash,
     verify(candidate) {
-      // 非字符串候选也哈希固定哨兵并执行同样的比较，避免长度/类型分支泄漏时序。
       const digest = hashControlToken(typeof candidate === "string" ? candidate : "\u0000invalid-candidate");
       const matched = equal(Buffer.from(digest, "hex"), expected);
       return typeof candidate === "string" && matched;

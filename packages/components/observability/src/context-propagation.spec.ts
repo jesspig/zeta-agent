@@ -7,9 +7,6 @@ import {
 } from "./context-propagation";
 import type { OtlpSpan } from "./index";
 
-/**
- * T-29 / AC-29：span 可按维度过滤；父子树正确（ALS 上下文挂父）。
- */
 
 const span = (name: string, parentSpanId?: string): OtlpSpan => ({
   traceId: "a".repeat(32),
@@ -36,7 +33,6 @@ describe("T-29 OTLP 资源与上下文传播", () => {
     expect(keys).toContain("opencode.run");
     expect(keys).toContain("service.instance.id");
     expect(attrs.find((a) => a.key === "deployment.environment.name")?.value.stringValue).toBe("production");
-    // 可选属性未传时不伪造
     expect(resourceAttributes({ serviceName: "x" }).map((a) => a.key)).toEqual(["service.name"]);
   });
 
@@ -46,18 +42,17 @@ describe("T-29 OTLP 资源与上下文传播", () => {
     const parent = { traceId: "t".repeat(32), spanId: "p".repeat(16) };
     const observed: (typeof parent | undefined)[] = [];
     await cm.run(parent, async () => {
-      await Promise.resolve(); // 跨越微任务，ALS 上下文仍保持
+      await Promise.resolve();
       observed.push(cm.active());
     });
     expect(observed).toEqual([parent]);
-    expect(cm.active()).toBeUndefined(); // 离开 run 上下文后清空
+    expect(cm.active()).toBeUndefined();
   });
 
   test("OTel SDK 动态 import 失败：降级 unavailable + diagnostic，不冒充 active", async () => {
     const cm = await createContextManager(async () => { throw new Error("MODULE_NOT_FOUND"); });
     expect(cm.mode).toBe("unavailable");
     expect(cm.diagnostic).toContain("MODULE_NOT_FOUND");
-    // 降级不维护上下文，直接执行 fn（如实战测：返回值正常透传）
     const value = cm.run({ traceId: "x", spanId: "y" }, () => 42);
     expect(value).toBe(42);
     expect(cm.active()).toBeUndefined();
@@ -76,7 +71,6 @@ describe("T-29 OTLP 资源与上下文传播", () => {
       "gen_ai.tool.name": "bash",
       "tenant.realm": "realm-1",
     });
-    // 不写入空值
     expect(withSpanDimensions(span("x"), { pluginId: "" }).attributes).toEqual({});
   });
 

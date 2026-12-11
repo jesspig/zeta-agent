@@ -40,7 +40,6 @@ interface DaemonHarness {
 
 async function startDaemon(): Promise<DaemonHarness> {
   const dir = mkdtempSync(join(tmpdir(), "zeta-audit-daemon-"));
-  // 运行时生成测试专用值，只注入 daemon 子进程；仓库中不出现任何密钥字面量。
   const secret = randomBytes(24).toString("hex");
   const token = randomBytes(16).toString("hex");
   const proc = Bun.spawn([process.execPath, DAEMON_PATH], {
@@ -87,7 +86,6 @@ describe("T-02 A23 进程外审计 daemon", () => {
     try {
       harness.sink.append(record({ toolName: "tool-a" }));
       harness.sink.append(record({ toolName: "tool-b" }));
-      // fire-and-forget append 尚未收到 daemon ack，封存状态必须是不完整。
       expect(harness.sink.finalized(2)).toBe("incomplete");
       await harness.sink.flush();
       expect(harness.sink.finalized(2)).toBe("complete");
@@ -179,7 +177,6 @@ describe("T-02 A23 进程外审计 daemon", () => {
     for (let index = 0; index < 5; index += 1) sink.append(record({ toolName: `t${index}` }));
     expect(Date.now() - start).toBeLessThan(200);
     expect(sink.entries).toHaveLength(5);
-    // 仍有排队未确认的请求：封存不完整；close 后这些请求必须显式计 drop。
     expect(sink.finalized(5)).toBe("incomplete");
     await sink.close();
     expect(sink.finalized(5)).toBe("complete-with-drops");

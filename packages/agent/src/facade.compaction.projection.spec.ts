@@ -88,7 +88,6 @@ describe("T-18 compaction 投影进入真实 provider 请求", () => {
 
     await agent.prompt(objective);
     const recapMessage = (requests[0] as string[]).find((item) => item.startsWith("You are zeta")) ?? "";
-    // 首轮不含 recap；objective 在压缩血缘与下一轮请求中逐字出现。
     expect(recapMessage).not.toContain("Compacted conversation recap");
     expect(compacted[0]?.objective).toBe(objective);
 
@@ -97,7 +96,6 @@ describe("T-18 compaction 投影进入真实 provider 请求", () => {
     expect(second).toContain(objective);
     expect(second).toContain("objective: " + objective);
 
-    // SAC 与 maxOutputBytes 联动：满额输出占用把阈值压到 1（每动作压缩）。
     expect(resolveCompactionBudget({
       totalContextLimit: 10000,
       compactionThreshold: 4000,
@@ -127,7 +125,6 @@ describe("T-18 compaction 投影进入真实 provider 请求", () => {
     expect(uris.length).toBeGreaterThan(0);
     expect(uris[0]).toMatch(/^workspace:\/\/\//);
 
-    // 新进程等价：全新的 WorkspaceStore / Offloader / SessionStore 实例指向同一目录。
     const reopenedStore = createFileWorkspaceStore({ root });
     const reopenedOffloader = createOffloader(reopenedStore);
     const retrieved = await reopenedOffloader.retrieve<unknown>(uris[0]!);

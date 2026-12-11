@@ -20,10 +20,6 @@ interface ResourceCatalog {
 
 const CATALOG_SCHEMA = "zeta-local-resources/1";
 
-/**
- * 把单文件内嵌的 prompts/skills/schema 解码为 ResourceEntry，交给同一 ResourceRegistry。
- * 每条都按嵌入 manifest 做 bytes + SHA-256 校验，损坏即失败关闭，不用合成 marker 冒充。
- */
 export function embeddedResources(): readonly ResourceEntry[] {
   const catalogPath = EMBEDDED_ASSETS["resource-catalog"];
   if (catalogPath === undefined) throw new Error("EMBEDDED_CATALOG_MISSING");

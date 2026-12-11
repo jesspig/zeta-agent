@@ -1,10 +1,3 @@
-/**
- * RED-18（T-24，本地 fixture，不访问外网）：
- * 12 target 的构建矩阵与运行矩阵分离且 skipped/emulated 不冒充 native pass；
- * verifyArtifactBytes 拒绝缺失/超长/未声明的嵌入字节（含 arch-marker）；
- * staged release 在 digest/config/readiness 校验后原子切换 current，
- * 启动失败或探针不匹配自动恢复上一版，upgrade/rollback 日志可复核。
- */
 import { anchor } from "./common.mjs";
 
 const failures = [];
@@ -44,7 +37,6 @@ async function probe() {
     "../../packages/deploy/src/lifecycle.ts"
   );
 
-  // --- A. 完整 embedded bytes：逐项校验 bytes/SHA-256，不用合成 marker 替代 ---
   const nativeMarker = new Uint8Array(20);
   nativeMarker.set([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00], 0);
   new DataView(nativeMarker.buffer).setUint16(18, 0x3e, true);
@@ -80,7 +72,6 @@ async function probe() {
   }
   evidence.push("embedded-bytes: complete=ok missing/wrong-length/undeclared=rejected");
 
-  // --- B. 12 target 构建/运行矩阵分离，emulated/skipped 不冒充 native pass ---
   const loadArtifact = (target) => ({
     target,
     manifest: { ...fixture, target },
@@ -122,7 +113,6 @@ async function probe() {
     `matrix build=${matrix.build.length} run=${matrix.run.length} native=${native.length} emulated=${matrix.run.filter((i) => i.mode === "emulated").length}`
   );
 
-  // --- C. staged release：原子切换 + 失败自动回滚 + 可复核日志 ---
   class MemoryStore {
     constructor() {
       this.files = new Map();
@@ -161,7 +151,6 @@ async function probe() {
   const logs = [];
   installRelease(root, "1.0.0", releaseManifest(), store);
 
-  // 成功升级消耗第 1/2 次 readiness，升级消耗第 3 次预检、第 4 次提交后探针（失败）。
   let readinessCalls = 0;
   const readiness = () => {
     readinessCalls += 1;

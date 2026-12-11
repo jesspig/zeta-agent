@@ -1,4 +1,3 @@
-/** T-18 跨进程会话恢复夹具：独立进程重新打开 JSONL store 并打印真实 committed 投影。 */
 import { createJsonlSessionStore } from "../jsonl-store.ts";
 
 const [path] = process.argv.slice(2);

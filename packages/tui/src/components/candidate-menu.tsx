@@ -4,10 +4,6 @@ import { useTheme } from "../theme-context";
 
 const MAX_VISIBLE = 5;
 
-/**
- * 候选菜单：斜杠命令与文件补全共用同一窗口化列表（最多五行，选中行随光标滚动，
- * 超出时底部显示序号）。是否打开由调用方 Show 控制，本组件只在条目非空时渲染。
- */
 export function CandidateMenu(props: {
   readonly items: readonly CandidateItem[];
   readonly selected: number;

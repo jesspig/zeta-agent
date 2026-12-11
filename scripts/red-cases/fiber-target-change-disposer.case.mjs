@@ -34,8 +34,6 @@ export default {
     await consumer.refresh();
     const before = oldDisposerCalls;
 
-    // 无空窗替换：抑制 release 的 notify，让 claim 成为唯一的 target 变更通知。
-    // 这样 consumer 看到的是 v1 → v2 的非空 target 变化，而不是 v1 → null → v2。
     provider.updating = true;
     system.release(bindingV1);
     system.claim(svc, system.defaultRealm, "v2", provider);

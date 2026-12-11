@@ -1,8 +1,3 @@
-// 要点关键词门（门 2）+ T-04 新边界门：
-// 校验 invariants.spec.ts 的 INVARIANT_TEST_POINTS 映射表，验证每条 §13 要点的
-// legacy/plugin 两版断言块都命中哨兵与关键词，并验证 plugin 版由真 AgentPluginManager
-// 驱动（不再 decision 字段赋值）、三条假阳性修复（#6/#11/#12）确实落地。
-// 只读源码，不修改测试行为；缺失映射表、条目不全或关键词未命中时非 0 退出。
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +6,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const spec = join(root, "packages/agent-framework/src/runtime/invariants.spec.ts");
 const failures = [];
 
-/** 从指定下标处的 { 开始做大括号配对，返回配对 } 的下标。 */
 function matchBrace(source, openIndex) {
   let depth = 0;
   for (let i = openIndex; i < source.length; i += 1) {
@@ -24,7 +18,6 @@ function matchBrace(source, openIndex) {
   return -1;
 }
 
-/** 扫描正文里所有 async () => { ... } 块，返回起始下标与块内容。 */
 function asyncBlocks(body) {
   const blocks = [];
   const pattern = /async\s*\(\)\s*=>\s*\{/g;
@@ -40,7 +33,6 @@ function asyncBlocks(body) {
 function functionBody(source, name) {
   const index = source.indexOf(`function ${name}(`);
   if (index === -1) return undefined;
-  // 参数默认值里有 {}，需先定位参数表结束的 ") {" 再取函数体起始大括号。
   const marker = source.indexOf(") {", index);
   if (marker === -1) return undefined;
   const braceIndex = source.indexOf("{", marker);
@@ -58,7 +50,6 @@ if (!existsSync(spec)) {
 } else {
   const source = readFileSync(spec, "utf8");
 
-  // ---- 门 1：映射表齐全、字段非空（保留原强度并新增 pluginFragment） ----
   const tableStart = source.indexOf("INVARIANT_TEST_POINTS");
   if (tableStart === -1) {
     failures.push("缺少 INVARIANT_TEST_POINTS 映射表");
@@ -89,7 +80,6 @@ if (!existsSync(spec)) {
     }
     if (found.size !== 12) failures.push(`映射表条目数应为 12，实际 ${found.size}`);
 
-    // ---- 门 2：两版断言块各自的哨兵 + 关键词 + 本版接线哨兵/构造器 ----
     const casesStart = source.indexOf("const cases");
     if (casesStart === -1) {
       failures.push("找不到 cases 断言集合");
@@ -112,22 +102,18 @@ if (!existsSync(spec)) {
           failures.push(`要点 #${id} 找不到对应的两版断言块`);
           continue;
         }
-        // 旧门强度保留：legacy 块的哨兵与关键词必须命中。
         if (!pair.legacy.includes(entry.fragment)) {
           failures.push(`要点 #${id} 的哨兵 "${entry.fragment}" 未命中 legacy 断言块`);
         }
         if (!hitKeyword(pair.legacy, entry.keywords)) {
           failures.push(`要点 #${id} 的关键词 [${entry.keywords.join(", ")}] 均未命中 legacy 断言块`);
         }
-        // 新门：plugin 块同样必须命中哨兵与关键词，不得只靠 legacy 版凑数。
         if (!pair.plugin.includes(entry.pluginFragment)) {
           failures.push(`要点 #${id} 的哨兵 "${entry.pluginFragment}" 未命中 plugin 断言块`);
         }
         if (!hitKeyword(pair.plugin, entry.keywords)) {
           failures.push(`要点 #${id} 的关键词 [${entry.keywords.join(", ")}] 均未命中 plugin 断言块`);
         }
-        // 本版接线哨兵必须命中，且不得跨版调用对方的构造器。
-        // 纯工具/静态扫描要点（#8/#9/#10/#12）不构造 runtime，故构造器检查按"出现即正确"处理。
         if (!pair.legacy.includes("legacyHookProbe")) {
           failures.push(`要点 #${id} 的 legacy 块未调用本版接线哨兵`);
         }
@@ -177,7 +163,6 @@ if (!existsSync(spec)) {
       }
     }
 
-    // ---- 新边界：plugin 构造器必须由 AgentPluginManager 驱动 ----
     const pluginCtor = functionBody(source, "makePluginRuntime") ?? "";
     const legacyCtor = functionBody(source, "makeLegacyRuntime") ?? "";
     for (const needle of ["new AgentPluginManager", "addHook", "manager.run"]) {

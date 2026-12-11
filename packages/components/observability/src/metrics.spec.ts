@@ -14,9 +14,6 @@ import {
   type DumpSnapshot,
 } from "./metrics";
 
-/**
- * T-30 / AC-30：metric 可导出；SLO 错误率可计算；HUD 可渲染。
- */
 
 describe("T-30 SLO/metric/HUD", () => {
   test("SLO 错误率：affectStability 错误喂指标，比例可计算", () => {
@@ -35,9 +32,9 @@ describe("T-30 SLO/metric/HUD", () => {
     }
     const snap = m.snapshot();
     expect(Object.keys(snap)).toHaveLength(4);
-    expect(snap["effect.dispatch"]?.p99).toBe(99); // ceil(0.99*100)-1 = 98 → 值 99
+    expect(snap["effect.dispatch"]?.p99).toBe(99);
     expect(snap["tool.duration"]?.count).toBe(100);
-    m.observe("effect.dispatch", -1); // 非法样本忽略
+    m.observe("effect.dispatch", -1);
     expect(m.snapshot()["effect.dispatch"]?.count).toBe(100);
     expect(percentile99([])).toBe(0);
   });
@@ -93,6 +90,6 @@ describe("T-30 SLO/metric/HUD", () => {
     const panel = registry.register("slo", "SLO 面板");
     panel.set("errorRate", "0.01");
     expect(registry.get("slo")?.entries()).toEqual({ errorRate: "0.01" });
-    expect(registry.register("slo", "改名")).toBe(panel); // 幂等
+    expect(registry.register("slo", "改名")).toBe(panel);
   });
 });

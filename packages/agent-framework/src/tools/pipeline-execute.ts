@@ -38,7 +38,6 @@ function asPipelineCall(call: UnifiedToolCall): PipelineToolCall {
   };
 }
 
-/** prepare 阶段：查工具 → prepareArguments → 校验 → 权限 → beforeToolCall → 异常归一化。 */
 export async function prepareToolCall(
   call: UnifiedToolCall,
   ctx: BatchContext
@@ -65,7 +64,6 @@ export async function prepareToolCall(
         terminate: before.terminate === true,
       };
     }
-    // hook 改写参数后必须重新校验，否则 before 阶段能注入未声明字段。
     const args = before.args ?? preparedArgs;
     validateInput(tool, args);
     return {
@@ -84,7 +82,6 @@ export async function prepareToolCall(
   }
 }
 
-/** execute 阶段：计时只包 execute()；retry/timeout 归一化为错误结果；onUpdate 迟到丢弃。 */
 export async function executePreparedToolCall(
   prepared: PreparedToolCall,
   ctx: BatchContext
@@ -94,7 +91,6 @@ export async function executePreparedToolCall(
   const lease = ctx.toolLeases?.acquire(call.id, [ctx.controller?.signal, ctx.signal]);
   const parentSignal = ctx.controller?.signal ?? ctx.signal;
   const timeoutMs = prepared.tool.timeoutMs ?? ctx.timeoutMs;
-  // 无超时且已有父信号时沿用父信号的身份（既有契约）；超时或无父信号时交给独立 lease。
   const execSignal = timeoutMs !== undefined || parentSignal === undefined ? lease?.signal ?? parentSignal : parentSignal;
   let settled = false;
   let terminateRequested = false;
@@ -119,7 +115,6 @@ export async function executePreparedToolCall(
       }
     },
     terminate: () => {
-      // 仅记录本调用意图；整批全 terminate 才由 shouldTerminateToolBatch 停止。
       terminateRequested = true;
     },
     terminated: () => ctx.controller?.terminated === true,
@@ -152,7 +147,6 @@ export async function executePreparedToolCall(
             timeoutMs === undefined
               ? undefined
               : setTimeout(() => {
-                  // 超时只取消本次调用的独立 lease，不触碰整批的 signal。
                   lease?.cancel("TOOL_TIMEOUT");
                   reject(new ToolTimeoutError());
                 }, timeoutMs);
@@ -174,7 +168,6 @@ export async function executePreparedToolCall(
           );
         });
       } else {
-        // 同步返回时立刻停表，后续 onUpdate 的 promise 等待不计入 durationMs。
         endedAt = clock();
         attemptSettled = true;
         notifySettled?.();
@@ -187,7 +180,6 @@ export async function executePreparedToolCall(
       executionError = error;
       if (!attemptSettled) endedAt = clock();
       if (error instanceof ToolTimeoutError) {
-        // 取消后给工具一个确认窗口；未确认即视为 unknown，绝不按普通可重试失败处理。
         let graceTimer: ReturnType<typeof setTimeout> | undefined;
         const confirmed = await Promise.race([
           settledPromise.then(() => true as const),
@@ -282,7 +274,6 @@ export async function executePreparedToolCall(
   };
 }
 
-/** finalize 阶段：afterToolCall 按字段覆盖 → structuredContent 规则 → toolResult 消息。 */
 export async function finalizeExecutedToolCall(
   executed: ExecutedToolCall,
   ctx: BatchContext
@@ -345,7 +336,6 @@ export async function finalizeExecutedToolCall(
   return createToolResultMessage(executed.prepared.call, result) as ToolResult;
 }
 
-/** 发布：先经过 publisher（facade 的 durable commit 回填），再按完成顺序通知 sink。 */
 export async function publishResult(
   result: ToolResult,
   ctx: BatchContext,
@@ -361,7 +351,6 @@ export async function publishResult(
   }
 }
 
-/** 三段管线的串行编排，供 executeBatch 与嵌套调用复用。 */
 export async function executeCall(call: UnifiedToolCall, ctx: BatchContext): Promise<ToolResult> {
   const prepared = await prepareToolCall(call, ctx);
   if (!isPreparedToolCall(prepared)) return prepared;

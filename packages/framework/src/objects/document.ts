@@ -1,7 +1,6 @@
 import { canonicalString } from "./contract";
 import type { CommitContext, Store, Table } from "./store";
 
-/** 文档定义与句柄的品牌标记：外部无法伪造。 */
 export declare const documentBrand: unique symbol;
 export declare const documentHandleBrand: unique symbol;
 
@@ -21,12 +20,9 @@ export interface DocumentHandle<Doc> {
 
 export interface Tx {
   readonly aborted: boolean;
-  /** 取得可变草稿；同一事务对同一对象返回同一份草稿。 */
   draft<Doc>(handle: DocumentHandle<Doc>): Doc;
   put<Doc>(handle: DocumentHandle<Doc>, value: Doc): void;
-  /** 退休对象：提交 null，get 返回 null。 */
   retire<Doc>(handle: DocumentHandle<Doc>): void;
-  /** 事务内优先读草稿，否则读已提交值；退休后为 null。 */
   get<Doc>(handle: DocumentHandle<Doc>): Doc | null;
   abort(reason?: string): void;
 }
@@ -45,7 +41,6 @@ interface DraftEntry {
 
 const DEFS = new WeakSet<object>();
 const HANDLES = new WeakSet<object>();
-/** 进程内单写者锁：同一对象在任意时刻只有一个可写草稿。 */
 const activeDrafts = new WeakSet<object>();
 
 function clone<T>(value: T): T {
@@ -128,7 +123,6 @@ export function transact<R>(store: Store, work: (tx: Tx) => R | Promise<R>): Pro
       abort(reason?: string): void {
         aborted = true;
         if (reason !== undefined) {
-          // 保留原因供调用方诊断，但不影响丢弃语义。
           void reason;
         }
       },

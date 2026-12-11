@@ -1,4 +1,3 @@
-/** 命令规格：仅由具备真实后端的调用方注册；空 handler 在注册时被拒绝。 */
 export type CommandCategory = "model" | "session" | "export" | "runtime" | "custom";
 
 export interface CommandSpec {
@@ -28,15 +27,11 @@ export interface CommandResult {
 }
 
 export interface CommandRegistry {
-  /** 解析并执行一条命令输入（以 / 开头）。 */
   execute(input: string): Promise<CommandResult>;
-  /** 注册带后端实现的命令，返回幂等 disposer；可覆盖同名命令。 */
   register(spec: CommandSpec): () => void;
-  /** 当前已注册的命令规格（空表起步，不含占位目录项）。 */
   list(): readonly CommandSpec[];
 }
 
-/** 解析斜杠命令：支持 `/name arg1 arg2` 与 `/name:arg1` 两种形式。 */
 export function parseCommand(input: string): ParsedCommand | undefined {
   if (typeof input !== "string") return undefined;
   const trimmed = input.trim();
@@ -63,7 +58,6 @@ export function parseCommand(input: string): ParsedCommand | undefined {
   return { name, args, raw: trimmed };
 }
 
-/** 创建统一命令注册表：只容纳真实注册的后端命令，不再预置空 handler 目录。 */
 export function createCommandRegistry(): CommandRegistry {
   const specs = new Map<string, CommandSpec>();
 

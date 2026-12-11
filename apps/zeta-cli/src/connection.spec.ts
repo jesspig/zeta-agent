@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createConnectionSequence, selectModelAfterConnect } from "./index";
 import { createConnectionOutbound, createDefaultDenyOutbound } from "./connection";
 
-/** CR-05：连接后必须得到属于新端点列表的有效模型，不能是空串。 */
 describe("T-05 连接后的模型选择", () => {
   test("未连接状态（echo）首次连接采用首个模型", () => {
     expect(selectModelAfterConnect("echo", ["m1", "m2"])).toBe("m1");
@@ -21,7 +20,6 @@ describe("T-05 连接后的模型选择", () => {
   });
 });
 
-/** CR-06：迟到的连接结果不得覆盖更新的连接。 */
 describe("T-06 连接代次控制", () => {
   test("较早的代次在更新发起后变为过期", () => {
     const seq = createConnectionSequence();
@@ -33,7 +31,6 @@ describe("T-06 连接代次控制", () => {
   });
 });
 
-/** T-11：CLI connect 的显式 allow 来自用户配置端点，默认拒绝不得联网。 */
 describe("T-11 CLI 连接出站边界", () => {
   test("无 allow 规则时 fetch 抛配置错误，不触达底层 fetch", async () => {
     let calls = 0;

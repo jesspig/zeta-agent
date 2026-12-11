@@ -10,7 +10,6 @@ import { useTheme } from "./theme-context";
 
 export type { ApprovalChannel, ApprovalRequest, ApprovalReply, ApprovalState };
 
-/** TUI 侧审批通道：请求进入 UI，用户决定后以同一 requestId/replyId 回给 broker。 */
 export interface ApprovalUiChannel {
   readonly channel: ApprovalChannel;
   readonly pending: Accessor<ApprovalRequest | undefined>;
@@ -54,13 +53,8 @@ export function createApprovalUiChannel(): ApprovalUiChannel {
   };
 }
 
-/** 与 headless/RPC 共用 control-plane 的唯一 broker 工厂，避免另建审批路径。 */
 export { createSharedApproval } from "@zeta-agent/agent";
 
-/**
- * 权限条（停靠区替换形态）：待审批时整条替换编辑器，Y 允许一次、N 拒绝；
- * 键盘事件由本组件在挂载期间独占处理，处理完毕后编辑器恢复（含草稿）。
- */
 export function ApprovalOverlay(props: { readonly channel: ApprovalUiChannel }) {
   const theme = useTheme();
   useKeyboard((key) => {

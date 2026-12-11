@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 const WORKER_FILE = "eval-worker.mjs";
 
-/** worker 始终从随包路径解析；调用方 cwd 不能替换被加载的 worker。 */
 export function workerPath(): string {
   const candidate = fileURLToPath(new URL(`./${WORKER_FILE}`, import.meta.url));
   if (!existsSync(candidate)) throw new Error("PLUGIN_WORKER_NOT_FOUND");

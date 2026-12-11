@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { WorkspaceStore } from "./offload";
 
 export interface FileWorkspaceStoreOptions {
-  /** workspace:/// URI 区块的持久化根目录；重启后用同一目录可取回。 */
   readonly root: string;
 }
 
@@ -19,10 +18,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * 文件持久 workspace：URI 是逻辑地址，文件名由 URI 的 SHA-256 派生，
- * 不把不受信任的 URI 片段拼进路径，避免目录穿越；JSON 记录自带 uri 校验，避免哈希碰撞串块。
- */
 export function createFileWorkspaceStore(options: FileWorkspaceStoreOptions): WorkspaceStore {
   if (typeof options.root !== "string" || options.root.length === 0) {
     throw new Error("workspace store: root required");

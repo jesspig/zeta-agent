@@ -21,7 +21,6 @@ export interface ArtifactManifest {
     readonly arch: NativeArch;
     readonly path: string;
     readonly bytes: number;
-    /** 仅发布产物填写；源码模式的默认 manifest 不含自身哈希。 */
     readonly sha256?: string;
   };
   readonly embedded: readonly EmbeddedResource[];
@@ -40,7 +39,6 @@ export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** 从 ELF / PE / Mach-O 文件头读取机器架构；非可执行格式返回 undefined。 */
 export function detectBinaryArch(bytes: Uint8Array): NativeArch | undefined {
   if (bytes.length < 8) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -98,14 +96,9 @@ export function verifyArtifactManifest(manifest: ArtifactManifest): void {
 }
 
 export interface VerifyArtifactBytesOptions {
-  /** 要求主二进制字节也一并传入；缺省仅在提供时校验，嵌入资源始终强制完整。 */
   readonly requireBinary?: boolean;
 }
 
-/**
- * 逐项校验真实字节：任何声明的嵌入资源缺失、字节数不符或摘要不符都失败关闭。
- * 不接受未声明的 id（例如合成 marker 冒充真实资源），不跳过任何一项。
- */
 export function verifyArtifactBytes(
   manifest: ArtifactManifest,
   bytes: Readonly<Record<string, Uint8Array>>,
@@ -165,7 +158,6 @@ export function isCompiledExecutable(executablePath = process.execPath): boolean
   return !/^bun(?:\.exe)?$/i.test(basename(executablePath));
 }
 
-/** 启动前的产物门禁：架构错配或资源损坏直接抛错，调用方不得降级放行。 */
 export function assertStartupArtifact(
   manifest: ArtifactManifest,
   assets: Readonly<Record<string, string>>,
@@ -188,7 +180,6 @@ export function assertStartupArtifact(
     if (detected === undefined || detected !== manifest.binary.arch) {
       throw new Error(`BINARY_ARCH_MISMATCH: expected ${manifest.binary.arch}, got ${detected}`);
     }
-    // 嵌入 manifest 不能包含自身哈希（自指）；发布目录的 manifest.json 才记录它。
     if (manifest.binary.sha256 !== undefined && sha256Hex(executable) !== manifest.binary.sha256) {
       throw new Error("ARTIFACT_SHA256_MISMATCH: binary");
     }

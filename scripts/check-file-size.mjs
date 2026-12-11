@@ -1,10 +1,4 @@
 #!/usr/bin/env bun
-// 结构门：文件行数棘轮。
-// 约定：非测试源文件不超过 500 行；测试文件不超过 900 行（仅防极端膨胀）。
-// 基线 scripts/file-size-baseline.json 记录存量违规文件与行数，只允许下降：
-//   - 不在基线中的超限文件 => 新增违规，失败
-//   - 行数高于基线值 => 反弹，失败
-//   - 行数低于基线值 => 允许，提示用 --update 收紧基线
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

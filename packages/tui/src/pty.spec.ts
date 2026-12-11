@@ -85,7 +85,6 @@ describe("T-23 真实 PTY 集成（本机必过，不 skip、不合成 escape �
     const result = await runPtyScenario("resize");
     expectRealPty(result);
     expect(result.resizeSequence).toBe(true);
-    // T-18：exit 后（destroy 完成）二次 resize 不得再写入（SIGWINCH 随 destroy 退订）。
     expect(result.postExitResizeSequence).toBe(false);
   }, 45_000);
 

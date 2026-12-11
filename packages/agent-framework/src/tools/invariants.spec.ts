@@ -51,7 +51,6 @@ const RANK: Readonly<Record<PermissionBehavior, number>> = {
 function legacyEvaluate(verdicts: readonly PermissionVerdict[], bypass = false): PermissionVerdict {
   let winner: PermissionVerdict = { behavior: "PASSTHROUGH" };
   for (const verdict of verdicts) {
-    // T-23 收紧后的生产语义快照：bypass 只跳过非免疫 ASK，DENY 一律参与竞争。
     if (bypass && verdict.behavior === "ASK" && verdict.bypassImmune !== true) {
       continue;
     }
@@ -133,7 +132,6 @@ async function legacyRunCall(
       }
     },
     terminate: () => {
-      // 与 plugin 版一致：仅记录本 call 意图，整批全 terminate 才真正停止。
       terminateRequested = true;
     },
     terminated: () => options.controller?.terminated === true,
@@ -204,7 +202,6 @@ function createLegacyScope(): InvariantScope {
         );
       }
       const finalized = batch.map((call) => results.get(call.id) as ToolResult);
-      // 与 plugin 版一致：整批全 terminate 才置 controller 并标 BATCH_TERMINATED。
       if (
         options.controller !== undefined &&
         finalized.length > 0 &&
@@ -399,11 +396,8 @@ const INVARIANTS: readonly Invariant[] = [
         ],
         { controller }
       );
-      // D-02 语义修正：混合批次（a terminate、b 不 terminate）继续执行 b。
       expect(executed).toEqual(["a", "b"]);
       expect(results[1]?.isError).toBe(false);
-      // legacy 适配器仍保留"一次即停"语义（见 createLegacyScope 的 controller 检查），
-      // 故仅 plugin 适配器验证混合继续；legacy 保持其字段赋值式旧语义。
       if (adapter.kind === "plugin") expect(controller.terminated).toBe(false);
     },
   },
@@ -440,14 +434,12 @@ const INVARIANTS: readonly Invariant[] = [
     name: "bypass-immune",
     check(adapter) {
       expect(adapter.evaluate([{ behavior: "DENY", bypassImmune: true }], true).behavior).toBe("DENY");
-      // T-23 收紧：bypass 不得跳过任何 DENY（免疫与否），DENY 一律单调保留。
       expect(adapter.evaluate([{ behavior: "DENY" }], true).behavior).toBe("DENY");
     },
   },
 ];
 
 for (const adapter of ADAPTERS) {
-  // 工具流水线 12 条不变量：命名前缀 inv-tool-，与 agent-core 组 inv-core- 区分。
   describe(`inv-tool-invariants (${adapter.kind})`, () => {
     expect(INVARIANTS).toHaveLength(12);
     for (const invariant of INVARIANTS) {

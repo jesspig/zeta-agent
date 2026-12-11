@@ -4,11 +4,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createAgent } from "../facade";
 
-/**
- * CR-02 / T-02：文件工具的目录边界必须约束实际文件目标。
- * 用目录联接（junction）构造根内路径指向根外目录的越界场景：
- * 字符串 resolve/relative 通过，但真实目标在允许目录之外。
- */
 describe("T-02 文件工具实际目标边界", () => {
   let root: string;
   let outside: string;
@@ -39,7 +34,6 @@ describe("T-02 文件工具实际目标边界", () => {
 
   function makeJunction(linkPath: string, targetDir: string): boolean {
     try {
-      // Windows 目录联接无需管理员权限；POSIX 回退到符号链接。
       if (process.platform === "win32") {
         const { execFileSync } = require("node:child_process");
         execFileSync("cmd", ["/c", "mklink", "/J", linkPath, targetDir], { stdio: "ignore" });

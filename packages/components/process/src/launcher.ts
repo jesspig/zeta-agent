@@ -61,7 +61,6 @@ function childProcessLauncher(request: LaunchRequest, platform: NodeJS.Platform)
       try {
         child.kill("SIGKILL");
       } catch {
-        // 已退出。
       }
     },
     cancel,

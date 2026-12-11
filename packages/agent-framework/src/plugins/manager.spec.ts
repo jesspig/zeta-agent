@@ -160,7 +160,6 @@ describe("T-07 单一 plugin manager 与失败分层", () => {
 
     await expect(manager.run("beforeToolCall", "x", undefined, { failClosed: true }))
       .rejects.toThrow("hook-down");
-    // hook 失败不改变链内 baseline 的调用次数。
     expect(manager.cycleReport).toHaveLength(0);
   });
 

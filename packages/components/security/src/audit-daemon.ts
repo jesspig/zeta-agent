@@ -1,8 +1,3 @@
-/**
- * 独立审计 daemon：独占 append-only 日志与 HMAC secret，主进程只能通过本地 socket 追加/封存/校验。
- * 运行方式：ZETA_AUDIT_SIGNING_SECRET=... ZETA_AUDIT_CLIENT_TOKEN=... ZETA_AUDIT_ENDPOINT=tcp:127.0.0.1:0 ZETA_AUDIT_DIR=<dir> bun audit-daemon.ts
- * 端口为 0 时把实际端点写入 <dir>/endpoint，供调用方发现；该值只是地址，不含密钥。
- */
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +46,6 @@ function main(): void {
   const storage = createFileAuditStorage(config.dir);
   const sign = (payload: string): string => createHmac("sha256", config.secret).update(payload).digest("hex");
 
-  // 重启时先恢复并校验已有链，损坏则拒绝启动，绝不从断点继续追加。
   const restored = recoverAuditChain({ lines: storage.readLines(), hash: defaultHash, sign });
   let seq = restored.seq;
   let previous = restored.head;
@@ -107,7 +101,6 @@ function main(): void {
       case "verify": {
         const revision = Number(request.revision);
         if (!Number.isInteger(revision) || revision < 0) return { ok: false, error: "INVALID_REVISION" };
-        // 校验失败是业务结果而非传输错误：始终 ok:true，结果放在 result 里。
         return { ok: true, result: verifyAuditIntegrity({ storage, hash: defaultHash, sign, revision }) };
       }
       default:

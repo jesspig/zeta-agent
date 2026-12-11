@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createTimelineState, applyTimelineEvent, type TimelineToolEntry } from "./timeline";
 
-/** CR-31：相同 toolCallId 跨轮复用时应生成独立卡片，不能覆盖上一轮。 */
 describe("T-31 工具卡显示身份", () => {
   test("重复的 toolCallId 产生两个独立条目", () => {
     let state = createTimelineState();

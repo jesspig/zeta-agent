@@ -1,4 +1,3 @@
-/** 占位池：显式轮换池优先，次之单占位，最后系统缺省文案。 */
 export function placeholderPoolOf(
   placeholders: readonly string[] | undefined,
   placeholder: string | undefined,

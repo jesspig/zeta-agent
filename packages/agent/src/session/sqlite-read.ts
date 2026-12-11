@@ -28,7 +28,6 @@ const PRAGMA_SET_STATEMENTS = Object.freeze({
   busyTimeout: "PRAGMA busy_timeout = 2000",
 });
 
-/** PRAGMA 名只能来自枚举；SQL 语句全部是常量，绝不拼接外部输入。 */
 export function applyStoragePragmas(db: Database): void {
   db.exec(PRAGMA_SET_STATEMENTS.journalMode);
   db.exec(PRAGMA_SET_STATEMENTS.synchronous);

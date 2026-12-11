@@ -1,12 +1,10 @@
 import { createHash } from "node:crypto";
 import type { FileReader, FileSignature, GraphAnalysis, ImportGraph } from "./hmr-types";
 
-/** 输入闭包 digest：sha256 十六进制。 */
 export function digestText(input: string | Uint8Array): string {
   return createHash("sha256").update(input).digest("hex");
 }
 
-/** 文件签名 = 路径 + 内容 digest；事务前登记，flush 时与真实内容核对。 */
 export function signFile(path: string, read: FileReader): FileSignature {
   const content = read(path);
   if (content === undefined) throw new Error(`HMR_FILE_MISSING: ${path}`);
@@ -38,7 +36,6 @@ function resolveRelative(fromFile: string, specifier: string): string {
   return normalizePath(dir === "" ? specifier : `${dir}/${specifier}`);
 }
 
-/** 解析静态 import / export-from 与动态 import() 的局部路径。 */
 export function parseImports(source: string, fromFile: string): readonly string[] {
   const found = new Set<string>();
   const pattern = /(?:import|export)\s+(?:[\s\S]*?\s+from\s*)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
@@ -50,7 +47,6 @@ export function parseImports(source: string, fromFile: string): readonly string[
   return [...found].sort();
 }
 
-/** 解析无扩展名相对导入（TS/JS 常见写法）；读不到视为宿主模块。 */
 function resolveLocal(read: FileReader, specifier: string): string | undefined {
   const candidates = [
     specifier,
@@ -66,7 +62,6 @@ function resolveLocal(read: FileReader, specifier: string): string | undefined {
   return undefined;
 }
 
-/** 从入口出发读取文件、解析静态依赖，构造传递闭包图（读不到的依赖视为宿主模块）。 */
 export function buildImportGraph(entries: readonly string[], read: FileReader): ImportGraph {
   const edges = new Map<string, string[]>();
   const visited = new Set<string>();
@@ -91,7 +86,6 @@ export function buildImportGraph(entries: readonly string[], read: FileReader): 
   };
 }
 
-/** 简单环检测：返回规范化后的环节点序列；自环与多节点环均可观察。 */
 export function detectCycles(graph: ImportGraph): readonly (readonly string[])[] {
   const state = new Map<string, 0 | 1 | 2>();
   const stack: string[] = [];
@@ -114,7 +108,6 @@ export function detectCycles(graph: ImportGraph): readonly (readonly string[])[]
   return cycles.map((cycle) => Object.freeze(cycle));
 }
 
-/** 入口的完整传递闭包（含入口自身），已排序去重。 */
 export function closureOf(graph: ImportGraph, entry: string): readonly string[] {
   const seen = new Set<string>();
   const queue = [normalizePath(entry)];
@@ -127,7 +120,6 @@ export function closureOf(graph: ImportGraph, entry: string): readonly string[] 
   return [...seen].sort();
 }
 
-/** 闭包 digest：仅由闭包内每个文件的当前签名决定。 */
 export function closureDigest(
   graph: ImportGraph,
   entry: string,
@@ -139,10 +131,6 @@ export function closureDigest(
   return digestText(parts.join("\u0001"));
 }
 
-/**
- * accepted/declined 不动点：变更从模块出发沿反向 import 边传播，遇到 accept 边界即停；
- * 没有边界的模块持续向上传播至根。共享同一变更模块的入口归入同一连通单元（共同 apply）。
- */
 export function analyzeGraph(
   graph: ImportGraph,
   changed: readonly string[],

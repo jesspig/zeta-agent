@@ -80,7 +80,6 @@ describe("U-03 真实状态栏", () => {
       expect(frame).toContain("zeta-123");
       expect(frame).toContain("64k");
       expect(frame).toContain("$0.42");
-      // 供应商/模型身份由编辑器元信息行承载，页脚不再重复（避免停靠区出现两份模型名）。
       expect(frame).not.toContain("openai/gpt-4");
     } finally {
       setup.renderer.destroy();

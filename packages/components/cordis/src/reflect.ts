@@ -89,7 +89,6 @@ export function commit(
   node.keys.set(key.symbol, key);
 }
 
-/** per-key realm 派生：只有声明了 isolate 的键走派生 realm，其余键回到根 realm。 */
 export function isolate(
   node: ReflectNode,
   key: CoeffectKey<any>,
@@ -101,7 +100,6 @@ export function isolate(
   return derived;
 }
 
-/** 函数 metadata 保持 transform 兼容；对象 metadata 供 provider consult，不参与值变换。 */
 export function intercept(
   node: ReflectNode,
   key: CoeffectKey<any>,
@@ -141,7 +139,6 @@ function findKey(node: ReflectNode, symbol: symbol): CoeffectKey<any> | undefine
   return undefined;
 }
 
-/** 同一键沿链最近的 isolate 声明决定其 realm；未声明的键使用根 realm。 */
 export function keyRealm(node: ReflectNode, key: CoeffectKey<any>): symbol {
   for (let cursor: ReflectNode | null = node; cursor; cursor = cursor.parent) {
     const isolated = cursor[ISOLATE].get(key.symbol);
@@ -152,7 +149,6 @@ export function keyRealm(node: ReflectNode, key: CoeffectKey<any>): symbol {
   return root[REALM];
 }
 
-/** 对象 metadata 由根到派生右偏合并；派生 context 的元数据优先。 */
 export function metadataOf(node: ReflectNode, key: CoeffectKey<any>): unknown {
   let merged: Record<string, unknown> | undefined;
   for (const item of [...chainOf(node)].reverse()) {
@@ -186,7 +182,6 @@ function lookup(node: ReflectNode, key: CoeffectKey<any>, committedOnly: boolean
   const realm = keyRealm(node, key);
   let result: Lookup | undefined;
 
-  // committed view 优先；provider fiber 读取自身提供的键也走同一解析链。
   if (owner && "committed" in owner.state) {
     const own = owner.state.committed.get(key);
     if (own) result = readLookup(own, chain, key);
@@ -202,7 +197,6 @@ function lookup(node: ReflectNode, key: CoeffectKey<any>, committedOnly: boolean
     }
   }
   if (!result || result.kind === "inactive") {
-    // 低层 reflect 调用方仍可直接使用 commit/set；生产 Proxy 门禁不读裸 store。
     for (const item of chain) {
       if (!committedOnly && item[STORE].has(key.symbol)) {
         result = readLookup(
@@ -238,12 +232,10 @@ function deliver(node: ReflectNode, key: CoeffectKey<any>, result: Resolved, str
   throw new Error(INACTIVE_ACCESS);
 }
 
-/** 严格访问（默认）或显式非严格查询（strict=false → undefined）。 */
 export function get(node: ReflectNode, key: CoeffectKey<any>, strict = true): unknown {
   return deliver(node, key, lookup(node, key, false), strict);
 }
 
-/** Proxy 门禁专用：只认 committed view（provider 绑定/fiber committed），不认裸 store。 */
 export function getCommitted(node: ReflectNode, key: CoeffectKey<any>, strict = true): unknown {
   return deliver(node, key, lookup(node, key, true), strict);
 }
@@ -257,7 +249,6 @@ function applyInterceptors(chain: ReflectNode[], key: CoeffectKey<any>, initial:
   return value;
 }
 
-/** realm store 的唯一写入原语：记录旧值，返回的 disposer 精确恢复。 */
 export function set(node: ReflectNode, key: CoeffectKey<any>, value: unknown): Disposer {
   const had = node[STORE].has(key.symbol);
   const previous = node[STORE].get(key.symbol);

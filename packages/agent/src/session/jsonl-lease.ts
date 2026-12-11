@@ -24,7 +24,6 @@ interface JsonlLeaseHandle {
   current(): CasSessionLease | undefined;
 }
 
-/** 租约状态只存在于本模块；调用方只拿到句柄，不持有可变状态对象。 */
 export function createJsonlLease(options: JsonlLeaseOptions): JsonlLeaseHandle {
   const { path, leaseOwner, leaseTtlMs, retryMs, now } = options;
   const leasePath = `${path}.lease`;

@@ -12,7 +12,6 @@ import {
 } from "@zeta-agent/deploy";
 import type { CliArgs } from "./args";
 
-/** CLI 装配提供给控制面的最小 seam：T-10 protocol + 真实 SessionStore + T-20 探针。 */
 interface CliDaemonBundle {
   readonly runtime: { readonly protocol: RuntimeProtocol };
   readonly probes: {
@@ -20,10 +19,8 @@ interface CliDaemonBundle {
     liveness(): boolean;
     configDigest(): string;
   };
-  /** 真实持久会话；daemon 控制面必须注入，不允许内存 stub 冒充 RPC 能力。 */
   readonly sessionStore?: SessionStore;
   readonly workspaceStore?: WorkspaceStore;
-  /** control-plane 的单一审批 broker；RPC approve 与 facade 共用它。 */
   readonly approval?: ApprovalBroker;
 }
 
@@ -51,7 +48,6 @@ interface CliDaemonOptions {
   readonly leaseTtlMs?: number;
   readonly heartbeatMs?: number;
   readonly tls?: DaemonTlsConfig;
-  /** CLI 是显式开发入口：loopback 明文必须在这里显式开启。 */
   readonly allowPlainLoopback?: boolean;
 }
 
@@ -79,7 +75,6 @@ export function startCliDaemon(
   });
 }
 
-/** 进程入口：daemon 保持前台，收到退出信号后先排空再停服。 */
 export async function runDaemonMode(args: CliArgs, bundle: CliDaemonBundle): Promise<number> {
   const writer = createStdoutWriter({
     write: (chunk) => process.stdout.write(chunk) !== false,

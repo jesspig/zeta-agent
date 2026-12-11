@@ -10,13 +10,11 @@ export interface ToolLease {
 }
 
 export interface ToolLeaseManager {
-  /** 每次独立工具调用建立一个 lease；父信号取消时同步取消本 lease。 */
   acquire(id: string, parents?: readonly (AbortSignal | undefined)[]): ToolLease;
   readonly activeIds: readonly string[];
   readonly activeCount: number;
   waitForIdle(): Promise<void>;
   cancelAll(reason?: string): void;
-  /** dispose：先取消，再在宽限期内等待确认；未确认者强制记为 unknown 并返回其 id。 */
   close(options?: { readonly graceMs?: number }): Promise<readonly string[]>;
 }
 

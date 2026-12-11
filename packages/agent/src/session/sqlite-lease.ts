@@ -18,7 +18,6 @@ interface SqliteLeaseHandle {
   current(): CasSessionLease | undefined;
 }
 
-/** 租约状态封装在模块内；调用方不传入可变 state 对象。 */
 export function createSqliteLease(options: SqliteLeaseOptions): SqliteLeaseHandle {
   const { db, leaseOwner, leaseTtlMs, retryMs, now } = options;
   let currentLease: CasSessionLease | undefined;
@@ -66,7 +65,6 @@ export function createSqliteLease(options: SqliteLeaseOptions): SqliteLeaseHandl
         try {
           db.exec("ROLLBACK");
         } catch {
-          // 事务已结束；保留原始错误。
         }
         throw classify(error, "lease");
       }

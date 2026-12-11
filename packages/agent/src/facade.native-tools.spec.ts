@@ -55,7 +55,6 @@ describe("原生工具调用与推理流（provider tool_calls / reasoning）", 
 
     const toolResult = messages.find((message) => message.role === "toolResult");
     expect(JSON.stringify(toolResult?.content)).toContain("hello-native");
-    // 第二轮请求应携带工具结果，让模型消费。
     expect(inputs[1]).toContain("toolResult");
   });
 

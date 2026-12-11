@@ -12,7 +12,6 @@ export interface BeforeToolCallContext {
   readonly input: Readonly<Record<string, unknown>>;
 }
 
-/** 钩子只产出证据，不是裁决；唯一裁决由 authorizeToolCall 产出。 */
 export interface GateDecision {
   readonly behavior: PermissionBehavior;
   readonly reason?: string;
@@ -23,7 +22,6 @@ export type BeforeToolCallHook = (
   next: (decision: GateDecision) => void
 ) => void | Promise<void>;
 
-/** 纯数据门禁：只保存声明与钩子；evaluation 由唯一裁决入口消费。 */
 export interface PermissionGate {
   readonly declarations: readonly StageToolDeclaration[];
   readonly hooks: readonly BeforeToolCallHook[];

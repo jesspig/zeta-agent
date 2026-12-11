@@ -11,7 +11,6 @@ export interface LocalBuildPlan {
   readonly assets: readonly string[];
 }
 
-/** Bun 的 compile target 命名与部署 target 的显式映射；win32 在 Bun 侧写作 windows。 */
 const BUN_OS: Readonly<Record<string, string>> = Object.freeze({
   linux: "linux",
   darwin: "darwin",
@@ -52,7 +51,6 @@ export function buildPlanFor(target: string): LocalBuildPlan {
   return PLANS_BY_TARGET.get(target)!;
 }
 
-/** 当前宿主的规范 target；未知平台返回 undefined，构建脚本据此跳过不可运行冒烟。 */
 export function hostTarget(platform = process.platform, arch = process.arch): string | undefined {
   if (arch !== "x64" && arch !== "arm64") return undefined;
   const candidate = `${platform}-${arch}`;

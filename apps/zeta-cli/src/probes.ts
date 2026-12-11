@@ -28,7 +28,6 @@ export function createProbeHandle(
   config: DeployConfig = { target: hostTarget() ?? "linux-x64" }
 ): CapabilityProbeHandle {
   const handle = start("local", config, { runtime: createRuntimeProbeSource(runtime) });
-  // 只用本地真实执行/子进程/临时文件/fixture，不访问外网。
   const prober = createCapabilityProber();
   return Object.assign(handle, {
     capabilityReports: prober.probeAll() as CapabilitySnapshots,
@@ -36,7 +35,6 @@ export function createProbeHandle(
   });
 }
 
-/** RPC 探针帧与 T-10 的 control 协议并列，互不冒充对方结果。 */
 export function handleProbeFrame(handle: DeployHandle, line: string): string | undefined {
   let frame: unknown;
   try {

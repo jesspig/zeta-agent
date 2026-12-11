@@ -359,7 +359,6 @@ describe("T-10 HMR 真实替换 AgentPlugin 贡献", () => {
     current = servicePlugin("v2", "S2", log, disposals);
     reloader.markDirty([unit.entry]);
     expect((await reloader.flush()).settled).toEqual([unit.id]);
-    // 新调用（scope 外）立即解析新 service。
     expect(agent.resolveService("shared")).toBe("S2");
     expect(firstGeneration.status).toBe("RETIRING");
     expect(firstGeneration.inFlight).toBe(1);
@@ -386,7 +385,6 @@ describe("T-10 HMR 真实替换 AgentPlugin 贡献", () => {
     const firstGeneration = agent.hotPluginGenerations[0]!;
     expect(agent.resolveService("shared")).toBe("S1");
 
-    // 第一个 service 成功覆盖旧值，第二个命中 required root 抛错：事务应整体回滚并恢复 S1。
     const broken: AgentPlugin = {
       kind: "AgentPlugin",
       name: "plugin-broken",

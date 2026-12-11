@@ -42,7 +42,6 @@ interface DaemonLifecycleHandle {
   stop(): void;
 }
 
-/** 租约、在途 RPC、重启代次与定时器的状态全部由生命周期模块自持。 */
 export function createDaemonLifecycle(options: DaemonLifecycleOptions): DaemonLifecycleHandle {
   const { fence, hub, owner, now, heartbeatMs, leaseTtlMs, leaseRenewMs } = options;
   let activeLease: ControlLease | undefined = options.force ? fence.replace(owner) : fence.tryAcquire(owner);

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createAgent } from "./facade";
 
-/** CR-21：工具返回 ok:false 的结果必须传播为 isError，不能当作成功。 */
 describe("T-21 工具失败状态传播", () => {
   test("返回 ok:false 的工具结果产生 isError 的 tool_execution_end", async () => {
     let turn = 0;

@@ -1,6 +1,5 @@
 import { anchor } from "./common.mjs";
 
-/** RED-14：原始 18 条之一；测试工具/协议插件轨删除后无公开入口，按 needs-fixture 如实记录。 */
 export default {
   id: "RED-14-mcp-schema-oauth",
   expected: "green",

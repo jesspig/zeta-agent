@@ -39,7 +39,6 @@ describe("T-16 daemon token 哈希与常数时间比较", () => {
     const deps: TokenVerifierDeps = {
       equal(left, right) {
         calls.push({ left: left.byteLength, right: right.byteLength });
-        // 用与 token 内容无关的返回值，证明结果完全依赖比较器。
         return left.byteLength === 17;
       },
     };

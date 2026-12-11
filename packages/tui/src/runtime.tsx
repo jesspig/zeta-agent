@@ -45,7 +45,6 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
       useKittyKeyboard: { disambiguate: true, alternateKeys: true },
     },
   );
-  // 关键：构造函数不会进入备用屏/原始模式，必须显式 setupTerminal。
   try {
     await renderer.setupTerminal();
   } catch (error) {
@@ -61,7 +60,6 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
   let push: (message: RuntimeMessage) => void = () => {};
   let editorHandle: EditorHandle | undefined;
   let destroyed = false;
-  // 原生终端与渲染器尺寸变化都上报 xterm window-change；尺寸优先取渲染器接受值，stdout 兜底。
   const reportResize = (width?: number, height?: number): void => {
     if (destroyed) return;
     process.stdout.write(resizeSequence({
@@ -72,15 +70,11 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
   const reportResizeFromRenderer = (): void =>
     reportResize(renderer.terminalWidth, renderer.terminalHeight);
   renderer.on(CliRenderEvents.RESIZE, reportResizeFromRenderer);
-  // ConPTY 在部分平台只触发 SIGWINCH，不派发 RESIZE；此时宿主 PTY 尺寸先于渲染器更新。
-  // T-18：订阅/退订同一函数引用（匿名回调无法 off，曾致 destroy 后残留）。
   const offHostResize = subscribeHostResize(reportResize);
-  // 响应式模型状态：宿主拉取 /v1/models 后经 handle.setModelOptions/setModel 刷新 UI。
   const [modelList, setModelList] = createSignal<readonly RuntimeModelOption[]>([]);
   const [currentModel, setCurrentModel] = createSignal<string | undefined>(options.model);
   const [keyBindings, setKeyBindings] = createSignal(options.keyBindings ?? []);
 
-  // 真实遥测：分支/会话/定价来自宿主，token/成本由 agent 的 message_end usage 事件累计。
   const [telemetry, setTelemetry] = createSignal<AgentUsageTelemetry | undefined>(undefined);
   const baseTelemetry = initialTelemetry({
     ...options.telemetry,
@@ -100,7 +94,6 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
   };
   publishUsage();
   const releaseUsage = options.source?.subscribe((event) => {
-    // tracker 只在 message_end 记账；其他事件不触发无谓的 footer 重绘。
     if (event.type !== "message_end") return;
     tracker.consume(event);
     publishUsage();
@@ -134,8 +127,6 @@ export async function renderTui(options: RuntimeTuiOptions = {}): Promise<Runtim
     renderer.destroy();
   };
 
-  // 渲染器自行关闭（原生会话失败/退出信号）时也走同一收尾路径，
-  // 避免宿主 waitForExit() 永久挂起。
   void renderer.closed.then(cleanup, cleanup);
 
   const appElement = createZetaAppElement(options, {

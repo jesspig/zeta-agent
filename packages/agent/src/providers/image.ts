@@ -18,7 +18,6 @@ export interface EncodedImage {
   readonly mimeType: string;
 }
 
-/** 将图片源编码为 data URL（或保留外部 URL），不触碰外部系统。 */
 export function encodeImage(source: ImageSource): EncodedImage {
   if (typeof source.data === "string" && source.data.length > 0) {
     return {
@@ -33,11 +32,8 @@ export function encodeImage(source: ImageSource): EncodedImage {
 }
 
 export interface FetchImageOptions {
-  /** 远程图片抓取同样走统一凭证边界，明文不进入调用方配置。 */
   readonly credentialBoundary?: CredentialBoundaryRef;
-  /** 数据面 egress 策略；缺省空 allow，一律失败关闭。兼容旧 `{ policy }` 形状。 */
   readonly egress?: EgressPolicy | EgressPolicyOptions | { readonly policy: EgressPolicy };
-  /** 统一出站客户端：与 provider/discovery/MCP/remote 共用的唯一 fetch 入口。 */
   readonly outbound?: OutboundClient;
 }
 
@@ -48,7 +44,6 @@ function normalizeEgress(
   return "policy" in egress ? egress.policy : egress;
 }
 
-/** 远程图片字节抓取：凭据只在 fetch 边界注入，绑定/TTL/revision 失败在请求前抛错。 */
 export async function fetchImageBytes(
   source: ImageSource,
   options: FetchImageOptions = {},
@@ -80,7 +75,6 @@ export interface ImageContentPart {
   readonly image_url?: { readonly url: string };
 }
 
-/** 构造一条含文字与图片的多模态 user 消息。 */
 export function imageMessage(
   text: string,
   source: ImageSource

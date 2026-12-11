@@ -11,7 +11,6 @@ import {
 } from "./backend";
 import { createProfileBackend } from "./backend.local-safe";
 
-/** T-09：平台能力矩阵必须诚实声明；沙箱类后端在不支持的平台明确失败关闭。 */
 describe("T-09 后端支持矩阵", () => {
   const sandboxProfiles: readonly BackendProfile[] = [
     "inproc-vm",

@@ -61,7 +61,6 @@ describe("T-15 HMR 事务语义", () => {
     expect(first.settled).toEqual(["a"]);
     expect(harness.evaluations).toBe(1);
 
-    // 再来一次相同内容：可重新落脏，但 digest 未变，直接复用。
     ctrl.markDirty(["a.ts"]);
     const second = await ctrl.flush();
     expect(second.reused).toEqual(["a"]);
@@ -87,7 +86,6 @@ describe("T-15 HMR 事务语义", () => {
     ctrl.markDirty(["a.ts", "b.ts"]);
     const result = await ctrl.flush();
     expect(result.aborted).toEqual(["a"]);
-    // b 内容未变，按 digest 复用，不求值、不改写状态。
     expect(result.reused).toEqual(["b"]);
     expect(ctrl.stateOf("a")).toBe(beforeA);
     expect(ctrl.stateOf("a")!.artifact).toBe(beforeA.artifact);

@@ -15,11 +15,9 @@ import {
 import type { AssemblyProfile } from "./builtins";
 import type { CapabilityDiagnostic, CapabilityState } from "./manifest";
 
-/** builtin 工具到结构化后端操作的映射：provider 可见性完全由最终能力报告决定。 */
 const TOOL_OPERATION: Readonly<Record<string, OperationName>> = Object.freeze({
   read: "file.read",
   ls: "file.list",
-  // grep 实际走 structured.file.read；能力诊断必须与真实执行路径一致。
   grep: "file.read",
   find: "file.list",
   write: "file.write",
@@ -32,7 +30,6 @@ export function operationForTool(name: string): OperationName | undefined {
   return TOOL_OPERATION[name];
 }
 
-/** 后端自身的探测结果转成统一报告：声明档位不参与状态判定。 */
 export function reportsFromBackend(
   capabilities: Capabilities,
   operations: OperationCapabilityReport,
@@ -89,7 +86,6 @@ export function reportsFromBackend(
   return reports;
 }
 
-/** 所有诊断只能由报告折叠产生；无报告时是 pending，绝不把声明当 active。 */
 export function foldCapabilityReports(
   profile: AssemblyProfile,
   reports: CapabilityReportMap
@@ -116,9 +112,6 @@ export function foldCapabilityReports(
   return diagnostics;
 }
 
-/**
- * 由能力报告生成诊断：兼容旧的三参数调用，但内部仍先转成报告再折叠，不另开状态口径。
- */
 export function diagnoseCapabilities(
   profile: AssemblyProfile,
   reportsOrCapabilities: CapabilityReportMap | Capabilities,
@@ -130,10 +123,6 @@ export function diagnoseCapabilities(
   return foldCapabilityReports(profile, reports);
 }
 
-/**
- * 最终 active registry：只有能力诊断明确为 active 的 builtin 才进入 provider schema。
- * 未登记诊断的插件工具（如显式注入的 MCP 工具）默认可执行——宿主已显式接管其生命周期。
- */
 export function executableToolNames(
   toolNames: readonly string[],
   diagnostics: readonly CapabilityDiagnostic[]

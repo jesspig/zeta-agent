@@ -22,7 +22,6 @@ function numberAt(record: Readonly<Record<string, unknown>>, keys: readonly stri
   return undefined;
 }
 
-/** 从 provider 的 usage 载荷中提取 token 计数；兼容 snake/camel 两种字段命名。 */
 export function extractTokenUsage(value: unknown): TokenUsage | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Readonly<Record<string, unknown>>;
@@ -72,7 +71,6 @@ function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
   };
 }
 
-/** 按每百万 token 价格计算累计成本；无定价时返回 0（如实报告，不估算）。 */
 function computeCostUsd(usage: TokenUsage, pricing: UsagePricing | undefined): number {
   if (pricing === undefined) return 0;
   const rate = (tokens: number, perMillion: number | undefined): number =>
@@ -97,7 +95,6 @@ export function usageMetrics(usage: TokenUsage, pricing?: UsagePricing): FooterM
   };
 }
 
-/** 上下文窗口只计输入侧 token（输入 + 缓存读写），输出 token 不重复占用。 */
 function usedContextTokens(usage: TokenUsage): number {
   return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
 }
@@ -112,10 +109,6 @@ interface UsageTracker {
   snapshot(): UsageSnapshot;
 }
 
-/**
- * 从真实 agent 事件累计 token 用量。只在 message_end 记账（该事件携带最终 usage），
- * 避免把流式 message_update 的中间快照重复累加。
- */
 export function createUsageTracker(
   options: { readonly pricing?: UsagePricing; readonly initialUsage?: Partial<TokenUsage> } = {},
 ): UsageTracker {
@@ -135,7 +128,6 @@ export function createUsageTracker(
   };
 }
 
-/** 给运行时构造初始遥测：分支默认从 cwd 探测，session/pricing 由宿主提供。 */
 export function initialTelemetry(options: AgentUsageTelemetry): AgentUsageTelemetry {
   return {
     ...options,

@@ -62,7 +62,6 @@ export function createHost(options: HostOptions = {}): Host {
     }
     const decision = route(contract, context);
     if (decision.kind === "deny") {
-      // admission 拒绝：不创建 instance、不调用 factory、不保留任何值。
       runtime.emit({
         kind: "admission",
         contract: contract.name,
@@ -189,7 +188,6 @@ export function createHost(options: HostOptions = {}): Host {
       const previous = instance.current;
 
       if (next === undefined) {
-        // 代码撤销：旧 attempt 保留给在途调用，release 后回收；新调用得到 ended。
         const gate = runtime.deferredGate(instance);
         previous.retired = true;
         instance.retired.add(previous);
@@ -203,7 +201,7 @@ export function createHost(options: HostOptions = {}): Host {
       }
 
       const unchanged = previous.provider !== undefined && previous.provider.codeKey === next.codeKey && previous.state === "live";
-      if (unchanged) continue; // digest 相同复用同一对象，不重启
+      if (unchanged) continue;
 
       const isRetry = previous.state === "failed";
       const gate = runtime.deferredGate(instance);
@@ -225,14 +223,12 @@ export function createHost(options: HostOptions = {}): Host {
       } else if (attempt.state === "loading") {
         report.parked.push(instance.key);
       } else {
-        // closure rule：新代码失败 → 保留旧代码继续服务，不把半成品值喂给新调用。
         instance.current = previous;
         previous.retired = false;
         instance.retired.delete(previous);
         report.failed.push(instance.key);
         runtime.errorEvent("reload", attempt.error, instance.contract, attempt.generation, previous.callContext.principal?.realm);
         if (previous.leases.size === 0 && previous.fiber !== undefined) runtime.maybeDispose(previous);
-        // 失败的候选 attempt 没有引用方，回收其 fiber，不残留 FAILED 实例。
         if (attempt.fiber !== undefined) void attempt.fiber.remove();
       }
     }

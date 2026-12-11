@@ -6,7 +6,6 @@ import {
 } from "@zeta-agent/agent-framework";
 import { createAgent, type AgentStreamChunk } from "./facade";
 
-/** 生产路径探针：所有注册与执行真实经过注入的 AgentPluginManager。 */
 class ProbeManager extends AgentPluginManager {
   readonly events: string[] = [];
 

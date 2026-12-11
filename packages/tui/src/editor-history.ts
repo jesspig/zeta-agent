@@ -7,7 +7,6 @@ interface History {
   currentDraft(): string | null;
 }
 
-/** IF-10 历史+草稿：容量上限、相邻重复折叠、当前草稿暂存与恢复。 */
 export function createHistory(limit = 100): History {
   const entries: string[] = [];
   let cursor = -1;

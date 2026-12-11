@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createAgent } from "./facade";
 import type { ApprovalChannel } from "./plugins/permissions/approval";
 
-/** CR-03：默认占位后端能力声明为 unsupported，不得把未执行的命令报告为成功。 */
-/** 默认发射工具需确认；显式注入批准通道，保持被测边界本身可观察。 */
 const approval: ApprovalChannel = {
   async request(request) {
     return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };

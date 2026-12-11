@@ -2,19 +2,14 @@ import type { CapabilityReportMap } from "@zeta-agent/capabilities/probe";
 import type { AssemblyProfile } from "./builtins";
 import type { CapabilityDiagnostic, CapabilityState } from "./manifest";
 
-/** profile 声明对应的真实后端档位；只有 local-safe 收敛，其余是可运行的 local-full。 */
 type AssemblyBackendProfile = "local-safe" | "local-full";
 
 interface ProfilePolicy {
   readonly profile: AssemblyProfile;
   readonly backend: AssemblyBackendProfile;
-  /** 真实 shell 执行器是否在档位中启用（只描述暴露范围）。 */
   readonly shell: boolean;
-  /** 档位是否使用持久 SessionStore。 */
   readonly persistentSession: boolean;
-  /** 档位是否安装真实资源 coeffect/watcher。 */
   readonly resourceWatcher: boolean;
-  /** 档位是否安装真实 session control 服务。 */
   readonly sessionControl: boolean;
   readonly tenantMode: "single-tenant" | "multi-tenant";
   readonly reason: string;
@@ -34,7 +29,6 @@ function policy(
   };
 }
 
-/** 声明表只描述安装范围；manifest、runtime 装配与能力诊断的真实状态一律来自报告。 */
 export const PROFILE_POLICY: Readonly<Record<AssemblyProfile, ProfilePolicy>> = Object.freeze({
   "local-safe": policy("local-safe", {
     backend: "local-safe",
@@ -84,7 +78,6 @@ export function policyForProfile(profile: AssemblyProfile): ProfilePolicy {
   return found;
 }
 
-/** 同一份报告是唯一状态来源；只有声明而无报告时是 pending，绝不把声明当状态。 */
 export function diagnoseProfilePolicy(profile: AssemblyProfile, reports: CapabilityReportMap = {}): readonly CapabilityDiagnostic[] {
   const current = policyForProfile(profile);
   const id = "profile:" + profile;

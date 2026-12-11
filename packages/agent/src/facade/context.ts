@@ -1,7 +1,3 @@
-/**
- * 显式装配上下文：createAgent 的各职责阶段只通过这个 per-agent 对象共享状态。
- * 字段由阶段按原初始化顺序填齐；不引入任何模块级可变单例。
- */
 import { aggregateUsage, createEventStream, createInitialState, DEFAULT_PLUGIN_REALM, type AgentMessage, type EventStream } from "@zeta-agent/agent-framework";
 import type { ApprovalBroker } from "../plugins/permissions/approval";
 import { createSharedApproval } from "../assembly/control-plane";
@@ -37,7 +33,6 @@ export function createAgentContext(options: AgentOptions) {
     ...(typeof restoredUsage?.durationMs === "number" ? { durationMs: restoredUsage.durationMs } : {}),
     ...(typeof restoredUsage?.responseId === "string" ? { responseId: restoredUsage.responseId } : {}),
   }));
-  // 单一 writer：agent_end 只含本次 newMessages；重绑定 store 时无需重建订阅者。
   stream.subscribe(async (event) => {
     if (event.type !== "agent_end") return;
     const store = ctx.activeSessionStore;
@@ -49,7 +44,6 @@ export function createAgentContext(options: AgentOptions) {
   const backendProfile = options.backendProfile ?? "local-safe";
   const securityBackend = options.securityBackend ?? defaultSecurityBackend(allowedDirectories, backendProfile);
   const structuredBackend = options.structuredBackend ?? resolveStructuredBackend(securityBackend, allowedDirectories);
-  // broker 只由 control-plane 工厂创建；显式注入时 facade 与 RPC 复用同一实例。
   const approvalBroker: ApprovalBroker = options.approvalBroker ?? createSharedApproval(options.approvalChannel ?? options.confirmChannel);
   const emissionPolicy = options.emissionPolicy ?? "withhold";
   const baseEmissionTools = options.emissionTools ?? (emissionPolicy === "direct" ? [] : DEFAULT_EMISSION_TOOLS);
@@ -96,7 +90,6 @@ export function createAgentContext(options: AgentOptions) {
     resolveApproval: undefined as unknown as (request: import("../plugins/permissions/approval").ApprovalRequest, signal?: AbortSignal) => Promise<import("../plugins/permissions/approval").ApprovalDecision>,
     decisions: new Map<string, DecisionEnvelope>(),
     decisionByDigest: new Map<string, DecisionEnvelope>(),
-    /** 发射意图的裁决在 enqueue 时保存，commit 派发直接复用，绝不二次审批。 */
     emissionDecisions: new Map<string, DecisionEnvelope>(),
     decisionEnvelopes: undefined as unknown as () => readonly DecisionEnvelope[],
     decisionSeq: 0,
@@ -182,7 +175,6 @@ export function createAgentContext(options: AgentOptions) {
     serviceSlotsOf: undefined as any,
     hotSwapPlugin: undefined as any,
     revertHotPlugin: undefined as any,
-    /** 单一权限来源：gate/policy/stage/bypass 一并交给 authorizeToolCall，不再多注入分叉。 */
     permission: {
       gate: options.permissionGate,
       policy: options.permissionPolicy ?? (options.emissionTools === undefined && emissionPolicy !== "direct"

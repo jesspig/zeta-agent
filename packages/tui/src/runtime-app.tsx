@@ -22,7 +22,6 @@ import { createReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
 
-/** 根界面：视口（对话）+ 停靠区（编辑器/footer）+ 覆盖层。 */
 export function ZetaApp(props: ZetaAppProps) {
   const theme = useTheme();
   const [lines, setLines] = createSignal<readonly RuntimeMessage[]>(props.messages);
@@ -31,8 +30,6 @@ export function ZetaApp(props: ZetaAppProps) {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [, setThemeName] = createSignal<TuiThemeName>(props.theme ?? "dark");
   const [activeModel, setActiveModel] = createSignal<string | undefined>(props.model);
-  // 单一事实源：用户在选择器中选过的模型优先于宿主滞后推送的 currentModel，
-  // 否则界面显示的与实际请求模型可能不一致（宿主信号不会被选择动作回写）。
   const [pickedModel, setPickedModel] = createSignal<string | undefined>(undefined);
   const effectiveModel = () => pickedModel() ?? props.currentModel ?? activeModel() ?? props.model;
   const [effort, setEffort] = createSignal<string | undefined>(props.reasoningEffort);
@@ -53,12 +50,10 @@ export function ZetaApp(props: ZetaAppProps) {
   });
   onCleanup(() => slotHost.dispose());
   const [status, setStatus] = createSignal<"idle" | "streaming" | "tool">("idle");
-  // 路由帧：无任何消息时首页，有消息或成功提交后切入会话页（IF-01）。
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const isHome = () => route() === "home";
   const draftKey = () => (isHome() ? "home" : `session-${sessionEpoch()}`);
   const dimensions = useTerminalDimensions();
-  // 首页成组居中仅在纵向空间充足时启用，矮屏恢复全高布局避免英雄区被裁。
   const homeCentered = () => isHome() && dimensions().height >= 18;
   const [editorText, setEditorText] = createSignal("");
   const [timelineLength, setTimelineLength] = createSignal(0);
@@ -145,8 +140,6 @@ export function ZetaApp(props: ZetaAppProps) {
     notify,
     openSelector: (kind) => setSelectorOpen(kind),
   });
-  // 审批处理完毕后把保存的草稿还原到重挂载的编辑器（停靠区替换期间编辑器被卸载）：
-  // 若编辑器已在效应运行前重挂载则直接写入当前 handle，否则登记标志等下一次挂载。
   createEffect(on(approvalPending, (now, prev) => {
     if (now && !prev) seqAtApproval = editorMountSeq();
     if (prev === true && !now) {
@@ -157,7 +150,6 @@ export function ZetaApp(props: ZetaAppProps) {
         h.setValue(snap.text);
         h.restoreAttachments?.(snap.attachments);
       }
-      // 尚未重挂载时由 onHandle 的通用恢复在挂载微任务中落地同一快照。
     }
   }));
 
@@ -176,7 +168,6 @@ export function ZetaApp(props: ZetaAppProps) {
         setResetKey((value) => value + 1);
         return true;
       case "new":
-        // 视图总是清空；宿主回调负责清空真正的会话上下文（agent.reset）。
         setLines([]);
         setResetKey((value) => value + 1);
         setSessionEpoch((value) => value + 1);
@@ -197,7 +188,6 @@ export function ZetaApp(props: ZetaAppProps) {
         }
         return true;
       case "model": {
-        // 优先从动态发现的 modelList 选择，兼容旧宿主只传 models 的情况。
         const known = (props.modelList ?? []).map((option) => option.value);
         const candidates = known.length > 0 ? known : (props.models ?? []);
         if (rest.length > 0 && candidates.includes(rest)) {
@@ -245,13 +235,11 @@ export function ZetaApp(props: ZetaAppProps) {
     return accepted;
   };
 
-  // 键位响应式热更新：宿主调用 handle.setKeyBindings 后下一次按键即按新表解析。
   const keymap = createReactiveKeymap();
   createEffect(() => {
     keymap.setBindings(props.keyBindings ?? []);
   });
 
-  // 命令注册表（IF-04）：领导键序列动作与既有应用动作统一经此分发。
   const commandDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,
@@ -277,7 +265,7 @@ export function ZetaApp(props: ZetaAppProps) {
 
   return (
     <>
-      {/* 七个官方槽位全部接线：插件 replace/extend 覆盖任一区域，基础内容作为 fallback。 */}
+      { }
       <BoundSlot name="header" mode="replace">
         <text> </text>
       </BoundSlot>
@@ -287,7 +275,7 @@ export function ZetaApp(props: ZetaAppProps) {
       <ViewportLayout
         transcript={
           <box flexDirection="column" flexGrow={1}>
-            {/* tool/message 为兄弟槽位：任一被 replace 不影响另一槽位渲染。 */}
+            { }
             <BoundSlot name="tool" mode="replace">
               <text> </text>
             </BoundSlot>
@@ -361,7 +349,6 @@ export function ZetaApp(props: ZetaAppProps) {
                         setEditorHandle(h);
                         setEditorMountSeq((s) => s + 1);
                         props.onEditorHandle?.(h);
-                        // 挂载后微任务补写：此时 textarea 已就绪，待还原快照与审批后草稿在此落地。
                         queueMicrotask(() => {
                           const pending = untrack(() => pendingRestore());
                           if (pending !== undefined) {
@@ -370,7 +357,6 @@ export function ZetaApp(props: ZetaAppProps) {
                             h.restoreAttachments?.(pending.attachments);
                             return;
                           }
-                          // 通用恢复：编辑器重挂载后从草稿存储还原当前键快照，使对话框开关不丢草稿。
                           const snap = drafts.store.load(draftKey());
                           if (snap !== undefined && snap.text !== h.value()) {
                             h.setValue(snap.text);

@@ -8,9 +8,6 @@ import {
   type ExperienceEntry,
 } from "./experience";
 
-/**
- * T-36 / AC-36：同 id 不可覆盖；崩溃后库可恢复（atomicWrite + manifest 校验）。
- */
 
 const entry = (over: Partial<ExperienceEntry> = {}): ExperienceEntry => ({
   id: "e1",
@@ -32,7 +29,6 @@ describe("T-36 不可变证据与经验库", () => {
     store.put(entry());
     expect(() => store.put(entry({ code: "overwrite();" }))).toThrow(/EXPERIENCE_ID_CONFLICT/);
     expect(store.get("e1")?.code).toBe("const x = 1;");
-    // 显式 revision 更新路径
     store.putRevision(entry({ code: "v2();" }));
     expect(store.get("e1")?.code).toBe("v2();");
     expect(() => store.putRevision(entry({ id: "missing" }))).toThrow(/EXPERIENCE_NOT_FOUND/);
@@ -46,7 +42,6 @@ describe("T-36 不可变证据与经验库", () => {
       const store = createExperienceStore({ persistence: p1 });
       const full = entry({ traces: ["a", "b"], nested: { x: 1 } });
       store.put(full);
-      // 新进程语义：新建 store 从文件还原
       const restored = createExperienceStore({ persistence: createFileExperiencePersistence(file) });
       expect(restored.get("e1")).toEqual(full);
     } finally {
@@ -60,7 +55,6 @@ describe("T-36 不可变证据与经验库", () => {
       const file = join(dir, "experience.json");
       const store = createExperienceStore({ persistence: createFileExperiencePersistence(file) });
       store.put(entry());
-      // 模拟历史候选被改写（绕过 put 直接改文件）
       writeFileSync(file, JSON.stringify([entry({ code: "TAMPERED();" })]), "utf8");
       expect(() => createFileExperiencePersistence(file).load()).toThrow(/EXPERIENCE_MANIFEST_MISMATCH/);
     } finally {

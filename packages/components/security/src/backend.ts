@@ -61,7 +61,6 @@ export function assertOperation(report: OperationCapabilityReport, operation: Op
   if (state !== "active") throw new Error(`OPERATION_UNAVAILABLE: ${operation} is ${state}`);
 }
 
-/** 文件句柄快照：打开后用 fstat 校验目标，降低 path→open 之间的 TOCTOU 窗口。 */
 export function isStructuredExecutionBackend(value: unknown): value is StructuredExecutionBackend {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<StructuredExecutionBackend>;
@@ -81,7 +80,6 @@ export const CRITICAL_LAYERS = ["isolation", "seccomp", "fsConfinement"] as cons
 export type CapabilityKey = keyof Capabilities;
 
 export function criticalLayerFailures(capabilities: Capabilities): CapabilityKey[] {
-  // 关键层只有 active 才代表强制已生效；degraded/unsupported/disabled 都必须失败关闭。
   return CRITICAL_LAYERS.filter((layer) => capabilities[layer] !== "active");
 }
 
@@ -94,7 +92,6 @@ export function assertEnforcement(capabilities: Capabilities): void {
   if (failures.length > 0) throw new Error(`CRITICAL_LAYER_DEGRADED: ${failures.join(",")}`);
 }
 
-/** shell cwd 与文件工具共用 realpath 边界 + nofollow 断言，返回已确认的真实目录。 */
 export function assertWorkspaceConfined(cwd: string, allowed: readonly string[]): string {
   const target = confinedPath(cwd, allowed);
   assertNofollow(resolveLike(cwd), target);
@@ -166,7 +163,7 @@ function failClosedFileBackend(
 ): StructuredFileBackend {
   const deny = async (operation: OperationName, target?: string) => {
     const record: BackendEvidence = { backend, operation, target, at: Date.now(), ok: false };
-    void record; // 证据由外层 evidence() 统一汇总
+    void record;
     return failResult(backend, operation, "OPERATION_UNAVAILABLE", `${operation} is ${operationState(operations, operation)}`, target);
   };
   void evidence;
@@ -190,10 +187,6 @@ function failClosedShellBackend(
   };
 }
 
-/**
- * 未接入真实执行器时的占位能力：所有层都声明 unsupported。
- * 关键层只有 active 才算强制生效，因此能力探测会立刻判定为降级并失败关闭。
- */
 export const UNCONNECTED_CAPABILITIES: Capabilities = Object.freeze({
   isolation: "unsupported",
   seccomp: "unsupported",
@@ -207,7 +200,6 @@ export interface UnconnectedBackendOptions {
   readonly reason?: string;
 }
 
-/** 占位后端：能力声明与实际一致（unsupported），不会把"未执行"伪装成成功。 */
 export function createUnconnectedBackend(options: UnconnectedBackendOptions = {}): ExecutionBackend {
   const reason = options.reason ?? "NO_REAL_EXECUTION_BACKEND: 未配置真实隔离执行后端";
   return createExecutionBackend({
@@ -217,7 +209,6 @@ export function createUnconnectedBackend(options: UnconnectedBackendOptions = {}
   });
 }
 
-/** 后端档位与平台支持矩阵。 */
 export type BackendProfile =
   | "local-safe"
   | "local-full"
@@ -261,11 +252,6 @@ export interface ProfileSupport {
   readonly reason: string | null;
 }
 
-/**
- * 系统级沙箱支持报告（T-20 / F-T13-01）。
- * 未接入真实 seccomp/jail 时一律 unsupported；Windows 明确标为平台受限。
- * 禁止用合成 marker 冒充 active：该报告只描述事实，不产生任何能力。
- */
 export interface SystemSandboxSupport {
   readonly state: "active" | "degraded" | "unsupported";
   readonly platform: NodePlatform;
@@ -309,14 +295,8 @@ const ALL_UNSUPPORTED: OperationCapabilityReport = Object.freeze({
   }) as Readonly<Partial<Record<OperationName, LayerState>>>,
 });
 
-/**
- * 沙箱档位在未接入真实执行器（bwrap/container/远端/microvm）时一律不声明 active。
- * Windows 下隔离/seccomp 明确 unsupported；其他平台为未接线的 degraded，同样失败关闭。
- */
 export function profileSupport(profile: BackendProfile, platform: NodePlatform = currentPlatform()): ProfileSupport {
   if (profile === "local-full") {
-    // 真实 shell 执行器已接入（T-12），文件系统边界为 active；
-    // isolation/seccomp 未引入系统级沙箱，必须如实标记 unsupported，不能声明 active。
     return {
       profile,
       platform,
@@ -362,7 +342,6 @@ export function profileSupport(profile: BackendProfile, platform: NodePlatform =
   };
 }
 
-/** 供 shell backend 复用的 egress 断言：默认拒绝，平台 deny 优先。 */
 export function assertShellEgress(policy: EgressPolicy, target: EgressTarget): void {
   if (!isEgressAllowed(policy, target)) throw new Error("EGRESS_DENIED");
 }

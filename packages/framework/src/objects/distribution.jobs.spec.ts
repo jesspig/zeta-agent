@@ -59,7 +59,7 @@ describe("T-19/jobs: 幂等队列与 worker crash 恢复", () => {
     expect(runner.status("k2")).toBe("queued");
     gate.resolve();
     await active;
-    expect(runner.status("k2")).toBe("queued"); // 旧 attempt 的完成不得改写状态
+    expect(runner.status("k2")).toBe("queued");
     await runner.run();
     expect(runner.status("k2")).toBe("done");
     expect(runner.record("k2")?.attempts).toBe(2);

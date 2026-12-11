@@ -1,22 +1,13 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * T-23 真实 PTY harness（本地 fixture，不访问外网）。
- *
- * Bun.Terminal：POSIX=openpty，Windows=ConPTY。子进程看到真实 TTY，
- * 所有输出均来自被测进程的真实终端 I/O，不合成 escape 序列。
- * - normal / resize：真实 `zeta` TUI 入口；
- * - abnormal：真实 renderTui 完整 App 的运行期异常恢复。
- */
 
 const ALTERNATE_ENTER = "\x1b[?1049h";
 const ALTERNATE_EXIT = "\x1b[?1049l";
 const BRACKETED_PASTE_ON = "\x1b[?2004h";
 const MOUSE_TRACKING_ON = "\x1b[?1000h";
-const EXIT_KEY = "\x04"; // Ctrl+D：TUI app 层 exit 绑定
+const EXIT_KEY = "\x04";
 
-/** 无论从仓库根、包目录还是脚本目录调用，子进程都从 workspace 根启动。 */
 const WORKSPACE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 type PtyScenario = "normal" | "resize" | "abnormal";
@@ -37,7 +28,6 @@ export interface PtyScenarioResult {
   readonly rawModeMarkers: boolean;
   readonly resizeSequence: boolean;
   readonly abnormalFixture: boolean;
-  /** T-18：exit 发出后的二次 resize 是否又写入 window-change 序列（true = 残留泄漏）。 */
   readonly postExitResizeSequence: boolean;
 }
 
@@ -91,20 +81,17 @@ export async function runPtyScenario(
   if (!PTY_SCENARIOS.includes(scenario)) throw new Error(`UNKNOWN_PTY_SCENARIO: ${scenario}`);
   const cwd = options.cwd ?? WORKSPACE_ROOT;
   const timeoutMs = options.timeoutMs ?? 30_000;
-  // Bun.Terminal 仅在 Bun 运行时可用；PTY 门与 spec 都由 bun 执行。
   const spawn = (Bun as unknown as { spawn: SpawnFn }).spawn;
   let raw = "";
   let proc: SpawnLike | undefined;
   let entered = false;
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
   let resizeWaitTimer: ReturnType<typeof setInterval> | undefined;
-  // T-18：exit 后二次 resize 的采样基线（此后 raw 的新增不得再含 window-change 序列）。
   let rawLengthAtExit: number | undefined;
   const killTimer = setTimeout(() => {
     try {
       proc?.kill();
     } catch {
-      // 已退出
     }
   }, timeoutMs);
 
@@ -129,24 +116,19 @@ export async function runPtyScenario(
             try {
               proc?.terminal?.write(EXIT_KEY);
             } catch {
-              // 已退出
             }
           };
           if (scenario === "resize") {
             proc?.terminal?.resize(120, 40);
-            // 等待真实 window-change 上报后再退出；不注入合成 escape 序列。
             resizeWaitTimer = setInterval(() => {
               if (!raw.includes("\x1b[8;40;120t")) return;
               if (resizeWaitTimer !== undefined) clearInterval(resizeWaitTimer);
               if (exitTimer !== undefined) clearTimeout(exitTimer);
-              // T-18：exit 发出后（destroy 完成）二次 resize——destroyed guard
-              // 应拦截，不再写入新的 window-change 序列（残留泄漏即 true）。
               setTimeout(() => {
                 rawLengthAtExit = raw.length;
                 try {
                   proc?.terminal?.resize(140, 50);
                 } catch {
-                  // 进程已完全退出时 ConPTY resize 可能失败：无写入即通过。
                 }
               }, 120);
               sendExit();
@@ -182,12 +164,10 @@ export async function runPtyScenario(
     try {
       proc?.terminal?.close();
     } catch {
-      // 已关闭
     }
   }
 }
 
-/** 返回失败项列表；空列表表示该场景全部真实校验通过。 */
 export function checkPtyResult(result: PtyScenarioResult): string[] {
   const failures: string[] = [];
   const expectedCode = result.scenario === "abnormal" ? 1 : 0;

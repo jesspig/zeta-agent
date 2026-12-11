@@ -30,7 +30,6 @@ function pathMatches(candidate: string, changed: string): boolean {
   return candidate === changed || candidate.endsWith(`/${changed}`) || changed.endsWith(`/${candidate}`);
 }
 
-/** 完整 HMR 事务：每次重建 import graph → 输入闭包 digest → 连通 unit → 快照 → build/evaluate → 同 fiber apply。 */
 export function createHmrController(options: HmrControllerOptions): HmrController {
   const seen = new Set<string>();
   for (const unit of options.units) {
@@ -42,7 +41,6 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
   const critical = new Set(options.critical ?? []);
   const states = new Map<string, HmrState>();
   const failedUnits = new Set<string>();
-  /** 失败单元的未交付变更根：重试必须围绕这些根，不因无关文件反复触发。 */
   const retainedRoots = new Map<string, Set<string>>();
   const errors: unknown[] = [];
   const dirty = new Set<string>();
@@ -64,7 +62,6 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
   };
 
   async function transaction(): Promise<HmrResult> {
-    // 每次事务重建 graph：新增/删除 import 与环都基于当前文件内容，而非创建时的快照。
     graph = buildImportGraph(
       options.units.map((unit) => unit.entry),
       options.readFile
@@ -129,7 +126,6 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
 
     const changedPaths = new Set([...newChanges, ...tampered]);
     if (changedPaths.size === 0) {
-      // 无新文件时只重试此前失败且仍有未交付变更根的单元；不是任意 flush 都重试。
       for (const roots of retainedRoots.values()) for (const root of roots) changedPaths.add(root);
     }
     if (changedPaths.size === 0) return result;
@@ -162,7 +158,6 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
     for (const unit of options.units) {
       if (tamperedUnits.has(unit.id)) continue;
       const closure = closureOf(graph, unit.entry);
-      // 有新的变更时只看新 root；无新变更时只回放该失败单元自己的未交付 root。
       const retained = retainedRoots.get(unit.id);
       const stale = hasNewChanges
         ? closure.some((file) => [...changedPaths].some((path) => pathMatches(file, path))) ||
@@ -278,14 +273,12 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
         clearRetained(unit.id);
         settled.push(candidate);
       } catch (error) {
-        // apply 失败留 FAILED 可观察；同连通分区已提交的其他 unit 一起回退旧 artifact。
         failedPartitions.add(partition);
         for (const applied of [...settled].reverse()) {
           if (applied.partition !== partition) continue;
           try {
             await options.compensate?.(applied.unit, applied.previous);
           } catch {
-            // 补偿失败不覆盖原始 apply 错误。
           }
           backup.restore([applied.unit.id]);
         }
@@ -296,7 +289,6 @@ export function createHmrController(options: HmrControllerOptions): HmrControlle
           try {
             await options.compensate?.(unit, previous);
           } catch {
-            // 同上。
           }
         }
         states.set(unit.id, { ...state, status: "FAILED", error });

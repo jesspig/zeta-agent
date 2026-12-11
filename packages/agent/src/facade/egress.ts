@@ -1,9 +1,7 @@
 import { decideEgress, defaultHash, resolveEgressTarget, type EgressPolicy, type EgressTarget } from "@zeta-agent/security";
 
-/** 与审计链同源的 FNV-1a 指纹；转发给 security，避免同一算法两份实现。 */
 export const stableHash = defaultHash;
 
-/** 从发射工具参数推导 egress 目标；无法推导时 fail-closed 返回 undefined。 */
 function deriveEgressTarget(args: Readonly<Record<string, unknown>>): EgressTarget | undefined {
   const target = args.target;
   if (typeof target === "object" && target !== null) {
@@ -33,7 +31,6 @@ export type EgressVerdict =
   | { readonly status: "allowed"; readonly target: EgressTarget }
   | { readonly status: "denied"; readonly reason?: string };
 
-/** 对所有工具调用统一做 egress 判定，携带网络参数但未放行即拒绝。 */
 export function checkEgress(args: Readonly<Record<string, unknown>>, policy: EgressPolicy): EgressVerdict {
   const hasNetworkArg = typeof args.url === "string" || (typeof args.target === "object" && args.target !== null);
   if (!hasNetworkArg) return { status: "none" };

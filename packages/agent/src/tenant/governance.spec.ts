@@ -6,7 +6,6 @@ import type { AgentStreamFn } from "../facade";
 import { createExperienceStore } from "../tenant/experience";
 import { createTenantGovernance } from "./governance";
 
-/** multi-tenant 模式必须显式注入 per-realm research 工厂（无共享回退）。 */
 const freshResearch = () => createExperienceStore();
 
 function stubSession(sessionId: string): SessionStore {

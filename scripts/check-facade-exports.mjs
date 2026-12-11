@@ -70,7 +70,6 @@ for (const [name, subpaths] of Object.entries(facades)) {
   }
 }
 
-// [consumer, specifiers, 期望命名导出映射]：不仅验证路径可解析，还验证实际导入与关键命名导出。
 const importChecks = [
   ["agent", [
     "@zeta-agent/framework", "@zeta-agent/framework/types", "@zeta-agent/framework/context",
@@ -92,7 +91,6 @@ const importChecks = [
     "@zeta-agent/agent-framework/runtime/loop", "@zeta-agent/agent-framework/plugins/manager",
     "@zeta-agent/framework/types", "@zeta-agent/cordis", "@zeta-agent/events",
   ], {
-    // 真插件管线边界：根导出 + 工具子路径 + 插件管理器子路径都必须暴露可用实现。
     "@zeta-agent/agent-framework": [
       "AgentPlugin", "AgentPluginManager", "createAgentPluginManager", "HookChain",
       "runLoop", "RUN_LOOP_STEPS", "runToolCall", "declareToolChanges", "createToolPipeline",

@@ -17,7 +17,6 @@ function caps(overrides: Partial<Capabilities> = {}): Capabilities {
   };
 }
 
-/** CR-03：关键层 disabled 也是一种不可用，必须纳入失败判定。 */
 describe("CR-03 关键层 disabled 失败关闭", () => {
   test("disabled 关键层被计入失败并触发降级判定", () => {
     expect(criticalLayerFailures(caps({ isolation: "disabled" }))).toContain("isolation");

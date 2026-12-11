@@ -9,14 +9,12 @@ export interface Command {
   readonly title: string;
 }
 
-/** 命令规格的展示视图（与 @zeta-agent/agent 的 CommandSpec 解耦，避免 UI 依赖具体结构）。 */
 export interface CommandSpecView {
   readonly name: string;
   readonly description: string;
   readonly category: string;
 }
 
-/** 把命令注册表规格映射为命令面板条目：id=命令名，title=描述。 */
 export function toPaletteCommands(specs: readonly CommandSpecView[]): readonly Command[] {
   return specs.map((spec) => ({ id: spec.name, title: spec.description }));
 }
@@ -54,14 +52,12 @@ export interface CommandPaletteViewProps {
   readonly onCancel: () => void;
 }
 
-/** 可交互命令面板：↑↓ 导航、Enter 执行、Esc 取消、普通字符增量搜索。 */
 export function CommandPaletteView(props: CommandPaletteViewProps) {
   const theme = useTheme();
   const palette = createCommandPalette(props.commands);
   const [query, setQuery] = createSignal("");
   const [cursor, setCursor] = createSignal(0);
   const results = createMemo(() => palette.filter(query()));
-  // 窗口化：对话框总高 = 结果行 + 查询行 + 边框两行 + 底部提示行，矮屏时按终端高截断可见行并随光标滚动。
   const dimensions = useTerminalDimensions();
   const visibleCount = createMemo(() => Math.max(1, Math.min(results().length, dimensions().height - 5)));
   const visible = createMemo(() => {

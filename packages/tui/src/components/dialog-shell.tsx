@@ -14,17 +14,12 @@ const KIND_WIDTH: Readonly<Record<DialogWidthKind, number>> = {
 interface DialogShellProps {
   readonly title: string;
   readonly hint?: string;
-  /** 宽度档位；与显式 width 同时给出时显式 width 优先（仍钳制到终端宽）。 */
   readonly kind?: DialogWidthKind;
   readonly width?: number;
   readonly height?: number;
   readonly children: JSX.Element;
 }
 
-/**
- * 统一对话框壳：全屏居中容器 + 边框盒（抬升背景、强调边框、边框标题与页脚提示）。
- * 显式 width 优先于档位缺省宽，两者都经 clampWidth 钳制并保底 20 列。
- */
 export function DialogShell(props: DialogShellProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();

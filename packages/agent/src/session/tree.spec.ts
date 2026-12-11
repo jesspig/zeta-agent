@@ -10,7 +10,6 @@ function parseEntries(text: string): JsonlEntry[] {
   return splitJsonlLines(text).map((line) => JSON.parse(line) as JsonlEntry);
 }
 
-/** 取条目的消息内容；recap 条目没有 message。 */
 function contentOf(entry: JsonlEntry): unknown {
   return entry.kind === "message" ? entry.message.content : undefined;
 }

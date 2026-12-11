@@ -4,7 +4,6 @@ import { spansFromEffectMeta } from "./effect-bridge";
 import { asError, hexId, isExportResult, isPromiseLike, nanoClock } from "./otlp";
 import type { OtlpSpan, SpanExporter } from "./otlp";
 
-/** 把真实 effect 元树映射成带 trace/span id 的 OTLP span，并旁路导出。 */
 export function createSpanCollector(options: {
   readonly bridge: EffectBridge;
   readonly exporter?: SpanExporter;
@@ -36,7 +35,6 @@ export function createSpanCollector(options: {
     try {
       options.onExportFailure?.(asError(error));
     } catch {
-      // span 导出失败不能反向影响 effect 生命周期。
     }
   };
   const remember = (record: OtlpSpan): void => {

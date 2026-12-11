@@ -21,10 +21,6 @@ import {
 const platforms: readonly SupportedPlatform[] = ["win32", "darwin", "linux"];
 type PlatformCase = "capability" | "osc" | "protocol" | "ime";
 
-/**
- * 唯一平台矩阵断言：三平台共用同一份判据，按场景参数化。
- * 原分散在 pty.spec.ts 与各 describe 内的重复断言全部收敛到这里，测试条目一条未删。
- */
 function assertPlatformMatrix(platform: SupportedPlatform, kind: PlatformCase): void {
   switch (kind) {
     case "capability": {

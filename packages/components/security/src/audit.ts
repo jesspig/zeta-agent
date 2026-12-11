@@ -28,13 +28,10 @@ export type HashFn = (input: string) => string;
 
 export type AuditSigner = (payload: string) => string;
 
-/** 签名密钥只由 daemon 进程从该环境变量注入；不进入 facade options、日志与产物。 */
 export const AUDIT_SIGNING_SECRET_ENV = "ZETA_AUDIT_SIGNING_SECRET";
 
-/** 客户端认证令牌环境变量；daemon 与 socket 客户端各自从环境读取，不进产物。 */
 export const AUDIT_CLIENT_TOKEN_ENV = "ZETA_AUDIT_CLIENT_TOKEN";
 
-/** 进程外 append-only 存储：只有追加与读取，签名和封存标记由 sink 注入。 */
 export interface AuditStorage {
   append(line: string): void;
   readLines(): readonly string[];
@@ -51,7 +48,6 @@ export interface AuditSink {
 
 export interface AuditSinkOptions {
   readonly hash?: HashFn;
-  /** 显式注入才落盘；默认仍为内存实现。 */
   readonly storage?: AuditStorage;
   readonly sign?: AuditSigner;
 }
@@ -119,7 +115,6 @@ export function chainDigest(hash: HashFn, entries: readonly AuditEntry[]): strin
   return hash(entries.map((entry) => entry.hash).join("|"));
 }
 
-/** 追加一条审计记录到内存链：推进 seq/prevHash，返回对外快照。 */
 export function appendAuditEntry(entries: AuditEntry[], record: AuditRecord, hash: HashFn): AuditEntry {
   const seq = entries.length;
   const prevHash = seq === 0 ? "0" : entries[seq - 1]!.hash;
@@ -134,7 +129,6 @@ export function appendAuditEntry(entries: AuditEntry[], record: AuditRecord, has
   return { ...entry, record: { ...snapshot } };
 }
 
-/** 只读快照：外部改动不能影响内部链。 */
 export function snapshotAuditEntries(entries: readonly AuditEntry[]): readonly AuditEntry[] {
   return entries.map((entry) => ({ ...entry, record: { ...entry.record } }));
 }
@@ -144,7 +138,6 @@ export function createHmacAuditSigner(secret: string): AuditSigner {
   return (payload) => createHmac("sha256", secret).update(payload).digest("hex");
 }
 
-/** 文件存储：审计行只能追加，finalized 标记按 revision 单独落文件。 */
 export function createFileAuditStorage(dir: string): AuditStorage {
   if (typeof dir !== "string" || dir.length === 0) throw new Error("INVALID_AUDIT_DIR");
   const logPath = join(dir, "audit-append.log");
@@ -180,10 +173,6 @@ export function createFileAuditStorage(dir: string): AuditStorage {
   };
 }
 
-/**
- * daemon 重启时的链恢复：逐条验证 seq / prevHash / hash / 签名后重建 seq 与 head。
- * 任一条不一致即失败关闭，绝不从损坏的链尾部继续追加。
- */
 export function recoverAuditChain(options: {
   readonly lines: readonly string[];
   readonly hash: HashFn;
@@ -228,7 +217,6 @@ export function verifyAuditChain(entries: readonly AuditEntry[], hash: HashFn): 
   return true;
 }
 
-/** 重新读取进程外存储，逐条校验 hash 链 + 签名，并核对 finalized 封存标记。 */
 export function verifyAuditIntegrity(options: {
   readonly storage: AuditStorage;
   readonly hash: HashFn;
@@ -245,7 +233,6 @@ export function verifyAuditIntegrity(options: {
   });
 }
 
-/** 校验逻辑的纯函数形式：daemon 用自己读取的行与标记做跨进程校验，密钥不出 daemon。 */
 export function verifyAuditLines(options: {
   readonly lines: readonly string[];
   readonly markerText: string | undefined;

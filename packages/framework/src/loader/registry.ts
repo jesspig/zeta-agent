@@ -1,7 +1,6 @@
 import type { Component, Disposer } from "@zeta-agent/cordis/types";
 
 export interface ComponentNode<C = Component<any>> {
-  /** 跨 replace 稳定的 fiber 身份。 */
   readonly uid: string;
   readonly parent?: string;
   readonly config?: unknown;
@@ -19,10 +18,6 @@ export interface RegisterOptions {
 
 export interface ComponentRegistry<C = Component<any>> {
   register(component: C, options?: RegisterOptions): ComponentNode<C>;
-  /**
-   * 同身份替换：保留 uid/parent/config/realm，component 换成 replacement，revision 递增。
-   * 返回的是新节点而不是就地改 slot，便于观察「替换」与「更新字段」的差别。
-   */
   replace(component: C, replacement: C): ComponentNode<C>;
   get(component: C): ComponentNode<C> | undefined;
   byUid(uid: string): ComponentNode<C> | undefined;
@@ -31,7 +26,6 @@ export interface ComponentRegistry<C = Component<any>> {
   watch(listener: (node: ComponentNode<C>, previous: ComponentNode<C> | undefined) => void): Disposer;
 }
 
-/** 生成稳定 uid 的策略由调用方注入，避免 registry 依赖全局计数器。 */
 export interface RegistryOptions {
   readonly nextUid?: () => string;
 }

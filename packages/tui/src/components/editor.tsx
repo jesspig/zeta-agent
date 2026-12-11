@@ -34,7 +34,6 @@ export type { PromptPart } from "../attachments";
 
 export type { EditorHandle, SubmitMode, FollowUpEntry, FollowUpQueue } from "./editor-state";
 
-/** 宿主 Shell 执行结果（IF-06）：成功标记与回显文本由宿主负责截断。 */
 export interface ShellRunResult {
   readonly ok: boolean;
   readonly output: string;
@@ -45,35 +44,21 @@ export { resolveSubmitMode, enqueueFollowUp, createFollowUpQueue, drainQueue, cr
 
 interface ZetaEditorProps {
   readonly onSubmit?: (text: string, mode?: SubmitMode) => boolean | void | Promise<boolean | void>;
-  /** 区分 steer / follow-up 的提交入口；缺省时两种模式都回落到 onSubmit。 */
   readonly onSubmitWithMode?: (text: string, mode: SubmitMode) => boolean | void | Promise<boolean | void>;
-  /** 宿主拒绝或提交失败时保留草稿，并把错误交给宿主展示。 */
   readonly onSubmitError?: (error: unknown) => void;
   readonly placeholder?: string;
-  /** 占位轮换池；非空时覆盖 placeholder，成功提交后轮换下一项。 */
   readonly placeholders?: readonly string[];
-  /** 编辑器下方元信息标签（供应商、模型、思考强度档位拼接结果）；空时不渲染元信息行。 */
   readonly metaLabel?: string;
-  /** 斜杠命令候选来源；缺省时不显示候选列表。 */
   readonly commands?: readonly SlashCommand[];
-  /** 文件补全搜索（IF-05）；缺省时 @ 触发但候选为空态。 */
   readonly fileSearch?: FileSearchFn;
-  /** Shell 模式执行回调（IF-06）；缺省时感叹号提交报错并保留输入。 */
   readonly onShellCommand?: ShellCommandFn;
-  /** Shell 结果回显回调：交给宿主以通知条目呈现。 */
   readonly onShellResult?: (command: string, result: ShellRunResult) => void;
-  /** 部件提交回调（IF-07）；缺省时附件降级为文本引用并经 onAttachmentDegraded 通知一次。 */
   readonly onSubmitParts?: (parts: readonly PromptPart[], mode: SubmitMode) => boolean | void | Promise<boolean | void>;
   readonly onAttachmentDegraded?: (count: number) => void;
-  /** 工作状态：在顶边框内显示 spinner 与标签。 */
   readonly status?: "idle" | "streaming" | "tool";
-  /** 文本变化回调（用于外部感知是否为空等）。 */
   readonly onChange?: (text: string) => void;
-  /** Esc 在候选关闭时的语义（中止当前运行）。 */
   readonly onEscape?: () => void;
-  /** 供宿主读取/清空当前文本。 */
   readonly onHandle?: (handle: EditorHandle) => void;
-  /** 外部共享的 follow-up 队列；缺省时编辑器自持（对话框开关会重挂编辑器，宿主应注入共享实例以保队）。 */
   readonly followUps?: FollowUpQueue;
 }
 
@@ -85,16 +70,11 @@ interface TextAreaLike {
   gotoBufferEnd?(): void;
   logicalCursor: { readonly row: number; readonly col: number };
 }
-/**
- * 生产编辑器：Textarea 承载文本与光标，外部状态承载历史/kill-ring/paste。
- * 斜杠命令候选在底边框之下展开（与目标终端 UI 一致），↑/↓ 选择、Tab/Enter 应用、Esc 关闭。
- */
 export function ZetaEditor(props: ZetaEditorProps) {
   const theme = useTheme();
   const osc = useOsc();
   const dimensions = useTerminalDimensions();
   const width = createMemo(() => Math.max(20, dimensions().width));
-  // 生产编辑器复用已实现的状态机：历史、follow-up 队列、abort 退回均由同一实例持有。
   const editorState = createEditorState(props.followUps);
   const history = editorState.history;
   const ring = killRing();
@@ -169,7 +149,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const setAreaText = (next: string): void => {
     if (area !== null) {
       area.setText(next);
-      // setText 会把光标重置到开头；补全/历史回填后必须回到末尾。
       area.gotoBufferEnd?.();
       area.focus();
     }
@@ -294,7 +273,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
   useKeyboard((key) => {
     if (key.eventType === "release") return;
 
-    // 候选列表打开时优先处理导航与确认。
     if (menuOpen()) {
       if (key.name === "up") {
         consume(key);
@@ -336,7 +314,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
         setShellMode(false);
         return;
       }
-      // abort 时 follow-up 队列整队退回编辑器，不丢失排队输入。
       editorState.setValue(area?.plainText ?? text());
       const restored = editorState.abort();
       refreshQueuedCount();
@@ -347,7 +324,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
 
     if (key.name === "return" || key.name === "enter") {
       const mode = resolveSubmitMode(key);
-      // Shift+Enter 保留为换行；Alt/Option+Enter 走 follow-up 队列。
       if (mode === null) return;
       consume(key);
       submitWithMode(mode);
@@ -358,7 +334,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
 
     if (key.name === "up" && (key.meta || key.option)) {
       consume(key);
-      // Shell 模式下禁止取回排队提示词（与规格互斥一致）。
       if (shellMode()) return;
       editorState.setValue(area?.plainText ?? "");
       if (editorState.handleKey(key)) {
@@ -394,7 +369,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
     }
 
     if (key.ctrl && key.shift && key.name.toLowerCase() === "c") {
-      // 选择即复制：把当前输入/选区写入系统剪贴板（OSC 52）。
       consume(key);
       const selected = area?.plainText ?? text();
       if (selected.length > 0) osc.copySelection(selected);
@@ -402,7 +376,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
     }
 
     if (key.ctrl && key.name === "c") {
-      // 与目标终端 UI 一致：Ctrl+C 清空编辑器（退出用 Ctrl+D）。
       consume(key);
       setAreaText("");
       return;

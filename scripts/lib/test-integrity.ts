@@ -1,13 +1,8 @@
-/**
- * T-02 测试完整性纯函数：skip 零容忍与去伪锚点按文件计数。
- * 所有 I/O 由 scripts/gate-*.mjs 在系统边界完成。
- */
 export interface TestSource {
   readonly path: string;
   readonly content: string;
 }
 
-/** 去注释但保留字符串内容：计数 allow-once 这类字符串锚点时必须保留字面量。 */
 function stripComments(source: string): string {
   let out = "";
   let mode: "code" | "line" | "block" | "single" | "double" | "template" = "code";
@@ -45,7 +40,6 @@ function stripComments(source: string): string {
 const SKIP_TEST_CALL =
   /\b(?:test|it|describe|suite)\b(?:\s*\.\s*[A-Za-z_$][\w$]*\s*\([^)]*\))*\s*\.\s*(?:skip|skipIf|todo)\s*\(|\b(?:xit|xdescribe)\s*\(/g;
 
-/** skip 是零容忍门：静态 skip/skipIf 标记与运行时 skip 数都必须为零，没有配置豁免。 */
 export function findSkippedTests(sources: readonly TestSource[]): { path: string; match: string }[] {
   const found: { path: string; match: string }[] = [];
   for (const source of sources) {
@@ -91,7 +85,6 @@ function stripCommentsAndLiterals(source: string): string {
   return out;
 }
 
-/** 语法级通用词不是去伪锚点；锚点必须指向具体 API、夹具或断言语义。 */
 const PSEUDO_MARKERS = new Set([
   "await", "expect(", "test(", "it(", "describe(", "toBe(", "async", "return", "true", "false",
 ]);
@@ -112,7 +105,6 @@ interface MarkerCheck {
   readonly ok: boolean;
 }
 
-/** 按「文件 × 标记」计数，注释中的示例不计入；配置里出现伪标记直接抛错。 */
 export function checkRequiredMarkers(
   sources: readonly TestSource[],
   requirements: readonly RequiredMarker[]

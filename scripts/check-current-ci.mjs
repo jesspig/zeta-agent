@@ -5,10 +5,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLATFORMS = ["windows-latest", "macos-latest", "ubuntu-latest"];
 
-/**
- * 唯一基线权威（T-02 锚定）：期望 commit 只来自 baseline.json 单一配置，
- * 不再散落常量，也不再取实时 `git rev-parse HEAD`。
- */
 export const BASELINE_CONFIG_PATH = ".handoff/evidence/D-00/baseline.json";
 
 export function loadBaselineCommit(root = ROOT) {
@@ -33,10 +29,6 @@ export function verifyCurrentCi(data, commit) {
   return Object.freeze({ commit, platforms: PLATFORMS.length, releaseMatrix: data.releaseMatrix.total });
 }
 
-/**
- * 归类当前 CI 证据状态：historical 证据显式判定为「需按基线重采」，
- * 不再落入 CI_COMMIT_MISMATCH 的歧义失败。
- */
 export function classifyCurrentCi(data, commit) {
   if (data?.historical === true) {
     return {

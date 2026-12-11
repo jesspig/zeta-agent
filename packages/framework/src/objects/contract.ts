@@ -1,4 +1,3 @@
-/** contract 的品牌标记：仅 defineContract 可填入，外部无法伪造。 */
 export declare const contractBrand: unique symbol;
 
 export interface Contract<P = unknown, M = unknown> {
@@ -7,7 +6,6 @@ export interface Contract<P = unknown, M = unknown> {
   readonly version: string;
   readonly params: P;
   readonly members: M;
-  /** 版本映射：旧版本 -> 当前版本；映射失败即 FAILED。 */
   readonly accepts: Readonly<Record<string, string>>;
   readonly fingerprint: string;
 }
@@ -22,7 +20,6 @@ export interface ContractSpec<P, M> {
 
 export type ContractFailureReason = "FORGED_CONTRACT" | "VERSION_MISMATCH" | "FINGERPRINT_MISMATCH";
 
-/** contract 校验失败：对应 fiber 的 FAILED 状态，不把错版本数据喂给消费者。 */
 export class ContractError extends Error {
   readonly kind = "FAILED" as const;
   readonly reason: ContractFailureReason;
@@ -36,7 +33,6 @@ export class ContractError extends Error {
 
 const REGISTRY = new WeakSet<object>();
 
-/** 稳定序列化：键排序，忽略 undefined，作为规范化哈希与等价比较的基础。 */
 export function canonicalString(value: unknown): string {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value) ?? "null";
@@ -49,7 +45,6 @@ export function canonicalString(value: unknown): string {
   return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalString(obj[key])}`).join(",")}}`;
 }
 
-/** FNV-1a 32 位规范化哈希，纯 JS，不依赖运行时或节点内建模块。 */
 export function hashValue(value: unknown): string {
   const input = canonicalString(value);
   let hash = 0x811c9dc5;
@@ -60,7 +55,6 @@ export function hashValue(value: unknown): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-/** fingerprint = 对契约身份（name/version/params/members）的规范化哈希。 */
 export function computeFingerprint(
   spec: Pick<ContractSpec<unknown, unknown>, "name" | "version" | "params" | "members">
 ): string {
@@ -95,7 +89,6 @@ export function assertContract(value: unknown): asserts value is Contract<any, a
   }
 }
 
-/** 指纹不符即 FAILED：不覆写数据、不把错版本数据喂给消费者。 */
 export function assertFingerprint(contract: Contract<any, any>, expected: string): void {
   assertContract(contract);
   if (contract.fingerprint !== expected) {
@@ -103,10 +96,6 @@ export function assertFingerprint(contract: Contract<any, any>, expected: string
   }
 }
 
-/**
- * 版本协商：完全相等或通过 accepts 映射相等即接受；否则 FAILED。
- * 返回被接受的版本号。
- */
 export function acceptVersion(contract: Contract<any, any>, offeredVersion: string): string {
   assertContract(contract);
   if (offeredVersion === contract.version) return contract.version;
@@ -126,11 +115,6 @@ export interface EvolutionSpec<P, M> {
   readonly name?: string;
 }
 
-/**
- * 结构化演进：保留契约身份名，产生新版本并继承 accepts。
- * 旧版本中映射到旧 version 的条目被改写给新 version，旧 version 本身也加入映射；
- * 指纹因 version/params/members 变化而更新，错版本消费者仍走 FAILED 而不吃错数据。
- */
 export function evolveContract<P, M>(
   from: Contract<P, M>,
   spec: EvolutionSpec<P, M>

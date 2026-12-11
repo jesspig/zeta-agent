@@ -1,6 +1,3 @@
-/**
- * RED 台账纯判定：四态分类、锚点校验与一致性裁决。I/O 与 case 执行留在 red-gates.mjs。
- */
 const LEGACY_ANCHOR = /:[0-9]+(?:-[0-9]+)?(?![0-9])/;
 const ANCHOR = /(?:^|[\s(])([^\s#()]+\.(?:ts|tsx|mjs|js))#([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/g;
 
@@ -9,12 +6,10 @@ function expectationAnchors(expectation) {
   return [...expectation.matchAll(ANCHOR)].map((match) => ({ file: match[1], symbol: match[2] }));
 }
 
-/** expectation 必须至少含一个 anchor(file, symbol)，且不得回退到行号范围。 */
 function isAnchoredExpectation(expectation) {
   return typeof expectation === "string" && expectationAnchors(expectation).length > 0 && !LEGACY_ANCHOR.test(expectation);
 }
 
-/** case 的锚点、expected 与 needsFixture 声明统一在这里解释。 */
 export function classifyCase(gate, path, result, elapsedMs) {
   const expectation = typeof gate.expectation === "string" ? gate.expectation : "";
   const expected = gate.expected === "green" ? "green" : "red";
@@ -55,7 +50,6 @@ export function summarize(value) {
   try { return JSON.stringify(value); } catch { return String(value); }
 }
 
-/** 四态计数与裁决：NEEDS_FIXTURE 不参与红绿判定，但锚点缺失与 BROKEN 一律失败。 */
 export function assessLedger(results) {
   const counts = { red: 0, green: 0, broken: 0, needsFixture: 0, unanchored: 0 };
   const mismatches = [];

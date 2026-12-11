@@ -1,4 +1,3 @@
-/** 崩溃注入子进程：每次写 journal 时在 temp-writing 阶段发信号，等待父进程真实 kill。 */
 import { atomicWriteFileSync } from "@zeta-agent/security";
 
 const file = process.argv[2];

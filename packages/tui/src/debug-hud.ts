@@ -1,6 +1,5 @@
 import { renderHudPanel, type ContextBudget } from "./hud";
 
-/** 最近秩分位数：p=0.99 返回不小于 99% 样本的最小观测值。 */
 export function percentile(values: readonly number[], p: number): number {
   if (!Number.isFinite(p) || p < 0 || p > 1) throw new Error("p: expected a number in [0, 1]");
   for (const value of values) if (!Number.isFinite(value)) throw new Error("values: expected finite numbers");
@@ -32,7 +31,6 @@ export interface MetricsSampler {
 }
 
 export interface MetricsSamplerOptions {
-  /** 环形缓冲容量；有界，避免长会话采样本身成为内存增长源。 */
   readonly capacity?: number;
   readonly cpuMs?: () => number;
   readonly rssBytes?: () => number;
@@ -80,7 +78,6 @@ function megabytes(bytes: number): string {
   return `${Math.round(bytes / (1024 * 1024))}MB`;
 }
 
-/** 在既有 context budget 面板后追加运行时指标行，供 Debug HUD 复用。 */
 export function renderDebugHud(budget: ContextBudget, metrics: RuntimeMetrics): string {
   return [
     renderHudPanel(budget),

@@ -3,15 +3,12 @@ import type { Disposer } from "../types";
 
 export interface Link {
   readonly closed: boolean;
-  /** 关闭后 send 为 no-op。 */
   send(message: unknown): void;
-  /** 单 listener：重复注册抛错。 */
   onMessage(listener: (message: unknown) => void): Disposer;
   onClose(listener: () => void): Disposer;
   close(): void;
 }
 
-/** 线上帧：id 关联回执，generation 隔离代次（旧进程迟到消息直接丢弃）。 */
 export interface WireFrame {
   readonly id: number;
   readonly seq: number;
@@ -83,12 +80,9 @@ export interface RichLink extends Link {
   readonly generation: number;
   readonly queued: number;
   readonly pendingReceipts: number;
-  /** 等待对端确认；对端关闭或超时则拒绝。 */
   sendWithReceipt(message: unknown, timeoutMs?: number): Promise<Receipt>;
   onDrain(listener: () => void): Disposer;
-  /** 测试/重连重放入口：直接投递一帧原始线上数据。 */
   ingest(raw: string): void;
-  /** 暂停出站泵，用于构造确定性的背压窗口。 */
   pause(): void;
   resume(): void;
 }
@@ -156,7 +150,6 @@ function createLink(transport: Transport, options: LinkOptions = {}): RichLink {
     try {
       listener?.(frame.payload);
     } finally {
-      // 回执绕过背压队列，避免两侧同时满时互相死锁。
       transport.send(codec.encode({
         id: frame.id,
         seq: frame.seq,
@@ -171,7 +164,6 @@ function createLink(transport: Transport, options: LinkOptions = {}): RichLink {
     try {
       deliver(codec.decode(raw));
     } catch {
-      // 线上噪声不影响连接：只有合法帧才进入状态机。
     }
   }
 
@@ -285,7 +277,6 @@ function createLink(transport: Transport, options: LinkOptions = {}): RichLink {
           payload: null,
         }));
       } catch {
-        // 对端可能已经消失，关闭帧尽力而为。
       }
       queue.length = 0;
       listener = undefined;
@@ -330,7 +321,6 @@ function memoryTransports(): readonly [Transport, Transport] {
   return [a, b];
 }
 
-/** 进程内成对 Link（共享 codec/回执/背压语义）。 */
 export function memoryLinkPair(options: LinkOptions = {}): readonly [RichLink, RichLink] {
   const [a, b] = memoryTransports();
   return [createLink(a, options), createLink(b, options)];
@@ -351,7 +341,6 @@ function portTransport(port: MessagePort): Transport {
   };
 }
 
-/** worker_threads MessageChannel 成对 Link：真实结构化克隆边界。 */
 export function ipcLinkPair(options: LinkOptions = {}): readonly [RichLink, RichLink] {
   const { port1, port2 } = new MessageChannel();
   port1.unref?.();
@@ -363,7 +352,6 @@ export interface WsLinkOptions extends LinkOptions {
   readonly port?: number;
 }
 
-/** 真实 loopback WebSocket 成对 Link：server 端与 client 端。 */
 export async function wsLinkPair(options: WsLinkOptions = {}): Promise<readonly [RichLink, RichLink]> {
   let serverSocket: any;
   let serverFrame: ((raw: string) => void) | undefined;

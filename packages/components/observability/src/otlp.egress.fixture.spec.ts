@@ -110,7 +110,6 @@ describe("OTLP 出口全部经 egress gateway（本地 fixture）", () => {
     const exporter = createOtlpHttpExporter({
       endpoint: "https://otel.example.test/v1/logs",
       outbound,
-      // 即使 exporter 自身放行了 endpoint，注入的 outbound 仍然拒绝。
       egress: createEgressPolicy({ allow: [{ host: "otel.example.test", port: 443 }] }),
     });
     expect((await exporter.export(log)).ok).toBe(false);

@@ -1,23 +1,7 @@
-/**
- * SLO / metric / Debug HUD（T-30 / IF-20，observability.md §4/§6）。
- *
- * - SLOError：affectStability=true 的错误码喂 SLO 错误率（coze code.WithAffectStability
- *   的既有消费缺口）；错误率 = affectStability 错误数 / 总错误数。
- * - 四类延迟：effect dispatch / hook chain compile / reload / tool duration，
- *   采样后计算 p99（不进 Σ，旁路观测）。
- * - 上下文成本旁路 metric：liveContextTokens/peakContextTokens/compactionCount/
- *   estimatedOptimizedCost——成本按线性插值估算模型（r=0.20, Opus $25/M, GPT $20/M），
- *   明确标注为估算而非实测账单；不 ctx.set 进 Σ。
- * - Debug HUD：runtimeStatus 阈值（delay≥100 high / ≥20 medium）、TimeToFirstDraw、
- *   dump() 快照到 0600 临时文件、DevTools.register 注册表。
- */
 import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// ---------------------------------------------------------------------------
-// SLO 错误率
-// ---------------------------------------------------------------------------
 
 export interface SloErrorRecord {
   readonly code: string;
@@ -27,7 +11,6 @@ export interface SloErrorRecord {
 
 export interface SloMetrics {
   record(code: string, affectStability: boolean): void;
-  /** 错误率 = affectStability 错误数 / 总错误数（无错误时 0）。 */
   errorRate(): number;
   snapshot(): { readonly total: number; readonly stabilityErrors: number; readonly errorRate: number };
 }
@@ -53,9 +36,6 @@ export function createSloMetrics(): SloMetrics {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 四类延迟 + p99
-// ---------------------------------------------------------------------------
 
 export type LatencyKind = "effect.dispatch" | "hook.compile" | "reload" | "tool.duration" | "eventloop";
 
@@ -65,7 +45,6 @@ export interface LatencyMetrics {
   snapshot(): Readonly<Record<string, { readonly count: number; readonly p99: number }>>;
 }
 
-/** p99：排序后取 ceil(0.99*n)-1 位；空样本 0。 */
 export function percentile99(values: readonly number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -92,9 +71,6 @@ export function createLatencyMetrics(): LatencyMetrics {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 上下文成本旁路 metric（估算模型，不进 Σ）
-// ---------------------------------------------------------------------------
 
 export interface ContextCostMetrics {
   observe(liveTokens: number, peakTokens: number, compactionCount: number): void;
@@ -107,7 +83,6 @@ export interface ContextCostMetrics {
   };
 }
 
-/** 定价（美元 / 百万 token）：Opus $25、GPT $20；压缩率 r=0.20（arXiv:2611.05306 App.B）。 */
 export const COST_MODEL = Object.freeze({
   compressionRate: 0.2,
   pricePerMillion: Object.freeze({ opus: 25, gpt: 20 }),
@@ -125,7 +100,6 @@ export function createContextCostMetrics(): ContextCostMetrics {
       compactions = Math.max(0, Math.floor(compactionCount));
     },
     snapshot() {
-      // 估算：未压缩成本 - 压缩后成本（按 opus 价）；明确标注估算非账单。
       const saved = (peak - live * (1 - COST_MODEL.compressionRate)) / 1_000_000 * COST_MODEL.pricePerMillion.opus;
       return Object.freeze({
         liveContextTokens: live,
@@ -138,20 +112,15 @@ export function createContextCostMetrics(): ContextCostMetrics {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Debug HUD / 诊断
-// ---------------------------------------------------------------------------
 
 export type RuntimeLevel = "low" | "medium" | "high";
 
-/** runtimeStatus 阈值：delay≥100ms high、≥20ms medium（opencode devtools-bar）。 */
 export function runtimeStatus(eventLoopDelayMs: number): RuntimeLevel {
   if (eventLoopDelayMs >= 100) return "high";
   if (eventLoopDelayMs >= 20) return "medium";
   return "low";
 }
 
-/** TimeToFirstDraw：首次绘制耗时计时器（单调，不依赖 Date.now 精度）。 */
 export function createTimeToFirstDraw(now: () => number = () => performance.now()) {
   const start = now();
   let firstDraw: number | undefined;
@@ -179,10 +148,6 @@ export interface DumpSnapshot {
   };
 }
 
-/**
- * dump()：导出快照到 0600 临时文件（权限最小化，避免敏感快照被其他用户读取）。
- * 返回路径供审计；路径在临时目录（读者仅创建者）。
- */
 export function dumpSnapshot(snapshot: DumpSnapshot): string {
   const dir = mkdtempSync(join(tmpdir(), "zeta-dump-"));
   const path = join(dir, "dump.json");
@@ -191,7 +156,6 @@ export function dumpSnapshot(snapshot: DumpSnapshot): string {
   return path;
 }
 
-/** DevTools.register：简易注册表（id/title + key/value），供 HUD 面板消费。 */
 export interface DevToolsPanel {
   readonly id: string;
   readonly title: string;

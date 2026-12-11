@@ -1,11 +1,3 @@
-/**
- * T-24 / F-T13-01：系统级沙箱可行性权威探针（只记录事实，不授予能力）。
- *
- * 关键结论保持 unsupported/platformLimited：进程内无系统沙箱 API、无 native addon、
- * Windows Job Object 只能经 PowerShell 进程外 P/Invoke 且不构成 fs/network 隔离、
- * AppContainer 需打包身份、宿主无 Linux seccomp/bwrap runner。
- * 探针只输出可复核布尔值与稳定原因码，不含绝对路径/密钥。
- */
 import * as childProcess from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +51,6 @@ function commandAvailable(name) {
   }
 }
 
-/** WSL 在 Windows 上以 UTF-16LE 输出；只统计发行版数量，不输出本地路径或用户名。 */
 function wslDistroCount() {
   if (process.platform !== "win32") return 0;
   try {
@@ -96,7 +87,6 @@ function probePowerShellPInvoke() {
     try {
       rmSync(path, { force: true });
     } catch {
-      // 临时脚本清理失败不影响结论。
     }
   }
 }

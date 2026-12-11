@@ -86,7 +86,6 @@ describe("T-11 JSONL SessionStore 专项", () => {
     const recovery = await reopened.recover();
     expect(recovery.badLines).toBe(3);
     expect(recovery.state).toBe("readonly");
-    // recover 不得静默丢弃坏 frame：原始字节保持完整，unknown 只对 pending 生效。
     expect(readFileSync(path, "utf8")).toBe(raw);
 
     store.close();

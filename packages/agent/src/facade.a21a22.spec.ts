@@ -13,7 +13,6 @@ function activeCapabilities(): Capabilities {
   };
 }
 
-/** 默认发射工具需确认；显式注入批准通道，保持被测边界本身可观察。 */
 const approval: ApprovalChannel = {
   async request(request) {
     return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };

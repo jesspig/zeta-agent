@@ -27,13 +27,7 @@ import { sameSnapshot } from "./path-boundary";
 
 export function createLocalSafeIO(ctx: LocalSafeContext) {
   const { options, allowed } = ctx;
-  /**
-   * 逐级 no-symlink 校验：从目标向上走到允许根目录，禁止任何路径段是符号链接/reparse point。
-   * 与 confinedPath 的 realpath 校验叠加，缩小 realpath→open 之间被替换的窗口。
-   */
   const assertNoSymlinkWithinAllowed = (target: string): void => {
-    // 原始根用于停止遍历（macOS tmpdir 的 /var 是合法符号链接祖先），规范化根用于
-    // 处理根目录自身的链接；只有配置根本身是链接时才拒绝，避免误伤系统链接祖先。
     const rawBases = allowed.map((directory) => resolve(directory));
     const canonicalBases = rawBases.map((directory) => {
       try {
@@ -65,7 +59,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
         if (stat.isSymbolicLink()) throw new Error("NOFOLLOW_VIOLATION: symbolic link/reparse point in path");
       } catch (error) {
         if (error instanceof Error && error.message.includes("NOFOLLOW")) throw error;
-        // 中间层不存在交给后续 open/lstat 处理。
       }
       const parent = dirname(cursor);
       if (parent === cursor) break;
@@ -73,7 +66,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
     }
   };
 
-  /** 打开后以 fstat 校验 dev/ino 与预检快照一致，阻断 realpath→open 的目标替换竞态。 */
   const openChecked = (path: string, write: boolean, opts: OpenOptions = {}): { fd: number; stat: FileStatSnapshot; target: string } => {
     if (opts.nofollow === false) throw new Error("NOFOLLOW_CANNOT_BE_DISABLED");
     const target = confinedPath(path, allowed);
@@ -111,10 +103,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
     }
   };
 
-  /**
-   * 原子写入：同目录临时文件 → 完整写入循环（处理短写）→ fsync → rename → 目录 fsync。
-   * 失败/中断时清理临时文件，宿主上只保留完整旧文件或完整新文件，绝不出现半写内容。
-   */
   const writeChecked = (path: string, content: string, opts: OpenOptions = {}) => {
     if (opts.nofollow === false) throw new Error("NOFOLLOW_CANNOT_BE_DISABLED");
     const target = confinedPath(path, allowed);
@@ -131,7 +119,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
       before = snapshot(stat);
     } catch (error) {
       if (error instanceof Error && (error.message.includes("NOFOLLOW") || error.message.includes("FILE_TYPE"))) throw error;
-      // ENOENT：新建文件场景，before 留空。
     }
     if (opts.expected !== undefined) {
       if (before === undefined) throw new Error("EXPECTED_STAT_MISMATCH: file does not exist");
@@ -181,7 +168,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
       renameSync(tmp, target);
       options.writeHook?.("renamed", target);
 
-      // Windows 的目录句柄不支持 fsync；rename 本身仍是原子的，因此平台差异不视为写入失败。
       options.writeHook?.("dir-fsync", dir);
       try {
         const dirFd = openSync(dir, safeFlags(fsConstants.O_RDONLY));
@@ -191,7 +177,6 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
           closeSync(dirFd);
         }
       } catch {
-        // 平台不支持目录 fsync；崩溃安全性由同目录原子 rename 保证。
       }
       options.writeHook?.("complete", target);
     } catch (error) {
@@ -199,13 +184,11 @@ export function createLocalSafeIO(ctx: LocalSafeContext) {
         try {
           closeSync(tmpFd);
         } catch {
-          // 已关闭或句柄失效，忽略。
         }
       }
       try {
         unlinkSync(tmp);
       } catch {
-        // 临时文件可能已被 rename 消费或从未创建，忽略。
       }
       throw error;
     }

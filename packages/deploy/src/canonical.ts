@@ -1,10 +1,5 @@
 import { createHash } from "node:crypto";
 
-/**
- * 无歧义配置编码：每段都带类型标签，字符串/数字用长度前缀，
- * 复合值用首次出现的 id + 回指 `R#id`，因此 Date、Map、Set、
- * 循环引用与 undefined 都有唯一表示，且对象键顺序不影响结果。
- */
 class CanonicalEncoder {
   private readonly seen = new Map<object, number>();
   private nextId = 0;
@@ -54,7 +49,6 @@ class CanonicalEncoder {
     return `O#${id}[${parts.length}]{${parts.join("")}}`;
   }
 
-  /** 独立的无共享上下文编码，仅用于为 Map/Set 元素生成与插入顺序无关的排序键。 */
   private sortKey(value: unknown): string {
     return new CanonicalEncoder().encode(value);
   }

@@ -6,14 +6,13 @@ const record = (over: Partial<AuditRecord> = {}): AuditRecord => ({
   argsDigest: "d", decision: "allow", resultDigest: "r", causalId: "c", ...over,
 });
 
-/** CR-36：审计记录必须是不可变快照，链校验要覆盖序号连续性。 */
 describe("T-36 审计链完整性", () => {
   test("外部持有的 record 引用变更不影响已存条目", () => {
     const identity = (x: string) => x;
     const sink = createAuditSink({ hash: identity });
     const input = record();
     const entry = sink.append(input);
-    (input as { decision: string }).decision = "DENY"; // 外部修改原对象
+    (input as { decision: string }).decision = "DENY";
     expect(entry.record.decision).toBe("allow");
     expect(verifyAuditChain(sink.entries, identity)).toBe(true);
   });

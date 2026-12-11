@@ -7,12 +7,7 @@ import {
   type CoeffectKey,
 } from "./index";
 
-/**
- * T-25 / AC-25：旧写法（ctx.registry.get(key) 与 ctx[key:symbol]）与新写法
- * （createView/proxy）均可用，且兼容不旁路 UNDECLARED_ACCESS 门禁。
- */
 
-/** 旧写法的类型面：registry 命名空间访问 + symbol 直接索引。 */
 type CompatView = {
   registry: { get<K>(key: CoeffectKey<K>): K };
   [k: symbol]: unknown;
@@ -25,11 +20,8 @@ describe("T-25 Context 旧写法兼容器", () => {
     ctx.provide(declared, "compat-visible");
 
     const compat = createCompatAccessor<CompatView>(ctx);
-    // 旧写法 1：registry.get(key)。
     expect(compat.registry.get(declared)).toBe("compat-visible");
-    // 旧写法 2：symbol 直接索引。
     expect(compat[declared.symbol]).toBe("compat-visible");
-    // 新写法等价（同一 committed view）。
     const view = createView<CompatView>(ctx);
     expect(view[declared.symbol]).toBe("compat-visible");
     void ctx.dispose();

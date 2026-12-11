@@ -169,7 +169,6 @@ class IsolatedPluginImpl implements IsolatedPlugin {
       this.child.stdin.write(`${JSON.stringify({ t: "stop" })}\n`);
       this.child.stdin.end();
     } catch {
-      // 管道已关闭：继续按退出状态对账。
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"unknown">((done) => {

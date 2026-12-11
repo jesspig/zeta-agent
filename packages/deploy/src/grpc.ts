@@ -57,7 +57,6 @@ export interface GrpcServerHandle {
   close(): Promise<void>;
 }
 
-/** 真实 wire-level gRPC server：接收 InvokeRequest，返回 unary 状态与 JSON 响应。 */
 export async function createGrpcRemoteServer(
   handler: GrpcInvokeHandler,
   token: string
@@ -126,7 +125,6 @@ export interface GrpcRemoteClient {
   close(): void;
 }
 
-/** 真实 wire-level gRPC SDK：通过 proto 生成的桩调用远程控制面。 */
 export function createGrpcRemoteClient(
   address: string,
   options: { token: string; generation?: number }

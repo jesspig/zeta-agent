@@ -29,8 +29,8 @@ describe("T-19/delta: 权威基线与 stale 拒绝", () => {
     const d2 = adopt(prepare(t2), 7);
 
     expect(() => baseline({ a: 1, b: { c: 2 } }, { generation: 7 }).apply(d2, 7)).toThrow(StaleDeltaError);
-    expect(() => current.apply(d1, 7)).toThrow(StaleDeltaError); // seq 回退
-    expect(() => current.apply(d2, 8)).toThrow(StaleDeltaError); // 代次串了
+    expect(() => current.apply(d1, 7)).toThrow(StaleDeltaError);
+    expect(() => current.apply(d2, 8)).toThrow(StaleDeltaError);
     try {
       current.apply(d1, 7);
     } catch (error) {

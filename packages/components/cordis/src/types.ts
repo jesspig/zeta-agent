@@ -28,9 +28,7 @@ export interface Impl {
   check?(): boolean;
   dependents: Set<FiberId>;
   isolate: symbol;
-  /** 每次绑定递增的可观察身份；同值重新 provide 也有不同的 generation。 */
   generation: number;
-  /** provider 对 intercept 对象元数据的访问裁决；返回 false 视作能力失效。 */
   consult?(metadata: unknown): boolean;
 }
 
@@ -51,10 +49,6 @@ export interface ProvideOptions {
   readonly consult?: (metadata: unknown) => boolean;
 }
 
-/**
- * 统一读取契约：默认严格访问（未声明/未激活/能力失效均抛错），
- * 显式 strict=false 为不失败的查询（任何不可用都返回 undefined）。
- */
 export interface FiberContext {
   readonly uid: FiberId;
   effect(callback: EffectCallback, label?: string): Disposer;
@@ -79,7 +73,6 @@ export interface Component<
   readonly version?: string;
   readonly inject: D;
   readonly provide: R;
-  /** 可接受的 coeffect 版本：键为键描述（或键名），值为可接受的版本字符串。 */
   readonly accepts?: Record<string, string>;
   apply(ctx: FiberContext, config: P): Effect | Promise<Effect>;
 }

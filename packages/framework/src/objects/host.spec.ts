@@ -214,11 +214,9 @@ describe("objects/reload 旧调用旧代码、新调用等待", () => {
     const report = await host.reload([{ name: "g", facet: makeFacet() }]);
     expect(report.restarted).toHaveLength(1);
 
-    // 旧调用继续跑旧代码
     expect(oldRef.state).toBe("live");
     expect(oldRef.value?.greet("x")).toBe("v1:x");
 
-    // 新调用等新代码
     const newRef = await host.get<GreeterValue>(Greeter, { language: "en" }, call(p));
     await newRef.ready;
     expect(newRef.value?.greet("x")).toBe("v2:x");
@@ -288,7 +286,6 @@ describe("objects/reload 旧调用旧代码、新调用等待", () => {
     fail = true;
     const bad = await host.reload([{ name: "g", facet: makeFacet("v2") }]);
     expect(bad.failed).toHaveLength(1);
-    // 旧代码仍服务新调用
     const afterBad = await host.get<GreeterValue>(Greeter, {}, call(p));
     await afterBad.ready;
     expect(afterBad.state).toBe("live");

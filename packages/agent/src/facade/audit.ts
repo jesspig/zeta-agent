@@ -4,7 +4,6 @@ import type { AgentContext } from "./context";
 import type { AuditFinalization } from "./types.agent";
 import type { Receipt } from "../plugins/effects/durable";
 
-/** 审计连接由 agent 独占：仅注入时写记录，输出排空后才关闭且只关一次。 */
 export function setupAudit(ctx: AgentContext): void {
   const { options } = ctx;
   if (ctx.auditTransport === "socket" && (typeof ctx.auditEndpoint !== "string" || ctx.auditEndpoint.length === 0)) {
@@ -29,7 +28,6 @@ export function setupAudit(ctx: AgentContext): void {
       await injected.close();
     }
   };
-  /** egress 拒绝等未进入 durableEffects 的失败回执，供调用方观测。 */
   ctx.failedEmissionReceipts = [] as Receipt[];
   ctx.recordAudit = (
     toolName: string,

@@ -174,7 +174,6 @@ describe("coeffect 反射", () => {
     allowed = false;
     expect(() => get(scoped, svc)).toThrow(CAPABILITY_EXPIRED);
 
-    // 函数 metadata 保持 transform 兼容，不走 consult。
     const transformed = intercept(node, svc, (value) => `${String(value)}!`);
     expect(metadataOf(transformed, svc)).toBeUndefined();
     expect(get(transformed, svc)).toBe("service!");

@@ -14,7 +14,6 @@ export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
   queue: "排队提示词",
 };
 
-/** 按 kind 构建候选列表：模型优先用带元数据的列表，其次用纯 id 列表，两者皆无时由界面层给连接引导项。 */
 function buildSelectorOptions(
   kind: SelectorKind,
   modelList: readonly RuntimeModelOption[] | undefined,
@@ -48,9 +47,7 @@ function buildSelectorOptions(
 interface SelectorOverlayProps {
   readonly kind: SelectorKind;
   readonly titles: Readonly<Record<SelectorKind, string>>;
-  /** 纯 id 模型列表（无元数据时供通用选择列表回退）。 */
   readonly modelIds?: readonly string[];
-  /** stash/queue 类动态列表的候选（由宿主按当前快照计算）。 */
   readonly customOptions?: readonly SelectOption[];
   readonly modelOptions: readonly RuntimeModelOption[];
   readonly currentModel: string | undefined;
@@ -64,7 +61,6 @@ interface SelectorOverlayProps {
   readonly onCancel: () => void;
 }
 
-/** 选择器浮层：按 kind 分发到连接框、模型选择器或通用选择列表，壳形态由各组件的 DialogShell 提供。 */
 export function SelectorOverlay(props: SelectorOverlayProps) {
   if (props.kind === "connect") {
     return (

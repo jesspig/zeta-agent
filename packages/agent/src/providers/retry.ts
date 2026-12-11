@@ -16,11 +16,8 @@ export interface ProviderRetryOptions {
   readonly sleep?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
   readonly now?: () => number;
   readonly random?: () => number;
-  /** T-17 分层预算：不可达（network）独立限次；与通用 maxRetries 分开计数。 */
   readonly unreachableMaxRetries?: number;
-  /** T-17 分层预算：timeout 独立限次。 */
   readonly timeoutMaxRetries?: number;
-  /** T-17 retryOneShot：无论 maxRetries，最多补试一次。 */
   readonly retryOneShot?: boolean;
 }
 
@@ -81,7 +78,6 @@ export function retryDelayMs(
   const maximum = options.maxBackoffMs ?? 30_000;
   const exponential = Math.min(maximum, initial * 2 ** Math.max(0, attempt));
   const jitter = (options.random?.() ?? 0.5) * Math.min(100, exponential);
-  // T-17：retry-after 与指数退避统一钳位 15min（防恶意/时钟漂移造成无界等待）。
   return Math.min(maximum, MAX_RETRY_DELAY_MS, Math.max(0, error.retryAfterMs ?? exponential + jitter));
 }
 
@@ -105,11 +101,6 @@ function errorChunk(error: AgentStreamError): AgentStreamChunk {
   return { type: "error", error };
 }
 
-/**
- * 只在尚未对外产出内容/工具调用时重试，避免重复文本与副作用。
- * T-17 分层预算：network/timeout 类按独立限次计数（默认各 1 次）；
- * retryOneShot 模式下无论 maxRetries 只补试一次——防重试风暴。
- */
 export function withProviderRetry(streamFn: AgentStreamFn, options: ProviderRetryOptions = {}): AgentStreamFn {
   const maxRetries = Math.max(0, options.maxRetries ?? 3);
   const sleep = options.sleep ?? sleepWithAbort;
@@ -134,7 +125,6 @@ export function withProviderRetry(streamFn: AgentStreamFn, options: ProviderRetr
           yield chunk;
         }
         if (!terminal) {
-          // EOF 未伴随 provider 终态不得伪装成功；abort 仍按取消归一化，避免误报计费。
           yield isAborted()
             ? { type: "done", stopReason: "aborted" }
             : errorChunk({ code: "incomplete_stream", message: "no_completion", provider: typeof request.provider === "string" ? request.provider : undefined });
@@ -149,7 +139,6 @@ export function withProviderRetry(streamFn: AgentStreamFn, options: ProviderRetr
           yield errorChunk(error);
           return;
         }
-        // 分层预算：类别独立计数；预算耗尽即终态失败（重试风暴由预算熔断）。
         const kind = classified.kind;
         if (options.retryOneShot === true) {
           if (oneShotSpent) {

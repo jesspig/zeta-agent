@@ -97,7 +97,6 @@ describe("T-07 中央 retry 与取消", () => {
       unreachableMaxRetries: 1,
       sleep: async () => {},
     })(request));
-    // 首次失败 + 1 次不可达预算 = 2 次尝试，之后预算熔断。
     expect(attempts).toBe(2);
     expect(chunks.at(-1)).toMatchObject({ type: "error", error: { code: "network" } });
   });

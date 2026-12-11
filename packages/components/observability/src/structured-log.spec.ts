@@ -13,10 +13,6 @@ import {
   type StructuredLogMessage,
 } from "./structured-log";
 
-/**
- * T-27 / AC-27：LogMessage 字段齐全；formatter/flatten；多进程日志不丢不乱；
- * 文件 sink 就地压缩、mkdir 原子锁 + stale 清理。
- */
 
 const msg = (over: Partial<StructuredLogMessage> = {}): StructuredLogMessage => ({
   fiberUid: "f-1",
@@ -81,10 +77,9 @@ describe("T-27 结构化日志与文件 sink", () => {
       expect(text).toContain("line1");
       expect(text).toContain("line2");
       expect(sink.stats().compactions).toBeGreaterThan(0);
-      expect(listLockDirs(dir)).toEqual([]); // 锁已释放，无残留
+      expect(listLockDirs(dir)).toEqual([]);
       sink.close();
 
-      // 手工制造 stale 锁（mtime 早于阈值）→ clearStaleLock 清理
       const lockDir = `${path}.lock`;
       writeFileSync(lockDir, "stale");
       const old = Date.now() - 120_000;
@@ -117,7 +112,6 @@ describe("T-27 结构化日志与文件 sink", () => {
       expect(proc2.status).toBe(0);
       const lines = readFileSync(path, "utf8").split("\n").filter((line) => line.includes("worker-"));
       expect(lines).toHaveLength(100);
-      // 每行格式完整（timestamp level run ... message）
       for (const line of lines) expect(line).toMatch(/^\d{4}-\d{2}-\d{2}T.* info r .* worker-\d+-\d+$/);
     } finally {
       rmSync(dir, { recursive: true, force: true });

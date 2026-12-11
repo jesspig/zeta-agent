@@ -10,10 +10,6 @@ function makeAgent() {
   });
 }
 
-/**
- * T-14 / AC-14：热替换与初始安装走同一审查入口 reviewExtension；
- * 未授权热替换只放行数据型 section；隔离插件必须带齐隔离字段并注入 IPC 门禁。
- */
 describe("T-14 热替换信任审查", () => {
   test("未授权热替换被拒：hook/tool/wrap 不注册，数据型 section 仍放行", async () => {
     const agent = makeAgent();
@@ -33,10 +29,8 @@ describe("T-14 热替换信任审查", () => {
     };
     const handle = agent.hotSwapPlugin("unapproved", plugin);
     expect(handle.status).toBe("ACTIVE");
-    // 可执行贡献一律不注册（T-14 收紧：hook 也不再随未批准热替换放行）。
     expect(agent.toolNames).not.toContain("nope");
     expect(agent.pluginWraps.map((item) => item.name)).not.toContain("nope-wrap");
-    // 数据型 section 照常可见。
     expect(agent.pluginSections.map((item) => item.text)).toContain("DATA:ok");
     await agent.dispose();
   });
@@ -49,7 +43,6 @@ describe("T-14 热替换信任审查", () => {
       isolated: true,
       install: () => () => {},
       contributions: [],
-      // 缺 source/trusted/digest/report/invoke
     };
     expect(() =>
       agent.hotSwapPlugin("broken", broken as unknown as AgentPlugin)
@@ -76,10 +69,8 @@ describe("T-14 热替换信任审查", () => {
       ],
     };
     const handle = agent.hotSwapPlugin("iso", iso as unknown as AgentPlugin);
-    // IPC 门禁装配（isIsolatedPlugin 生效面）：setInvocationGate 恰好一次。
     expect(gateCalls).toHaveLength(1);
     expect(gateCalls[0]).toBeTypeOf("object");
-    // 审查放行（trusted + digest 齐备）：工具照常注册。
     expect(agent.toolNames).toContain("isoping");
     expect(handle.status).toBe("ACTIVE");
     await agent.dispose();
@@ -96,7 +87,6 @@ describe("T-14 热替换信任审查", () => {
       ],
     };
     agent.hotSwapPlugin("host-plugin", plugin);
-    // 宿主显式且未标记来源 → 与初始安装一致视为可信（同一 extensionSourceOf 构造）。
     expect(agent.toolNames).toContain("hotping");
     await agent.dispose();
   });

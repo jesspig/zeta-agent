@@ -1,4 +1,3 @@
-/** 能力状态六态词表：声明不是状态，只有观察到的事实才能进入 active。 */
 export const CAPABILITY_STATES = Object.freeze([
   "active",
   "partial",
@@ -10,14 +9,12 @@ export const CAPABILITY_STATES = Object.freeze([
 
 export type CapabilityState = (typeof CAPABILITY_STATES)[number];
 
-/** 一次观察的原始事实；所有报告必须携带至少一条，失败同样留证。 */
 export interface CapabilityEvidence {
   readonly source: string;
   readonly detail: string;
   readonly ok: boolean;
 }
 
-/** 能力探测报告：状态、理由、证据与观察时刻必须由同一次探测产生。 */
 export interface CapabilityReport {
   readonly state: CapabilityState;
   readonly reason: string;
@@ -25,7 +22,6 @@ export interface CapabilityReport {
   readonly observedAt: number;
 }
 
-/** 按能力 id 索引的报告集合；注入方与消费方共用同一份，不重复探测。 */
 export type CapabilityReportMap = Readonly<Record<string, CapabilityReport>>;
 
 export interface CapabilityProber {
@@ -33,7 +29,6 @@ export interface CapabilityProber {
   probeAll(): CapabilityReportMap;
 }
 
-/** 探针 id 与生命周期探针（readiness/liveness/configDigest）分属不同命名空间。 */
 export const CAPABILITY_PROBE_IDS = Object.freeze({
   exec: "runtime.exec",
   childProcess: "runtime.childProcess",
@@ -46,7 +41,6 @@ export function isCapabilityState(value: unknown): value is CapabilityState {
   return typeof value === "string" && (CAPABILITY_STATES as readonly string[]).includes(value);
 }
 
-/** 构造报告的唯一入口：无证据、空理由、非词表状态一律失败关闭。 */
 export function createCapabilityReport(
   state: CapabilityState,
   reason: string,

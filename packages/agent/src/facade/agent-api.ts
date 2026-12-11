@@ -10,7 +10,6 @@ import type { AgentContext } from "./context";
 import type { Agent } from "./types.agent";
 import type { Receipt } from "../plugins/effects/durable";
 
-/** Agent 对外门面：所有方法从共享上下文读取 per-agent 状态，保持原调用语义。 */
 export function createAgentApi(ctx: AgentContext): Agent {
   const requireSessionStore = (operation: string) => {
     const store = ctx.activeSessionStore;
@@ -39,8 +38,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
     setQueueMode: (mode) => ctx.inbox.setMode(mode),
     getQueueMode: () => ctx.inbox.getMode(),
     queueSize: (target) => ctx.inbox.size(target),
-    // D11（延期）：框架 createCompactionListener 原语可用；facade 自动装配需要注入
-    // surface/offloader 并补齐零回归测试，当前保持调用方自行订阅，按 O-03 延期。
     subscribe: (listener) => ctx.stream.subscribe(listener),
     get sessionStore() { return ctx.activeSessionStore; },
     attachSessionStore: (store) => ctx.rebindSessionStore(store),
@@ -83,7 +80,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
     dispose() {
       if (ctx.disposal !== undefined) return ctx.disposal;
       ctx.disposal = (async () => {
-        // 1) 停止新准入；2) abort 并 drain run/tool/listener；3) 撤销插件；4) 关闭审计。
         ctx.disposed = true;
         ctx.aborted = true;
         ctx.activeRun?.controller.abort("AGENT_DISPOSED");
@@ -126,7 +122,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
     resolveLogSink: (options) => resolveLogSink(options),
     observability: {
       export(exportOptions) {
-        // opt-in：仅显式调用才装配真实 sink；重复调用幂等（保留首次 disposer）。
         if (ctx.observabilityExported) return () => {};
         if ((exportOptions.endpoint ?? "").length === 0) return () => {};
         ctx.observabilityExported = true;
@@ -138,13 +133,11 @@ export function createAgentApi(ctx: AgentContext): Agent {
           ...(ctx.egressTransport === undefined ? {} : { transport: ctx.egressTransport }),
           ...(ctx.egressRequirePinnedAddress ? { requirePinnedAddress: true } : {}),
         });
-        // format=file 走本地 spool 投影；format=otlp 需 endpoint（缺失即降级 file，如实报告）。
         const resolution = resolveLogSink({
           endpoint,
           exporter,
           file: {
             write: (message) => {
-              // 默认脱敏：redact 显式 false 才直出（opt-out 需显式）。
               const text = exportOptions.redact === false
                 ? message.message
                 : redact(message.message, DEFAULT_REDACT_RULES);
@@ -160,17 +153,13 @@ export function createAgentApi(ctx: AgentContext): Agent {
     logger: ctx.logger,
     async runTool(call) {
       if (ctx.disposed) throw new Error("AGENT_DISPOSED: dispose 后不再接受新 runTool");
-      // 真实工具调用在 per-agent 观测 context 上生成 effect，effect 树经 bridge 转 span。
       const observedDisposer = ctx.observedContext?.effect(() => () => {}, `tool:${call.name}`);
-      // 与模型工具共用同一受管 registry/context：同一 hooks、wrap、审计、effects/quota、
-      // timeout 与 cleanup；runToolCall 只关掉事件 sink 与消息追加。
       let invoked = false;
       const stop = ctx.pipelineRegistry.registerTool(
         ctx.descriptorFor(
           { name: call.name, execute: () => call.execute() },
           {
             verify: async (toolSignal: AbortSignal | undefined) => {
-              // commit 派发阶段已经完成安全边界检查，不再重复 backend.run。
               if (ctx.dispatchingEmission) return;
               if (isCriticalLayerDegraded(projectCapabilities(ctx.capabilityReports, ctx.securityBackend.capabilities()))) {
                 throw new Error("CRITICAL_LAYER_DEGRADED");
@@ -182,7 +171,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
           }
         )
       );
-      // 先登记调用自己的工具，再捕获 scope：runTool 的本次调用必须命中自己的 descriptor。
       return ctx.withScope(async () => {
       try {
         const result = await ctx.activePipeline.runToolCall({
@@ -256,7 +244,6 @@ export function createAgentApi(ctx: AgentContext): Agent {
     },
     closeAudit: () => ctx.closeAuditSink(),
     createProviderStreamFn(config, fetchImpl) {
-      // 注入 fetch 只能作为底层 transport；无论是否注入，都强制构造受策略约束的 OutboundClient。
       const outbound = config.outbound
         ?? createOutboundClient({
           egress: ctx.egressPolicy,

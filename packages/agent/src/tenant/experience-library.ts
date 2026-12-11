@@ -3,7 +3,6 @@ import type { ExperienceEntry, ExperienceQueryWithTransfer, ExperienceScope, Exp
 import { stableStringify } from "./experience-integrity";
 import { cloneExperienceValue } from "./experience-persistence";
 
-/** T-13 realm 绑定：scope 只属于一个 tenant/domain/mode，principal 不得跨 space。 */
 export function createExperienceScope(input: ExperienceScopeInput): ExperienceScope {
   if (input === null || typeof input !== "object") throw new Error("INVALID_EXPERIENCE_SCOPE");
   for (const field of ["tenant", "domain"] as const) {
@@ -40,7 +39,6 @@ function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   return Object.freeze(value);
 }
 
-/** SE-H10：只读更早任务的经验，cue/lesson/evidence 齐全才可迁移。 */
 export function hasTransferableExperience(entry: ExperienceEntry): boolean {
   return (
     typeof entry.cue === "string" && entry.cue.length > 0 &&
@@ -49,10 +47,6 @@ export function hasTransferableExperience(entry: ExperienceEntry): boolean {
   );
 }
 
-/**
- * 不可变 ExperienceLibrary：条目深冻结、同 id 不可覆写；
- * 每个 domain/mode/tenant 只看到自己的条目，检索覆盖全部历史而非最近一步。
- */
 export function createExperienceLibrary(
   store: ExperienceStore,
   scope: ExperienceScope
@@ -123,7 +117,6 @@ export function createExperienceLibrary(
   };
 }
 
-/** 非马尔可夫检索：按任意历史条件取回，可限定 earlier-only 与仅可迁移条目。 */
 export function retrieveExperience(
   library: ScopedExperienceLibrary,
   criteria: ExperienceQueryWithTransfer

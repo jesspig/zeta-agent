@@ -117,7 +117,6 @@ interface GoogleAdapterConfig {
   readonly provider: string;
 }
 
-/** Google GenerateContent 唯一入口：密钥只走 x-goog-api-key 头，URL 永不携带密钥。 */
 export function createGoogleStreamFn(config: GoogleAdapterConfig, fetchImpl: typeof fetch) {
   return async function* (request: AgentStreamRequest) {
     const startedAt = Date.now();

@@ -8,7 +8,6 @@ export type ConfigResolution =
   | { readonly kind: "configured"; readonly config: OpenAiConfig }
   | { readonly kind: "fallback"; readonly missing: readonly RequiredVar[] };
 
-/** 读取模型配置；缺失任一变量时返回 fallback 并列出缺失项，供 CLI 明确提示。 */
 export function resolveModelConfig(env: NodeJS.ProcessEnv): ConfigResolution {
   const values: Record<RequiredVar, string | undefined> = {
     ZETA_BASE_URL: env.ZETA_BASE_URL,

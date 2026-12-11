@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createAgent, type AgentStreamRequest } from "./facade";
 import { createOpenAiStreamFn } from "./providers/openai";
 
-/** CR-07：abort 必须传播到 provider 的 fetch，中断等待中的网络请求。 */
 describe("T-07 取消传播", () => {
   test("facade 为每次流请求提供 AbortSignal，abort 后传到 fetch", async () => {
     let requestSignal: AbortSignal | undefined;

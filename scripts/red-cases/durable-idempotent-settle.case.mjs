@@ -1,4 +1,3 @@
-/** RED-10： durable journal 非幂等重复副作用——同一 dispatching 意图可被重复 settle 产生多份回执。 */
 import {
   createInMemoryOutboxJournal,
   createPersistentOutbox,

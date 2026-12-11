@@ -3,10 +3,6 @@ import { useTimeline } from "@opentui/solid";
 import { useTheme } from "../theme-context";
 import { SPINNER_FRAME_MS, SPINNER_FRAMES } from "./loader";
 
-/**
- * 输入框内状态行：工作或 Shell 状态时在框内顶行显示转动标记与标签；
- * 空闲普通态渲染零高度，不占用输入框内空间。
- */
 export function EditorBorder(props: {
   readonly status: "idle" | "streaming" | "tool";
   readonly shell?: boolean;

@@ -10,9 +10,7 @@ import {
 export interface ConformanceFactoryOptions {
   readonly sessionId?: string;
   readonly faults?: SessionStoreFaults;
-  /** 独立目的地；后端据此创建另一个存储文件。 */
   readonly destination?: string;
-  /** 跨 writer 竞争用例：分区进程内锁，仅靠文件/库租约裁决唯一写入者。 */
   readonly writerId?: string;
   readonly leaseOwner?: string;
   readonly leaseTtlMs?: number;
@@ -22,9 +20,7 @@ export interface ConformanceFactoryOptions {
 
 export interface ConformanceFactory {
   (options?: ConformanceFactoryOptions): SessionStore;
-  /** 当前用例的独立 clone 目的地。 */
   destination(): string;
-  /** 按后端写入一个坏 frame（坏行/坏 payload），验证失败关闭语义。 */
   seedBadFrame(): void;
 }
 
@@ -43,7 +39,6 @@ function recap(text: string): SemanticRecap {
   };
 }
 
-/** 故障注入：只在第 nth 次调用触发，恢复后写入应能继续。 */
 export function failOnNth<T extends (...args: never[]) => unknown>(fn: T, nth = 1): T {
   let calls = 0;
   return ((...args: Parameters<T>) => {
@@ -53,11 +48,6 @@ export function failOnNth<T extends (...args: never[]) => unknown>(fn: T, nth = 
   }) as T;
 }
 
-/**
- * JSONL 与 SQLite 共同遵守的 SessionStore 契约。
- * 两个后端用同一组用例验证 header/version、append/projection、fork/resume/
- * truncate/clone、租约、两类崩溃窗口、未知结果恢复与并发 append。
- */
 export function runSessionStoreConformance(name: string, factory: ConformanceFactory): void {
   describe(`T-11 ${name} SessionStore conformance`, () => {
     test("header/version 与 append/projection/reopen", async () => {

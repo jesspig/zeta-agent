@@ -5,13 +5,11 @@ import type { PluginContribution } from "./types";
 
 type ByKind<K extends PluginContribution["kind"]> = Extract<PluginContribution, { kind: K }>;
 
-/** 单项贡献注册时的上下文：顺序、隔离域、世代与替换策略。 */
 export interface ContributionContext {
   readonly realm: symbol;
   readonly order: number;
   readonly priority?: number;
   readonly dependsOn?: readonly string[];
-  /** 归属插件名前缀，用于把环失败归因到目标插件。 */
   readonly owner?: string;
   readonly generation: number;
   readonly replaceable: boolean;
@@ -22,7 +20,6 @@ export interface ContributionContext {
   readonly trusted: boolean;
 }
 
-/** 六类贡献各自的执行器；由宿主提供真实实现，而非空占位。 */
 export interface ContributionExecutors {
   tool(item: ByKind<"tool">, ctx: ContributionContext): Disposer;
   hook(item: ByKind<"hook">, ctx: ContributionContext): Disposer;
@@ -51,10 +48,6 @@ export interface ContributionHostOptions {
   readonly generation?: () => number;
 }
 
-/**
- * 把声明式贡献翻译为带精确 disposer 的可逆注册。
- * 宿主只需提供六类真实执行器；撤销按 LIFO，单个 disposer 幂等。
- */
 export function createContributionHost(
   executors: ContributionExecutors,
   options: ContributionHostOptions = {}

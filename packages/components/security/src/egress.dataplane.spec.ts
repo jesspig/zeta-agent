@@ -73,7 +73,6 @@ describe("T-14 IF-12 数据面 egress 不可绕过", () => {
 
     await gateway.fetch("https://api.example.com/v1");
     expect(calls).toEqual(["https://api.example.com/v1"]);
-    // 网关只暴露受策略约束的 fetch，不提供底层 fetch 的逃生口。
     expect(Object.keys(gateway).sort()).toEqual(["assert", "fetch", "policy"]);
     expect(() => assertEgressAllowed(policy, { host: "evil.example", port: 443 })).toThrow("EGRESS_DENIED");
 

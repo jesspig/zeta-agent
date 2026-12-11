@@ -12,15 +12,11 @@ import {
   type HashFn,
 } from "./audit";
 
-/** 端点只描述"连到哪里"，永不包含签名密钥。tcp:host:port（0=随机端口）或 unix:路径。 */
 export type AuditEndpoint = string;
 
 export interface SocketAuditSinkOptions {
   readonly endpoint: AuditEndpoint;
-  /** 客户端认证令牌；只随请求发送，永不进入 endpoint 或产物。 */
-  /** 显式传入或由 AUDIT_CLIENT_TOKEN_ENV 提供；两者都无则拒绝构造。 */
   readonly token?: string;
-  /** 未确认请求的有界上限；超出即计为 drop，不阻塞工具路径。 */
   readonly queueLimit?: number;
   readonly hash?: HashFn;
 }
@@ -34,17 +30,11 @@ export interface SocketFinalizeResult {
 export interface SocketAuditSink extends AuditSink {
   readonly transport: "socket";
   readonly endpoint: AuditEndpoint;
-  /** 连接建立后 resolve；连接失败则 reject。 */
   ready(): Promise<void>;
-  /** daemon 已确认的最后一条 append 序号；未确认时为 -1。 */
   ackedSeq(): number;
-  /** 追加并等待 daemon 的权威 ack（含 seq / hash）；认证或队列满时 reject。 */
   appendAck(record: AuditRecord): Promise<AuditEntry>;
-  /** 等待此前排队的 append 已被 daemon 处理（barrier）。 */
   flush(): Promise<void>;
-  /** 请求 daemon 封存 finalized 标记，密钥不离开 daemon。 */
   finalizeRemote(revision: number, finalized: FinalizedState): Promise<SocketFinalizeResult>;
-  /** 请求 daemon 重新读取落盘链与标记做跨进程校验。 */
   verifyRemote(revision: number): Promise<AuditIntegrityResult>;
   close(): Promise<void>;
 }
@@ -75,10 +65,6 @@ export function parseAuditEndpoint(endpoint: string): Target {
   return { type: "tcp", host: match[1]!, port };
 }
 
-/**
- * 进程外审计写入端：append 只入有界队列并立即返回，连接层在后台把 NDJSON 发给独立 daemon。
- * 本对象没有存储路径也没有签名密钥——落盘文件与 HMAC secret 只属于 daemon 进程。
- */
 export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAuditSink {
   const hash = options.hash ?? defaultHash;
   const queueLimit = options.queueLimit ?? 1024;
@@ -90,7 +76,6 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
 
   const queue: WireRequest[] = [];
   const pending = new Map<string, Pending>();
-  /** 已发往 daemon 但尚未收到 ack 的 append id；id 从表中删除即表示结果已归档。 */
   const unacked = new Map<string, true>();
   const entries: AuditEntry[] = [];
   let writer: Writer | undefined;
@@ -160,7 +145,6 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
     },
     close() {
       writer = undefined;
-      // 非主动关闭时，排队中与未确认的 append 一律计 drop 并标记不确定，绝不静默丢失。
       if (!closed) {
         const queuedAppends = queue.filter((request) => request.kind === "append").length;
         const sentAppends = unacked.size;
@@ -220,7 +204,6 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
     return reply;
   }
 
-  /** 所有 append 都走这里：发出前登记 id，ack/失败时精确归档，避免未确认记录被误判 complete。 */
   function enqueueAppend(record: AuditRecord): { readonly reply: Promise<Record<string, unknown>> | undefined } {
     const { id, reply } = enqueue({ kind: "append", record }, true);
     if (id !== undefined && reply !== undefined) {
@@ -301,7 +284,6 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
     finalized(revision: number): FinalizedState {
       if (!Number.isInteger(revision) || revision < 0) throw new Error("INVALID_REVISION");
       if (revision > entries.length) return "incomplete";
-      // 排队中、已发出未 ack、或连接不确定都不算完整；已显式计 drop 的记录不算静默丢失。
       if (
         uncertain ||
         unacked.size > 0 ||
@@ -337,7 +319,6 @@ export function createSocketAuditSink(options: SocketAuditSinkOptions): SocketAu
       if (closed) return;
       const active = writer;
       if (active !== undefined) {
-        // 先排空队列，再用 ping 作为屏障等待此前 append 的 ack；超时则计 drop，不静默丢失。
         drain();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_resolve, reject) => {

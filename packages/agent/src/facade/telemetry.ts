@@ -13,16 +13,12 @@ import { createDnsGate } from "@zeta-agent/security";
 import type { AgentContext } from "./context";
 import { defaultLoggerOptions } from "./plugin-review";
 
-/** 观测装配：默认无 span；opt-in 后才创建 effect observer、pipeline 与 spool。 */
 export function setupTelemetry(ctx: AgentContext): void {
   const { options } = ctx;
   const logger = createLogger(options.observability ?? defaultLoggerOptions());
   const effectBridge = options.effectBridge ?? createEffectBridge();
-  // T-26：观测服务插件默认禁用（noop 实现就绪）；显式 export 才接真实 sink。
   ctx.observabilityService = undefined;
   const fiberLogger = logger.forFiber("agent");
-  // per-agent observer：仅在显式启用时构造真实 framework context，effect 树经 bridge 转 span。
-  // 默认不注入，保持 useContext() 的基线语义不变。
   const observedContext =
     options.observabilitySpans === true
       ? createContext({ uid: `agent:${logger.runId}`, observer: effectBridge })

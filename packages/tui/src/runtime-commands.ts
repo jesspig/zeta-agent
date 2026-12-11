@@ -8,7 +8,6 @@ import {
 } from "./keymap";
 import type { SlashCommand } from "./slash";
 
-/** 内置斜杠命令目录：根装配与命令面板共用（宿主目录在其后追加去重）。 */
 export const BUILTIN_SLASH_COMMANDS: readonly SlashCommand[] = Object.freeze([
   { name: "help", description: "显示帮助与快捷键" },
   { name: "clear", description: "清空当前会话视图" },
@@ -41,10 +40,6 @@ interface RootKeyHandlerDeps {
   readonly isOverlayOpen: () => boolean;
 }
 
-/**
- * 根级键盘处理：Ctrl+C 双击退出、领导键序列分发、注册表动作与既有应用动作的兼容层。
- * 选择器与命令面板自行处理 Esc，编辑器负责候选关闭与中止运行。
- */
 export function createRootKeyHandler(deps: RootKeyHandlerDeps) {
   let lastCtrlC = 0;
   return (key: KeyEvent): void => {
@@ -136,7 +131,6 @@ export interface ZetaCommandDeps {
   readonly openHelp: () => void;
 }
 
-/** 本仓界面命令注册表（IF-04）：退出、新建会话、模型、主题与帮助，均有默认领导键序列。 */
 export function createZetaCommands(deps: ZetaCommandDeps): CommandRegistry {
   return createCommandRegistry([
     {

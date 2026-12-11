@@ -95,7 +95,6 @@ async function connectIpc(
             try {
               onFrame(JSON.parse(line) as Record<string, unknown>);
             } catch {
-              // 噪声帧忽略。
             }
           }
         },

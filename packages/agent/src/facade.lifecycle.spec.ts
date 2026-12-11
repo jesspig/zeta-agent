@@ -183,7 +183,7 @@ describe("T-06 公共 facade 生命周期", () => {
     await agent.prompt("go");
 
     expect(requests[1]).toEqual(["go", "step-1"]);
-    expect(requests[2]).toEqual(["go", "step-1", "step-2"]); // transcript 历史保留
+    expect(requests[2]).toEqual(["go", "step-1", "step-2"]);
     expect(agent.queueSize("nextStep")).toBe(0);
   });
 

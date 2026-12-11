@@ -21,7 +21,6 @@ async function collect(iter: AsyncIterable<AgentStreamChunk>): Promise<AgentStre
   return out;
 }
 
-/** CR-08：未确认成功终态时不得交付工具调用。 */
 describe("T-08 Responses 流终态门槛", () => {
   test("response.incomplete 终态不交付未完成工具调用", async () => {
     const fake = (async () =>

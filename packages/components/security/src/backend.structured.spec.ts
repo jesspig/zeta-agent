@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createLocalSafeBackend, type LocalSafeBackendOptions } from "./backend.local-safe";
 
-/** T-09：结构化文件事务——validate-all、dry-run、单文件 capability、故障回滚。 */
 describe("T-09 structured apply_patch", () => {
   let root: string;
 
@@ -112,7 +111,7 @@ describe("T-09 structured apply_patch", () => {
 
   test("非常规文件（目录/FIFO 同类）被句柄检查拒绝", async () => {
     const backend = make();
-    const result = await backend.file.read(root); // 目录：非常规文件
+    const result = await backend.file.read(root);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toMatch(/UNSUPPORTED_FILE_TYPE|FILE_OPERATION_FAILED/);
   });
@@ -123,7 +122,6 @@ describe("T-09 structured apply_patch", () => {
       const secret = join(outside, "secret.txt");
       writeFileSync(secret, "TOP-SECRET", "utf8");
       const link = join(root, "link-dir");
-      // Windows 目录联接无需管理员权限；POSIX 用目录符号链接。创建失败即失败，不静默跳过。
       if (process.platform === "win32") {
         const { execFileSync } = await import("node:child_process");
         execFileSync("cmd", ["/c", "mklink", "/J", link, outside], { stdio: "ignore" });

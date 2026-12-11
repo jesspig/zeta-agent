@@ -8,9 +8,6 @@ import {
   validateSeamCatalog,
 } from "./index";
 
-/**
- * T-38 / AC-38：伪 seam 被识别（无 provider/consumer 即失败）；分层配置可导出（CLI 参数另测）。
- */
 
 describe("T-38 seam catalog 校验", () => {
   test("provide/resolve 递增 providers/consumers 计数", () => {
@@ -30,7 +27,6 @@ describe("T-38 seam catalog 校验", () => {
     const problems = validateSeamCatalog();
     expect(problems.some((p) => p.includes(String(phantom.id.description)) && p.includes("SEAM_NO_PROVIDER"))).toBe(true);
     expect(problems.some((p) => p.includes(String(phantom.id.description)) && p.includes("SEAM_NO_CONSUMER"))).toBe(true);
-    // 登记但真正 provide+resolve 的 seam 不出现在问题里
     const real = createSeam<number>("test", "real-" + Date.now(), "real-role");
     const stop = provide(real, 1);
     resolve(real);

@@ -39,7 +39,6 @@ function effortBar(levels: readonly string[], active: string): string {
   return "█".repeat(filled) + "░".repeat(Math.max(0, levels.length - filled));
 }
 
-/** Qoder 风格的模型选择器：搜索 + 分组 + 多列对齐 + 内联思考强度调节。 */
 export function ModelPicker(props: ModelPickerProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
@@ -47,7 +46,6 @@ export function ModelPicker(props: ModelPickerProps) {
   const [cursor, setCursor] = createSignal(0);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [group, setGroup] = createSignal<string>("All");
-  // 档位先暂存，只有确认模型时才提交给宿主；取消或 Esc 不落地。
   const [draftEffort, setDraftEffort] = createSignal<string | undefined>(props.effort);
   const width = createMemo(() => clampWidth(Math.max(MIN_WIDTH, dimensions().width - 4), dimensions().width));
   const height = createMemo(() => clampHeight(MAX_VISIBLE + 3, dimensions().height));
@@ -70,7 +68,6 @@ export function ModelPicker(props: ModelPickerProps) {
 
   const selected = (): RuntimeModelOption | undefined => matches()[cursor()];
 
-  // 打开时把光标放在当前模型上并滚动到可见窗口，否则高亮恒在首行、与实际选中模型不一致。
   let cursorPlaced = false;
   createEffect(() => {
     if (cursorPlaced) return;
@@ -82,7 +79,6 @@ export function ModelPicker(props: ModelPickerProps) {
     }
   });
 
-  // 滚动窗口：保证光标始终可见，列表超出可视行时可上下浏览。
   const visible = createMemo(() => {
     const list = matches();
     const start = Math.min(scrollTop(), Math.max(0, list.length - MAX_VISIBLE));
@@ -98,7 +94,6 @@ export function ModelPicker(props: ModelPickerProps) {
     const size = matches().length;
     const next = Math.min(Math.max(0, cursor() + delta), Math.max(0, size - 1));
     setCursor(next);
-    // 光标越过可视窗口底部/顶部时滚动。
     const top = scrollTop();
     if (next < top) setScrollTop(next);
     else if (next >= top + MAX_VISIBLE) setScrollTop(next - MAX_VISIBLE + 1);
@@ -159,7 +154,6 @@ export function ModelPicker(props: ModelPickerProps) {
       key.stopPropagation();
       const model = selected();
       if (model !== undefined) {
-        // 确认时一并提交暂存的档位；模型不支持档位时不提交。
         const draft = draftEffort();
         if (draft !== undefined && (model.effort ?? []).includes(draft)) props.onEffort(draft);
         props.onSelect(model.value);

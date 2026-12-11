@@ -6,7 +6,6 @@ import { anchor, green, red } from "./common.mjs";
 const EVIDENCE =
   "packages/deploy/src/daemon.ts（租约续期/readiness/HTTP 探针/TLS 传输门禁）、packages/deploy/src/control-lease.ts（续租状态机）";
 
-// 明确的测试占位 token（非真实凭据）：满足 MIN_CONTROL_TOKEN_CHARS，避免弱 token 规则掩盖真实探测目标。
 const TEST_TOKEN = `red12-${"probe-token".repeat(3)}-placeholder`;
 
 function runtime(ready) {
@@ -36,7 +35,6 @@ async function rpc(daemon, id) {
   return { status: response.status, body: await response.json() };
 }
 
-/** RED-12：daemon 租约/探针/TLS 三类关键失败的反例；只用 loopback 与假时钟，不访问外网。 */
 export default {
   expected: "green",
   id: "RED-12-daemon-lease-probe-tls",

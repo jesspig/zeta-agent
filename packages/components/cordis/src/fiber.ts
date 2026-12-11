@@ -29,7 +29,6 @@ export class FiberSystem {
     this.guardTimeoutMs = options.guardTimeoutMs ?? DEFAULT_GUARD_TIMEOUT_MS;
   }
 
-  /** guard 有界超时：记录结构化诊断并显式记错，交由 drain 汇总上报。 */
   recordGuardTimeout(diagnostic: GuardTimeoutDiagnostic, error: Error): void {
     this.diagnostics.push(diagnostic);
     this.failures.push(error);
@@ -100,7 +99,6 @@ export class FiberSystem {
     return this.latestBindings.get(realm)?.get(key.symbol)?.rootImpl;
   }
 
-  /** 可观察的按 realm/键绑定序号；同值重新 provide 也会递增。 */
   revisionOf(key: CoeffectKey<any>, realm: symbol): number {
     return this.revisions.get(realm)?.get(key.symbol) ?? 0;
   }
@@ -109,10 +107,6 @@ export class FiberSystem {
     this.latestBindings.get(realm)?.delete(key.symbol);
   }
 
-  /**
-   * 回收一个 realm 的 provider/订阅登记。fiber 的卸载由 fiber.remove 负责，
-   * 这里只清掉 realm 索引，使 realm churn 不残留可解析的 binding。
-   */
   disposeRealm(realm: symbol): void {
     this.bindings.delete(realm);
     this.latestBindings.delete(realm);

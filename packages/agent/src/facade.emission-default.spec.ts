@@ -12,15 +12,10 @@ interface EmissionDefaultHarness {
   readonly agent: ReturnType<typeof createAgent>;
   readonly executions: () => number;
   readonly executed: () => readonly Call[];
-  /** probe 工具的 after 钩子在批次内观察到的 write 执行次数（commit 前应为 0）。 */
   readonly observedDuringBatch: () => readonly number[];
   readonly toolResults: () => readonly AgentMessage[];
 }
 
-/**
- * 首回合发出给定的 tool_call 批次，次回合文本收束；
- * 工具注册表拿到的是 facade 默认发射策略，不注入 durableEffects / emissionTools。
- */
 function emissionDefaultHarness(options: {
   readonly calls: readonly Call[];
   readonly emissionPolicy?: "withhold" | "direct";
@@ -64,7 +59,6 @@ function emissionDefaultHarness(options: {
       },
     } as never);
   }
-  // probe 是非发射工具：它的 after 钩子在 commit 之前运行，可观测批次内是否已有真实副作用。
   agent.api.registerTool({
     name: "probe",
     description: "probe",
@@ -84,7 +78,6 @@ function emissionDefaultHarness(options: {
   };
 }
 
-/** 默认发射工具现在走 ASK：测试宿主显式提供审批通道，验证批准后才派发。 */
 const approval: ApprovalChannel = {
   async request(request) {
     return { requestId: request.requestId, replyId: `reply-${request.requestId}`, state: "allowed-once" };
@@ -102,15 +95,12 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
       approvalChannel: approval,
     });
 
-    // prompt 之前：既没有 enqueue 引起的执行，也没有回执。
     expect(harness.executions()).toBe(0);
     expect(harness.agent.emissionReceipts()).toHaveLength(0);
 
     await harness.agent.prompt("go");
 
-    // probe 的 after 钩子在批次内触发时 write 尚未执行（commit 还没发生）。
     expect(harness.observedDuringBatch()).toEqual([0]);
-    // commit 后真实执行恰好一次，回执恰好一条。
     expect(harness.executions()).toBe(1);
     expect(harness.executed()).toEqual([{ name: "write", args }]);
     const receipts = harness.agent.emissionReceipts();
@@ -118,7 +108,6 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
     expect(receipts[0]?.kind).toBe("write");
     expect(receipts[0]?.ok).toBe(true);
     expect(receipts[0]?.key).toMatch(/^write:/);
-    // 对外仍呈现真实执行结果，既有工具的返回契约不回归。
     const writeResult = harness.toolResults().find((message) => message.toolName === "write");
     expect(writeResult?.content).toEqual({ ok: true, tool: "write", args });
   });
@@ -136,7 +125,6 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
 
     await harness.agent.prompt("go");
 
-    // 三条调用、两个不同的 (kind,key) → 只执行并派发两次。
     expect(harness.executions()).toBe(2);
     expect(harness.executed().map((item) => item.args.path)).toEqual([
       "/tmp/default-emission-same.txt",
@@ -160,7 +148,6 @@ describe("T-08 发射工具默认 withhold（AC-11）", () => {
 
     await harness.agent.prompt("go");
 
-    // 两条重复调用都立即执行（direct 下不去重），probe 的 after 钩子看到 write 已执行两次。
     expect(harness.executions()).toBe(2);
     expect(harness.observedDuringBatch()).toEqual([2]);
     expect(harness.agent.emissionReceipts()).toHaveLength(0);

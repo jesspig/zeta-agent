@@ -63,7 +63,6 @@ async function collect(
   return out;
 }
 
-/** 子序列模糊分：与界面层同口径的简单打分（CLI 层自带实现，不依赖界面内部模块）。 */
 function scorePath(query: string, candidate: string): number {
   const q = query.toLowerCase();
   const c = candidate.toLowerCase();
@@ -80,10 +79,6 @@ function scorePath(query: string, candidate: string): number {
   return score;
 }
 
-/**
- * 工作区文件搜索（IF-05 的 CLI 默认实现）：首次查询时遍历并缓存，跳过构建产物目录
- * 与根 .gitignore 的简单名模式；按模糊分排序后返回前 24 条相对路径候选。
- */
 export function createFileSearch(root: string): FileSearchFn {
   let cache: Promise<readonly FileCandidate[]> | undefined;
   const all = async () => {

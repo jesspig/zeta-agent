@@ -45,7 +45,6 @@ describe("T-16 tool pipeline, monotonic guard and forced output", () => {
     const immune: PermissionVerdict = { behavior: "DENY", bypassImmune: true };
     const normal: PermissionVerdict = { behavior: "DENY" };
     expect(guard.evaluate([immune], { bypass: true }).behavior).toBe("DENY");
-    // T-23/AC-23：旧实现 bypass 可跳过非免疫 DENY（提权漏洞），收紧后一律 DENY。
     expect(guard.evaluate([normal], { bypass: true }).behavior).toBe("DENY");
     expect(guard.evaluate([immune, { behavior: "ALLOW" }], { bypass: true }).behavior).toBe("DENY");
     expect(guard.evaluate([normal, { behavior: "ALLOW" }], { bypass: true }).behavior).toBe("DENY");

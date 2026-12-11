@@ -168,8 +168,6 @@ describe("framework facade 运行时", () => {
     expect(ctx.get(cap)).toBe("secret");
 
     revoke();
-    // STORE 已恢复为空；只能由 production 写入的 node.committed 提供 Impl，
-    // 其 check 因 provider 撤销返回 false → CAPABILITY_EXPIRED（而非 INACTIVE_ACCESS）。
     expect(() => ctx.get(cap)).toThrow("CAPABILITY_EXPIRED");
     await ctx.dispose();
   });

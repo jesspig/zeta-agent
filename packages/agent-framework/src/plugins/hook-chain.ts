@@ -2,14 +2,12 @@ import type { Disposer } from "@zeta-agent/framework";
 
 export type HookDispatchMode = "serial" | "parallel";
 
-/** 归一化后的 hook 失败记录：任意抛出值统一为 Error，便于上报为 isError 事件。 */
 export interface HookFailure {
   readonly index: number;
   readonly name: string;
   readonly error: Error;
 }
 
-/** 依赖图环失败：只让环内条目 FAILED，链上其他条目继续参与排序与执行。 */
 export interface HookCycleFailure {
   readonly chain: string;
   readonly name: string;
@@ -17,12 +15,10 @@ export interface HookCycleFailure {
 }
 
 export interface HookAddOptions {
-  /** 必须先于本 hook 执行的条目名；参与拓扑排序与环检测。 */
   readonly dependsOn?: readonly string[];
 }
 
 export interface HookRunOptions {
-  /** 反向执行（wrap 的 after 阶段）；不改变排序结果，只反转遍历顺序。 */
   readonly reverse?: boolean;
 }
 
@@ -30,7 +26,6 @@ export interface HookChainOptions {
   readonly mode?: HookDispatchMode;
   readonly defaultPriority?: number;
   readonly onError?: (failure: HookFailure) => void;
-  /** true：归一化后继续向上传播；false（默认）：以安全回退值继续链条。 */
   readonly rethrow?: boolean;
   readonly name?: string;
 }
@@ -64,12 +59,6 @@ interface ResolvedGraph<I> {
   readonly cycles: readonly HookCycleFailure[];
 }
 
-/**
- * 有序 hook 链：priority 升序、同值按注册序，dependsOn 参与拓扑排序；
- * 环内条目被隔离为 FAILED（HOOK_CYCLE），其他条目照常执行。
- * add 返回幂等 disposer，disposeAll 按 LIFO 撤销。
- * 串行逐一 await 并折叠返回值（undefined 保持当前值）；并行用 Promise.allSettled 收集。
- */
 export class HookChain<I = unknown> {
   private readonly entries: HookEntry<I>[] = [];
   private readonly modeValue: HookDispatchMode;
@@ -112,12 +101,10 @@ export class HookChain<I = unknown> {
     return [...this.failures];
   }
 
-  /** 当前依赖图中的环；每个环只标记环内条目，不影响其他 hook。 */
   get cycles(): readonly HookCycleFailure[] {
     return this.resolveGraph().cycles;
   }
 
-  /** 因环被隔离的条目（status=FAILED，failureReason=HOOK_CYCLE）。 */
   get failedEntries(): readonly HookEntry<I>[] {
     return this.resolveGraph().failed;
   }
@@ -148,7 +135,6 @@ export class HookChain<I = unknown> {
     };
   }
 
-  /** 通过拓扑排序后的活跃条目快照；排除环内 FAILED 条目。 */
   snapshot(): readonly HookEntry<I>[] {
     return this.resolveGraph().ordered;
   }
@@ -157,10 +143,6 @@ export class HookChain<I = unknown> {
     return this.runWith(this.snapshot(), input, signal, options);
   }
 
-  /**
-   * 对已捕获的条目快照执行：在途调用持有旧条目引用，期间链上注册变化不影响本次执行。
-   * 失败记录仍写回活链，保持可观察性不变。
-   */
   async runWith(
     snapshot: readonly HookEntry<I>[],
     input: I,
@@ -173,7 +155,6 @@ export class HookChain<I = unknown> {
     return this.runSerial(ordered, input, signal);
   }
 
-  /** 逐条目执行并把结果交给 visit；用于 converter 这类需要逐项发射的 hook。 */
   async runEach(
     input: I,
     signal: AbortSignal | undefined,
@@ -283,7 +264,6 @@ export class HookChain<I = unknown> {
         if (remaining === 0) ready.push(child);
       }
     }
-    // 防御：若仍有未出队条目（异常图），只隔离它们，不拖垮已排序条目。
     for (const entry of active) {
       if (!ordered.includes(entry)) failedNames.add(entry.name);
     }

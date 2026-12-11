@@ -24,7 +24,6 @@ describe("T-05 主题增强", () => {
     const darkAccent = registry.theme("dark").color("accent");
     registry.define("custom", { colors: { accent: "#123456" } });
     expect(registry.theme("custom").color("accent")).toBe("#123456");
-    // 未定义的 token 回退 dark 基础色，而不是 undefined。
     expect(registry.theme("custom").color("info")).toBe(registry.theme("dark").color("info"));
     expect(darkAccent).not.toBe("#123456");
   });
@@ -57,7 +56,6 @@ describe("T-05 主题增强", () => {
 
   test("主题文件 100ms 防抖热重载：默认 100ms，合并连续通知后单次触发", async () => {
     let triggers = 0;
-    // 显式传入 20ms 仅用于加速测试；生产默认值为 100ms。
     const reloader = createDebouncedThemeReloader(() => { triggers += 1; }, 20);
     reloader.notify();
     reloader.notify();

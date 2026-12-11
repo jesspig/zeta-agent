@@ -17,7 +17,6 @@ export interface ModeOptions {
   readonly lines?: readonly string[];
   readonly output?: (line: string) => void;
   readonly tty?: boolean;
-  /** 统一 session/control/event 协议；四种模式都经它访问运行时。 */
   readonly protocol?: RuntimeProtocol;
 }
 
@@ -52,7 +51,6 @@ export function decodeRpcFrame(line: string): Record<string, unknown> {
   return parsed;
 }
 
-/** 结构化运行错误码到 JSON-RPC 数值码的投影；不读取任何消息文本。 */
 const RUN_ERROR_RPC_CODES: Readonly<Record<AgentRunErrorCode, number>> = {
   [AGENT_ERROR_CODES.PROVIDER_FAILED]: -32010,
   [AGENT_ERROR_CODES.TOOL_FAILED]: -32011,

@@ -1,12 +1,3 @@
-/**
- * T-24：12 target 的「构建矩阵」与「运行矩阵」分开记录。
- *
- * - 构建矩阵只证明 cross-build/static 产物可复现（manifest + 完整 embedded bytes + SHA-256），
- *   永远不写 native，也不把静态校验写成运行通过。
- * - 运行矩阵区分真实宿主执行（native/pass）与无原生 runner 时的高保真仿真（emulated）。
- *   emulated 只重放与启动相同的真实字节校验路径，不执行目标机器码，状态恒为 emulated，
- *   绝不写成 pass/native；无产物则 skipped。
- */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -42,7 +33,6 @@ export interface TargetBuildEvidence {
   readonly baseline: boolean;
   readonly assets: readonly string[];
   readonly status: "pass" | "skipped" | "fail";
-  /** 构建矩阵永不声明 native 运行。 */
   readonly native: false;
   readonly artifactVerified: boolean;
   readonly digest: string | null;
@@ -66,7 +56,6 @@ export interface TargetRunEvidence {
   readonly status: "pass" | "emulated" | "skipped" | "fail";
   readonly checks: readonly RunCheck[];
   readonly digest: string | null;
-  /** native:spawn / emulated:artifact-bytes / none:artifact-missing */
   readonly proof: string;
   readonly detail: string;
 }
@@ -95,7 +84,6 @@ export interface TargetEvidenceDeps {
   readonly host?: string;
   readonly loadArtifact?: (target: string) => LoadedArtifact | undefined;
   readonly runNative?: (target: string, artifact: LoadedArtifact, plan: LocalBuildPlan) => NativeRunResult;
-  /** 无原生产物时的高保真仿真来源；传 false 关闭回退（用于验证 skipped 语义）。 */
   readonly emulationSource?: ((target: string) => LoadedArtifact) | false;
   readonly now?: () => string;
 }
@@ -108,10 +96,6 @@ const SOURCE_MODE_ASSETS = [
   { id: "config-schema", path: "schema/config.zetaasset" },
 ] as const;
 
-/**
- * 无目标产物时的仿真来源：仓库内真实源码模式 embedded bytes（非合成 marker）。
- * 只用于仿真启动门禁，不声明为该 target 的真实构建产物或 native 运行。
- */
 export function loadSourceModeArtifact(target: string): LoadedArtifact {
   const plan = buildPlanFor(target);
   const assetsRoot = join(repoRoot, "apps/zeta-cli/assets");
@@ -139,7 +123,6 @@ export function loadSourceModeArtifact(target: string): LoadedArtifact {
   return { target, manifest, embedded };
 }
 
-/** 从 dist/local/<target> 读取真实产物；资源优先取目标目录，其次取源码资产目录。 */
 export function loadLocalArtifact(target: string): LoadedArtifact | undefined {
   const plan = buildPlanFor(target);
   const dir = join(repoRoot, "dist/local", target);
@@ -163,7 +146,6 @@ export function loadLocalArtifact(target: string): LoadedArtifact | undefined {
   return { target, manifest, ...(binary === undefined ? {} : { binary }), embedded };
 }
 
-/** 宿主 target 的真实可执行启动探针：--version + --capabilities，均为真实子进程。 */
 export function runLocalNative(target: string, _artifact: LoadedArtifact, plan: LocalBuildPlan): NativeRunResult {
   const binary = join(repoRoot, "dist/local", target, plan.binaryName);
   const version = spawnSync(binary, ["--version"], { encoding: "utf8", shell: false, timeout: 30_000 });
@@ -190,10 +172,6 @@ export interface EmulationOptions {
   readonly binary?: Uint8Array;
 }
 
-/**
- * 无原生 runner 组合的高保真仿真：重放真实启动门禁的全部字节校验，
- * 只输出 emulated 状态；不执行目标机器码、不产生任何 native/pass 声明。
- */
 export function emulateStartupFromArtifact(
   manifest: ArtifactManifest,
   embedded: Readonly<Record<string, Uint8Array>>,

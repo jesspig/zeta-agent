@@ -10,7 +10,6 @@ const MODELS: readonly RuntimeModelOption[] = [
   { value: "m2", name: "M2", effort: [], group: "g" },
 ];
 
-/** CR-12：调整档位后取消不应改变宿主的思考强度。 */
 test("取消选择不提交暂存的推理档位", async () => {
   const [effort, setEffort] = createSignal<string | undefined>("medium");
   let cancelled = 0;
@@ -33,7 +32,6 @@ test("取消选择不提交暂存的推理档位", async () => {
     await setup.renderOnce();
     setup.mockInput.pressArrow("right");
     await setup.waitForFrame((f) => f.includes("High"));
-    // 取消（Esc）不应落地档位
     await setup.mockInput.pressKeys(["\x1b"], 60);
     await setup.waitForFrame(() => cancelled === 1);
     expect(cancelled).toBe(1);

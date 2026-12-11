@@ -3,7 +3,6 @@ import { createInbox } from "./inbox";
 import { runLoop, type LoopRuntime, type ToolResult } from "./loop";
 import { createEventStream, type AgentEvent } from "./agent";
 
-/** CR-17：完成通知按完成顺序，transcript 按 assistant 声明顺序。 */
 describe("T-16 工具完成顺序与 transcript 顺序解耦", () => {
   test("results 反序时消息提交仍按 toolCalls 声明顺序", async () => {
     const inbox = createInbox();
@@ -35,7 +34,7 @@ describe("T-16 工具完成顺序与 transcript 顺序解耦", () => {
     const transcriptContents = events
       .filter((e) => e.type === "message_end" && e.message.role === "toolResult")
       .map((e) => String((e as { message: { content: unknown } }).message.content));
-    expect(endIds).toEqual(["c2", "c1"]); // 完成顺序
-    expect(transcriptContents).toEqual(["first", "second"]); // 声明顺序（c1->first, c2->second）
+    expect(endIds).toEqual(["c2", "c1"]);
+    expect(transcriptContents).toEqual(["first", "second"]);
   });
 });

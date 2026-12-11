@@ -1,6 +1,3 @@
-/**
- * T-27 A30：核对 remote 是否具备 wire-level gRPC（proto + server/client 桩 + 依赖）。
- */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

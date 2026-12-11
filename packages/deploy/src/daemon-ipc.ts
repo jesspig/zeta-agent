@@ -24,7 +24,6 @@ interface IpcGateway {
   clear(): void;
 }
 
-/** IPC 帧解析、字节计数、鉴权失败与连接上限的状态都封闭在本模块。 */
 export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
   const { verifier, generation, owner, maxClients, maxAuthFailures, maxBufferBytes } = options;
   const clients = new Map<IpcSocket, IpcClient>();
@@ -33,7 +32,6 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
     try {
       socket.write(`${JSON.stringify(frame)}\n`);
     } catch {
-      // 对端可能已消失；心跳扫描负责清理。
     }
   }
 
@@ -42,7 +40,6 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
     try {
       socket.end();
     } catch {
-      // 已断开。
     }
   }
 
@@ -110,7 +107,6 @@ export function createIpcGateway(options: IpcGatewayOptions): IpcGateway {
           try {
             socket.end();
           } catch {
-            // 已断开。
           }
           return;
         }

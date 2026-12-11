@@ -1,9 +1,4 @@
 #!/usr/bin/env bun
-// 结构门：零调用导出棘轮。
-// 判据：非测试源文件里 export 的符号，若在全仓库除「定义文件」与「纯 barrel 文件」外零引用，
-// 且所在文件不在公开面内，则视为零调用导出。基线 scripts/dead-export-baseline.json 记录存量，只允许减少。
-// 公开面：package.json 的 exports/main/bin 入口，以及从入口经 export * 可达的文件；其中的导出属对外接口。
-// 说明：动态 import、字符串反射引用无法静态识别；已知例外在 export-allowlist.json 登记。
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,15 +41,13 @@ const customBaseline = baselineIndex >= 0 ? args[baselineIndex + 1] : undefined;
 const target = customBaseline === undefined ? baselinePath : resolve(root, customBaseline);
 
 let allowlist = { symbols: {} };
-try { allowlist = JSON.parse(readFileSync(allowlistPath, "utf8")); } catch { /* 无白名单则视为空 */ }
+try { allowlist = JSON.parse(readFileSync(allowlistPath, "utf8")); } catch { }
 const allowed = new Set(Object.keys(allowlist.symbols ?? {}));
 
 const sources = walk(join(root, "packages")).concat(walk(join(root, "apps")), walk(join(root, "scripts")));
 const files = sources.filter((f) => !IS_TEST.test(f));
 const contents = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
 
-// 公开面判定：package.json 的 exports/main/bin 入口，以及从入口经 export * 可达的文件。
-// 这些文件里的导出即使仓库内无人按名引用，也是对外接口，不能按「零调用」删除。
 const workspacePackages = new Map();
 function manifestPaths() {
   const found = [];
@@ -110,7 +103,6 @@ function resolveTarget(fromFile, specifier) {
   return manifest.exportTargets.get("." + subpath);
 }
 
-// 从 package 入口沿 export * 求可达集；只沿 re-export 走，普通 import 不算公开。
 const EXPORT_STAR_RE = /\bexport\s+\*\s+from\s+["']([^"']+)["']/g;
 const publicFiles = new Set();
 const pending = [...workspacePackages.values()].flatMap((manifest) => manifest.entries);

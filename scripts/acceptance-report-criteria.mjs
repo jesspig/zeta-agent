@@ -1,11 +1,3 @@
-/**
- * T-01 验收报告 v2（zeta-acceptance/2）。
- *
- * 报告只从本次运行的命令日志与退出码渲染：每项命令的原始输出落盘并记录 sha256，
- * Markdown 由同一份 JSON 生成，禁止合并历史报告或手工改判 pass。
- * 运行：bun scripts/acceptance-report.mjs [Axx ...] [--baseline=<sha>] [--ci-evidence=<path>] [--run-id=<id>]
- * 骨架：bun scripts/acceptance-report.mjs --skeleton（只出结构与判据清单，不执行命令）
- */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -109,11 +101,6 @@ export const ITEM_IDS = ITEMS.map((item) => item.id);
 export const ACCEPTANCE_MAP_PATH = ".handoff/evidence/T-10/acceptance-map.json";
 const SPEC_ACC_PATH = ".handoff/spec/03-acceptance.md";
 
-/**
- * AC→用例映射校验（T-10）：49 条唯一；mapped 条目的仓库内测试锚点必须可读。
- * 本地锚点是规划宿主产物，缺席记 warning 不算失败；
- * 仓库内锚点缺席即失败（fail-closed）。
- */
 export function validateAcceptanceMap(root = ROOT, readBytes = (p) => readFileSync(p), anchorRoot = root) {
   const mapPath = resolve(root, ACCEPTANCE_MAP_PATH);
   if (!existsSync(mapPath)) throw new Error(`ACCEPTANCE_MAP_MISSING: ${ACCEPTANCE_MAP_PATH}`);

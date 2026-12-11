@@ -5,9 +5,6 @@ import {
   redactSensitive,
 } from "./redactor-plugin";
 
-/**
- * T-28 / AC-28：默认路径无明文凭证；覆盖规则需显式声明。
- */
 
 describe("T-28 默认脱敏与 RedactorPlugin", () => {
   test("默认规则集覆盖六类关键词 + sk- 密钥 + Bearer", () => {
@@ -35,7 +32,6 @@ describe("T-28 默认脱敏与 RedactorPlugin", () => {
     expect(plugin.rules.length).toBe(DEFAULT_REDACT_RULES.length + 1);
     expect(plugin.redact("apiKey=abc123secret CUSTOM")).toContain("<redacted>");
     expect(plugin.redact("apiKey=abc123secret CUSTOM")).toContain("<custom>");
-    // 无 extraRules 的插件仍带全部默认规则（不是空集）。
     expect(createRedactorPlugin().rules.length).toBe(DEFAULT_REDACT_RULES.length);
   });
 
@@ -54,7 +50,6 @@ describe("T-28 默认脱敏与 RedactorPlugin", () => {
     stop();
     expect(events).toHaveLength(0);
     expect(logs).toHaveLength(0);
-    // 撤销后默认脱敏能力仍在（只是不再挂在总线上）。
     expect(plugin.redact("password=hunter2")).not.toContain("hunter2");
   });
 
@@ -73,7 +68,6 @@ describe("T-28 默认脱敏与 RedactorPlugin", () => {
     expect(() => plugin.assertNoCredentialInLabels({ apiKey: "abc" })).toThrow(/CREDENTIAL_IN_LABEL/);
     expect(() => plugin.assertNoCredentialInLabels({ token: "abc" })).toThrow(/CREDENTIAL_IN_LABEL/);
     expect(() => plugin.assertNoCredentialInLabels({ trace: "sk-abcdefghijklmnopqrstuvwxyz" })).toThrow(/CREDENTIAL_IN_LABEL/);
-    // 域名可作为普通 label（不是凭证）。
     expect(() => plugin.assertNoCredentialInLabels({ domain: "api.example.com" })).not.toThrow();
   });
 });

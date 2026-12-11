@@ -1,6 +1,3 @@
-/**
- * T-26 质量门报告模型与去伪扫描。纯函数：所有 I/O 由 scripts/gate-*.mjs 在系统边界完成。
- */
 
 type GateStatus = "pass" | "fail" | "skipped" | "unverified";
 type GateCategory =
@@ -12,7 +9,6 @@ type GateCategory =
   | "supply-chain"
   | "authenticity"
   | "pty";
-/** local 门必须在当前机器通过；cross-platform/network 门可如实标记 skipped 或 unverified。 */
 type GateScope = "local" | "cross-platform" | "network";
 
 interface GateEvidence {
@@ -88,7 +84,6 @@ export function summarizeReport(report: QualityReport): GateSummary {
   return { total: report.gates.length, pass, fail, skipped, unverified, byCategory };
 }
 
-/** 失败门一律拒绝；本地门未明确 pass 也拒绝，避免 skipped 掩盖回归。 */
 export function assertReportAcceptable(report: QualityReport): void {
   for (const item of report.gates) {
     if (item.status === "fail") throw new Error(`GATE_FAILED: ${item.id}: ${item.detail}`);
@@ -146,12 +141,7 @@ interface AuthenticityScan {
 }
 
 interface AuthenticityBaseline extends Omit<AuthenticityScan, "emptyAssertionFiles"> {
-  /**
-   * 空断言文件数（T-08）：可选——显式声明才启用零容忍门（基线 0 且当前 0 才通过）；
-   * 未声明时向后兼容旧基线（旧基线只约定其他计数）。
-   */
   readonly emptyAssertionFiles?: number;
-  /** fakeTimer 文件数的棘轮上限；超过即 fail（T-08）。 */
   readonly fakeTimerFilesMax?: number;
 }
 
@@ -163,18 +153,11 @@ const FAULT_INJECTION =
 const MOCK = /\bmock\s*\(/;
 const EXPECT = /\bexpect\s*\(/;
 const FAKE_TIMER = /\b(?:setSystemTime|useFakeTimers)\s*\(/;
-/** 空断言：对字面量断言字面量（expect(1).toBe(1) / expect("x").toBe("x") 等），不具备验证力。 */
 const EMPTY_ASSERTION =
   /\bexpect\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)\s*\.\s*toBe\s*\(\s*(?:"[^"]*"|'[^']*'|\d+(?:\.\d+)?|true|false|null|undefined)\s*\)/;
-/** 变量自证：expect(x).toBe(x) / expect(a.b).toEqual(a.b) 同样无验证力。 */
 const SELF_ASSERTION =
   /\bexpect\s*\(\s*([A-Za-z_$][\w$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/;
 
-/**
- * 去除注释与字符串/模板字面量内容，避免把夹具字符串中的示例代码当作真实标记（T-08）。
- * 正则字面量体不做特殊处理；其内部引号至多把本行剩余部分误判为字符串，
- * 只会让匹配数偏少（安全方向：空断言门在计数 > 0 时才 fail）。
- */
 export function stripCommentsAndLiterals(source: string): string {
   let out = "";
   let mode: "code" | "line" | "block" | "single" | "double" | "template" = "code";
@@ -219,7 +202,6 @@ export function stripCommentsAndLiterals(source: string): string {
       i += 1;
       continue;
     }
-    // mode === "template"
     if (ch === "`") { mode = "code"; i += 1; continue; }
     if (ch === "$" && next === "{") {
       templateStack.push("template");
@@ -235,7 +217,6 @@ export function stripCommentsAndLiterals(source: string): string {
 }
 
 
-/** 对测试源码文本做静态去伪扫描；不执行测试，仅统计可核查的真实性标记。 */
 export function scanAuthenticity(sources: readonly TestSource[]): AuthenticityScan {
   const result = {
     files: sources.length,
@@ -261,7 +242,6 @@ export function scanAuthenticity(sources: readonly TestSource[]): AuthenticitySc
   return result;
 }
 
-/** 棘轮：所有正向标记只允许不低于基线；mock-only 与空断言必须为零；fakeTimer 不得超过上限。 */
 export function assertAuthenticityBaseline(
   current: AuthenticityScan,
   baseline: AuthenticityBaseline
@@ -284,7 +264,6 @@ export function assertAuthenticityBaseline(
       `MOCK_ONLY: 基线 ${baseline.mockOnlyFiles} / 当前 ${current.mockOnlyFiles} 个无断言的 mock-only 测试文件`
     );
   }
-  // 空断言为零容忍门：基线显式声明该字段时启用（旧基线对象不声明则不启用，保持向后兼容）
   if (baseline.emptyAssertionFiles !== undefined && (baseline.emptyAssertionFiles !== 0 || current.emptyAssertionFiles !== 0)) {
     throw new Error(
       `EMPTY_ASSERTION: 基线 ${baseline.emptyAssertionFiles} / 当前 ${current.emptyAssertionFiles} 个含字面量对字面量或变量自证空断言的测试文件`
@@ -314,7 +293,6 @@ interface Sbom {
   readonly components: readonly SbomComponent[];
 }
 
-/** 从 bun.lock 的真实 packages 表生成 SBOM；缺 integrity 的条目视为供应链门失败。 */
 function parseLockfile(lockText: string): unknown {
   let output = "";
   let inString = false;
@@ -400,7 +378,6 @@ interface ReleaseAgeResult {
   readonly minDays: number;
 }
 
-/** 发布时间不可得时只计入 skipped，绝不当作已通过。 */
 export function checkReleaseAges(
   inputs: readonly ReleaseAgeInput[],
   now: Date,

@@ -12,7 +12,6 @@ function lastErrorMessage(chunks: readonly AgentStreamChunk[]): string {
   return typeof last === "object" && last.type === "error" ? last.error.message : "";
 }
 
-/** CR-28：上游错误原文不得进入会话可见文本。 */
 describe("T-27 错误原文降级", () => {
   test("流内 error 事件的 message 不进入会话终态", async () => {
     const fake = (async () => sse([

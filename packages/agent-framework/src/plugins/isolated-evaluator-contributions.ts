@@ -68,7 +68,6 @@ export function makeReport(
   };
 }
 
-/** 序列化的贡献只在宿主做数据翻译；可执行项被替换为受限 IPC 代理。 */
 export function translateContribution(item: SerializedContribution, invoke: InvokePort): PluginContribution {
   const meta = metaOf(item);
   switch (item.kind) {

@@ -2,7 +2,6 @@ import type { Disposer, Effect, EffectMeta, EffectObserver } from "./types";
 
 let activeEffectObserver: EffectObserver | undefined;
 
-/** 兼容全局安装入口；生产 Context 应通过 constructor observer 注入。 */
 export function setActiveEffectObserver(observer: EffectObserver | null): Disposer {
   const previous = activeEffectObserver;
   activeEffectObserver = observer ?? undefined;
@@ -16,7 +15,6 @@ function emitEffect(observer: EffectObserver | undefined, meta: EffectMeta): voi
   try {
     observer.emit(meta);
   } catch {
-    // 观测是旁路，handler 失败不得改变 effect 生命周期。
   }
 }
 
@@ -32,7 +30,6 @@ export interface EffectHost {
 
 export const NOOP: Disposer = () => {};
 
-/** 所有逆均尝试；单 effect 内保持传入顺序，从而与前插组合构成 LIFO。 */
 export function composeDispose(...disposers: readonly Disposer[]): Disposer {
   return async () => {
     const errors: unknown[] = [];
@@ -67,7 +64,6 @@ export async function* toIterator(effect: Effect): AsyncIterableIterator<Dispose
   }
 }
 
-/** exact disposer 身份：只组合调用方 yield 出来的那个 disposer。 */
 export async function execute(effect: Effect, guard: () => boolean): Promise<Disposer> {
   const iterator = toIterator(effect);
   let inverse: Disposer = NOOP;
@@ -119,7 +115,6 @@ export function createEffectHost(uid: string, observer?: EffectObserver): Effect
   return host;
 }
 
-/** armed 一次性：首次 dispose 同时中断在途迭代并回收已 yield 的逆。 */
 export function effect(
   ctx: EffectHost,
   callback: (ctx: EffectHost) => Effect,
@@ -157,7 +152,6 @@ export function effect(
   return dispose;
 }
 
-/** fiber 级：逆序启动全部顶层逆并并发执行，全部尝试后聚合错误。 */
 export async function unloadHost(ctx: EffectHost): Promise<void> {
   const pending = [...ctx.effects].reverse();
   (ctx.effects as Disposer[]).length = 0;

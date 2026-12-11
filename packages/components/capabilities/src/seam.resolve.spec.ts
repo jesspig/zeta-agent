@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createSeam, provide, resolve, resolveOptional } from "./index";
 
-/** 补审 CR-S01：必需 resolve 缺失时应明确失败，可选查询返回 undefined。 */
 describe("T-42 Seam 缺失 provider", () => {
   test("已提供时 resolve 与 resolveOptional 都返回值", () => {
     const seam = createSeam<number>("cfg", "n");

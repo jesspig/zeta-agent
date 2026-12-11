@@ -11,22 +11,18 @@ const serviceSlotsOf = (candidate: AgentPlugin, defaultRealm: symbol): readonly 
     item.kind === "service" ? [{ name: item.name, realm: item.realm ?? defaultRealm }] : []
   );
 
-/** 热替换插件的独立安装事务：新世代先完整安装成功，才替换旧世代。 */
 export function hotSwapPlugin(ctx: AgentContext, id: string, plugin: AgentPlugin): HotPluginGeneration {
   if (ctx.disposed) throw new Error("AGENT_DISPOSED");
   if (typeof id !== "string" || id.length === 0) throw new Error("HOT_PLUGIN_ID_REQUIRED");
   const candidate = asHotPlugin(plugin);
   const previous = ctx.hotGenerations.get(id);
-  // 替换前保留旧 service 槽：事务中途失败时连带恢复，避免同名注册覆盖后留下空洞。
   const oldServiceSlots = previous === undefined ? [] : ctx.serviceRegistry.snapshot().filter((slot) =>
     previous.serviceSlots.some((owned) => owned.name === slot.name && owned.realm === slot.realm)
   );
-  // T-14：热替换与初始安装走同一审查入口 reviewExtension；未批准只放行数据型 section。
   const review = reviewExtension(extensionSourceOf(candidate), ctx.pluginPolicy);
   const approved = review.decision === "allowed";
   const hotGeneration = ++ctx.pluginGeneration;
   const tx = createPluginTransaction<AgentPlugin>({ generation: () => hotGeneration });
-  // T-13：隔离插件热替换同样注入 T-11/T-12 调用门禁（IPC gate 生效面）。
   if (isIsolatedPlugin(candidate)) {
     candidate.setInvocationGate(createPluginInvocationGate(ctx.egressPolicy, ctx.allowedDirectories));
   }
@@ -59,7 +55,6 @@ export function hotSwapPlugin(ctx: AgentContext, id: string, plugin: AgentPlugin
       const contributionDisposers: Disposer[] = [];
       ctx.installationContributionDisposers.set(installation, contributionDisposers);
       for (const item of entry.item.contributions) {
-        // T-14：未经批准的热替换只允许数据型 section；hook/tool/service 一律不注册。
         if (!entry.trusted && item.kind !== "section") continue;
         const stop = ctx.contributionHost.apply(item, {
           realm: item.realm ?? ctx.defaultRealm,
@@ -88,7 +83,6 @@ export function hotSwapPlugin(ctx: AgentContext, id: string, plugin: AgentPlugin
     },
   });
   if (result.error !== undefined) {
-    // 事务回滚只调用 install() 原样 disposer；这里补足部分已注册的贡献，并恢复被覆盖的旧 service。
     for (const stop of [...contributionStops].reverse()) stop();
     for (const slot of oldServiceSlots) {
       ctx.serviceRegistry.register({

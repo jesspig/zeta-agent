@@ -1,20 +1,3 @@
-/**
- * RED 反例门（四态台账）。
- *
- * 用法：bun scripts/red-gates.mjs
- * 状态含义：
- *   RED    反例仍然复现（缺陷存在）
- *   GREEN  反例不再复现（缺陷已修复，或 case 本身不再适用）
- *   BROKEN case 无法执行：导入失败、执行异常或返回结构不合契约
- *   NEEDS_FIXTURE case 声明依赖未提供的 fixture，本轮不参与判定
- * 判定：
- *   每个 case 用 expected 字段声明预期（red 或 green，默认 red）。
- *   expected=red 且实测 RED => 符合预期；实测 GREEN => 预期不符，必须更新台账。
- *   expected=green 且实测 GREEN => 符合预期；实测 RED => 回归，必须失败。
- *   BROKEN 一律计为门失败，不再混入 RED 计数。
- *   NEEDS_FIXTURE 如实列为缺夹具，不参与红绿判定，也不冒充通过。
- * 锚点：expectation 必须用 anchor(file, symbol) 生成「文件#符号」，禁止改回行号范围。
- */
 const CASES = [
   "./red-cases/loop-decision-end-followup.case.mjs",
   "./red-cases/fiber-update-active-consumer.case.mjs",
@@ -98,5 +81,4 @@ if (mismatches.length > 0) {
   process.exit(1);
 }
 console.log("PASS 台账与实测一致：每个 case 都符合其 expected 声明且使用稳定锚点");
-// 反例仍在时退出 0：本门判定的是「台账是否可信」，不是「缺陷是否清零」。
 process.exit(0);

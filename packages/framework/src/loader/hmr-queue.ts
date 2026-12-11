@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { HmrQueue, HmrState, HmrUnit, SnapshotBackup, UnitSnapshot } from "./hmr-types";
 
-/** 在任何 build/evaluate 前捕获旧状态引用；失败时按 unit 部分恢复。 */
 export function snapshotAndBackup(
   units: readonly HmrUnit[],
   states: Map<string, HmrState>
@@ -47,7 +46,6 @@ export function createHmrQueue(): HmrQueue {
 
 const sharedQueue = createHmrQueue();
 
-/** 兼容独立工具入口的全局队列；controller 自身使用实例队列。 */
 export function runExclusive<T>(fn: () => T | Promise<T>): Promise<T> {
   return sharedQueue.run(fn);
 }

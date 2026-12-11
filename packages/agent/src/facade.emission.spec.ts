@@ -18,7 +18,6 @@ import {
   type EgressPolicy,
 } from "@zeta-agent/security";
 
-/** 与 @zeta-agent/security 默认审计哈希一致（FNV-1a 32）。 */
 function auditHash(input: string): string {
   let value = 2166136261;
   for (let index = 0; index < input.length; index += 1) {
@@ -63,7 +62,6 @@ interface EmissionHarness {
   readonly events: readonly AgentEvent[];
 }
 
-/** 首回合发出给定的 tool_call 批次，次回合文本收束，避免自动续跑失控。 */
 function emissionHarness(options: {
   readonly calls: readonly ToolCallArgs[];
   readonly emissionTools?: readonly string[];
@@ -72,7 +70,6 @@ function emissionHarness(options: {
   readonly auditSink?: AuditSink;
 }): EmissionHarness {
   const dispatched: DurableIntent[] = [];
-  /** 记录每次 dispatch 发生时已派发数量：首条必须为 0，才能证明 commit 前无副作用。 */
   const dispatchDepth: number[] = [];
   const effects = options.effects ?? createDurableEffects((intent) => {
     dispatchDepth.push(dispatched.length);
@@ -135,15 +132,12 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
       effects,
     });
 
-    // prompt 之前：尚未 enqueue，更没有真实副作用。
     expect(effects.pending()).toHaveLength(0);
     expect(dispatched).toHaveLength(0);
 
     await harness.agent.prompt("go");
 
-    // 批次内只有 enqueue；真实工具 execute 从未被调用。
     expect(harness.executions()).toBe(0);
-    // dispatch 首次发生时已派发数为 0（commit 之前没有任何副作用），且总共恰好一次。
     expect(depthAtDispatch).toEqual([0]);
     expect(dispatched).toHaveLength(1);
     expect(dispatched[0]?.kind).toBe("emit");
@@ -167,7 +161,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
     await harness.agent.prompt("go");
 
     expect(harness.executions()).toBe(0);
-    // 三条工具调用、两个不同的 key → 只派发两个不同意图。
     expect(harness.dispatched()).toHaveLength(2);
     expect(new Set(harness.dispatched().map((intent) => intent.key)).size).toBe(2);
     expect(harness.agent.emissionReceipts()).toHaveLength(2);
@@ -236,13 +229,10 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
     expect(bindings).toHaveLength(1);
     expect(bindings[0]).toEqual({ host: "api.example.test", scheme: "https" });
 
-    // 边界前的构造对象不含明文：请求 URL 无明文，日志无明文。
     expect(captured?.url).not.toContain(SECRET);
     expect(logs.join("\n")).not.toContain(SECRET);
-    // 边界处真实凭据确实被注入到 header（占位符解析生效）。
     expect(captured?.headers.get("Authorization")).toBe(`Bearer ${SECRET}`);
 
-    // 对照：同一占位符直接构造 provider 请求时，header 只含占位符，明文不进入请求构造层。
     let preBoundaryHeader = "";
     const plainFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
       preBoundaryHeader = new Headers(init?.headers).get("Authorization") ?? "";
@@ -333,7 +323,6 @@ describe("T-06 安全组件接入真实工具/provider 路径（系统级证据�
       verified: false,
     });
 
-    // 注入 effects 但 emissionTools 为空（默认）时仍然走原路径，不 withhold。
     const harness = emissionHarness({
       calls: [{ name: "plain", args: {} }],
       emissionTools: [],

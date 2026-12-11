@@ -9,7 +9,6 @@ interface OscProviderProps extends ParentProps {
   readonly reporter: OscReporter;
 }
 
-/** 终端协议上报上下文：产线由 renderTui 注入写 stdout 的 reporter，测试注入 spy。 */
 export function OscProvider(props: OscProviderProps) {
   return <OscContext.Provider value={props.reporter}>{props.children}</OscContext.Provider>;
 }

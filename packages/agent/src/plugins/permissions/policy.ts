@@ -6,7 +6,6 @@ import {
 
 export type PermissionEffect = PermissionBehavior;
 
-/** 策略作用对象：facade 在 beforeToolCall 阶段把 stage/tool/args 交给 AST 求值。 */
 export interface PermissionSubject {
   readonly stage: string;
   readonly tool: string;
@@ -18,7 +17,6 @@ export interface PermissionPolicyRule {
   readonly stage?: string | readonly string[];
   readonly tool?: string | readonly string[];
   readonly reason?: string;
-  /** 为 true 时连 override 也不能提升该拒绝（安全关键层）。 */
   readonly bypassImmune?: boolean;
 }
 
@@ -44,7 +42,6 @@ function ruleVerdict(rule: PermissionPolicyRule, subject: PermissionSubject): Pe
   };
 }
 
-/** AST 求值：restrict 单调收紧；override 仅能提升非 bypass-immune 结果；fallback 只补 PASSTHROUGH。 */
 export function evaluatePermissionPolicy(
   policy: PermissionPolicy,
   subject: PermissionSubject

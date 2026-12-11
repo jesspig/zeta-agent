@@ -27,7 +27,6 @@ describe("T-04 facade 装配收敛", () => {
 
     const messages = (await agent.prompt("start")).messages;
 
-    // 末轮无显式决策 → natural end → 外层消费 followUp，无需下一次 prompt/continue。
     expect(turn).toBe(3);
     expect(agent.queueSize("followUp")).toBe(0);
     expect(messages.filter((message) => message.role === "user").map((message) => String(message.content)))

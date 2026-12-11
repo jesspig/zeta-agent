@@ -5,7 +5,6 @@ import {
   isCriticalLayerDegraded,
 } from "./backend";
 
-/** 能力一致性：占位后端没接真实执行器，就不得声明 active。 */
 describe("占位后端能力声明与实际一致", () => {
   test("未接真实执行器时 capabilities() 全部声明 unsupported 且返回副本", () => {
     const backend = createUnconnectedBackend();

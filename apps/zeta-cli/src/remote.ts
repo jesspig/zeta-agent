@@ -12,10 +12,6 @@ function linesFromPrompt(args: CliArgs): string[] {
     : args.prompt.split(/\r?\n/).filter((line) => line.trim().length > 0);
 }
 
-/**
- * remote 模式：把每行 JSON-RPC 帧发给远端 daemon，响应只写 stdout writer，
- * 连接/解析诊断只写 stderr，退出前 flush。
- */
 export async function executeRemoteFrames(
   args: CliArgs,
   writer: StdoutWriter,

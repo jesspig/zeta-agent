@@ -174,7 +174,6 @@ describe("T-03 prepare/execute/finalize 三段管线", () => {
       execute: () => (executed.push("normal"), { ok: true }),
     });
     const registry = registryWith(terminating, normal);
-    // 字段赋值式 legacy 路径：逐条执行后统一按 finalized 结果判定。
     const legacyBatch = async (batch: readonly ConditionalCall[], controller = createTerminationController()) => {
       const results: ToolResult[] = [];
       for (const call of batch) results.push(await executeCall(call, { registry, controller }));
@@ -270,7 +269,6 @@ describe("T-03 runToolCall 嵌套复用同一管线但不发事件不加消息",
       afterToolCall: async () => {
         if (nestedStarted) return;
         nestedStarted = true;
-        // loop 形状（name/args）与 pipeline 形状（tool/input）共用同一入口。
         nested = await pipeline.runToolCall({ id: "nested", name: "search", args: { query: "n" } });
       },
     });
@@ -300,7 +298,6 @@ describe("T-03 runToolCall 嵌套复用同一管线但不发事件不加消息",
       .getState()
       .messages.filter((message) => message.role === "toolResult");
     expect(toolResultMessages).toHaveLength(1);
-    // steering 的 user 消息 + assistant + 唯一一条 toolResult；嵌套调用不追加消息。
     expect(stream.getState().messages.length).toBe(before + 3);
   });
 

@@ -80,7 +80,7 @@ test("U-02 overlay 打开时 Esc 取消且不退出", async () => {
     await setup.renderOnce();
     setup.mockInput.pressKey("g" as never, { ctrl: true } as never);
     await setup.waitForFrame((frame) => frame.includes("确定退出"));
-    await setup.mockInput.pressKeys(["\x1b"], 30); // ESC 原始终端序列：注入端按终端字节间隔发送，帧谓词判定结果
+    await setup.mockInput.pressKeys(["\x1b"], 30);
     await setup.waitForFrame((frame) => !frame.includes("确定退出"));
     expect(exited).toBe(false);
   } finally {

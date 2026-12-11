@@ -17,7 +17,6 @@ export const DEFAULT_PERFORMANCE_BUDGET: PerformanceBudget = Object.freeze({
 });
 
 function assertBudget(budget: PerformanceBudget): void {
-  // 固定字段逐一校验：缺字段不能用 Object.entries 跳过，否则会与 undefined 比较后放行。
   const fields: readonly (keyof PerformanceBudget)[] = ["maxStartupMs", "maxMemBytes", "maxTokenCost"];
   for (const name of fields) {
     const value = budget[name];

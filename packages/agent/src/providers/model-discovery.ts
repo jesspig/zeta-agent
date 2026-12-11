@@ -9,13 +9,9 @@ import {
 
 export interface ModelDiscoveryConfig {
   readonly baseUrl: string;
-  /** 直接模式：旧调用方仍可显式提供 key；边界模式由 broker 在 fetch 前注入。 */
   readonly apiKey?: string;
-  /** 统一 credential boundary：明文只在 broker 中，config 序列化不泄露。 */
   readonly credentialBoundary?: CredentialBoundaryRef;
-  /** 统一出站客户端：模型发现与 provider 共用同一受策略约束的 fetch 入口。 */
   readonly outbound?: OutboundClient;
-  /** 未提供 outbound 时用于包装注入 fetch 的显式策略；缺省空 allow，一律失败关闭。 */
   readonly egress?: EgressPolicy | EgressPolicyOptions;
 }
 
@@ -23,7 +19,6 @@ interface ModelsResponse {
   readonly data?: readonly { readonly id?: unknown }[];
 }
 
-/** 调用 OpenAI 兼容的 GET {baseUrl}/models，返回模型 id 列表。失败抛错，不做静默兜底。 */
 export async function fetchModelIds(
   config: ModelDiscoveryConfig,
   fetchImpl: typeof fetch = fetch

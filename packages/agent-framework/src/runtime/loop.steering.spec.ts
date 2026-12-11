@@ -3,7 +3,6 @@ import { createInbox } from "./inbox";
 import { runLoop, type LoopRuntime } from "./loop";
 import { createEventStream } from "./agent";
 
-/** CR-16：运行中入队的 steering 消息必须进入下一轮请求，不能被 continue 分支吞掉。 */
 describe("T-15 续跑队列不被提前消费", () => {
   test("continue 分支不 poll，下一轮能拿到运行中入队的消息", async () => {
     const inbox = createInbox();
@@ -20,7 +19,6 @@ describe("T-15 续跑队列不被提前消费", () => {
         const base = (request as { messages?: readonly { role: string; content: unknown }[] }).messages ?? [];
         requests.push(base);
         if (streamCount === 1) {
-          // 模拟运行中入队
           inbox.steer({ role: "user", content: "queued" });
           return {
             message: { role: "assistant", content: "r1" },

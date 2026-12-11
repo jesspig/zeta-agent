@@ -7,8 +7,6 @@ import { fileURLToPath } from "node:url";
 const argPass = process.argv.find((a) => a.startsWith("--pass="));
 const argFiles = process.argv.find((a) => a.startsWith("--files="));
 const update = process.argv.includes("--update");
-// 基线与源同源：scripts/test-baseline.json 由 --update 生成，记录精确 pass 与 files。
-// 参数只允许上调，防止用更小的数字绕过下限；基线只允许在测试增加后收紧。
 const baselinePath = resolve(dirname(fileURLToPath(import.meta.url)), "test-baseline.json");
 let fileBaseline = { pass: 0, files: 0 };
 try {
@@ -44,8 +42,6 @@ function run(cmd, args) {
   return { code: r.status ?? -1, out: `${r.stdout ?? ""}\n${r.stderr ?? ""}` };
 }
 
-// 核心包覆盖用 JUnit 报告核对：默认 reporter 在非 TTY 下不打印测试文件路径，
-// 只凭控制台字符串会把「已执行」误判为缺失。报告写系统临时目录，用完即删。
 const reportDir = mkdtempSync(join(tmpdir(), "zeta-zero-regression-"));
 const reportPath = join(reportDir, "junit.xml");
 const bunTest = run("bun", ["test", "--reporter=junit", `--reporter-outfile="${reportPath}"`]);
@@ -53,7 +49,6 @@ let junitReport = "";
 try {
   junitReport = readFileSync(reportPath, "utf8");
 } catch {
-  // 报告缺失时 junitReport 保持空串，下面的核心包检查会明确失败。
 } finally {
   rmSync(reportDir, { recursive: true, force: true });
 }

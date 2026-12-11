@@ -1,11 +1,5 @@
 import type { AgentEvent, AgentMessage } from "@zeta-agent/agent";
 
-/**
- * 对话时间线：把 AgentEvent 归约成按发生顺序排列的条目。
- *
- * 目标终端 UI 的 transcript 是「用户消息 → 助手（思考/正文）→ 工具执行 → …」的单一序列，
- * 因此工具执行必须内联到消息流里，而不是作为独立面板追加在末尾。
- */
 
 export type TimelineStatus = "idle" | "streaming" | "tool";
 
@@ -25,9 +19,7 @@ export interface TimelineAssistantEntry {
 
 export interface TimelineToolEntry {
   readonly kind: "tool";
-  /** 显示身份（每条卡片唯一），与 provider 的调用 id 分离。 */
   readonly id: string;
-  /** provider 侧的工具调用 id，用于关联 start/update/end；历史夹具可缺省。 */
   readonly toolCallId?: string;
   readonly name: string;
   readonly args: unknown;
@@ -42,14 +34,9 @@ export interface TimelineNoticeEntry {
   readonly id: string;
   readonly tone: "muted" | "warning" | "error" | "success";
   readonly text: string;
-  /** 通知产生时时间线条目数；合并时插入到该位置之后，缺省表示追加到末尾。 */
   readonly atIndex?: number;
 }
 
-/**
- * 按产生时刻把通知合并进时间线：atIndex 为通知产生时的条目数，相同位置保持通知相对顺序；
- * 未标记 atIndex 的通知追加到末尾（兼容直接注入的旧调用方）。
- */
 export function mergeNotices(
   entries: readonly TimelineEntry[],
   notices: readonly TimelineNoticeEntry[],
@@ -74,16 +61,11 @@ export type TimelineEntry =
   | TimelineToolEntry
   | TimelineNoticeEntry;
 
-/**
- * 工具组行（显示投影）：连续两条以上工具条目合并为一组的摘要行，
- * 子条目原样保留在 tools 中供展开呈现；原始时间线条目不变。
- */
 export interface TimelineToolGroupEntry {
   readonly kind: "tool-group";
   readonly id: string;
   readonly toolIds: readonly string[];
   readonly tools: readonly TimelineToolEntry[];
-  /** 按首次出现顺序聚合的工具名与计数，如 `read ×2 · grep ×1`。 */
   readonly label: string;
   readonly count: number;
   readonly durationMs: number;
@@ -93,7 +75,6 @@ export interface TimelineToolGroupEntry {
 
 export type TimelineDisplayEntry = TimelineEntry | TimelineToolGroupEntry;
 
-/** 把连续工具条目投影为组行：单条工具保持原样，非工具条目打断分组；分组返回新数组不改源条目。 */
 export function groupTimelineEntries(
   entries: readonly TimelineEntry[],
 ): readonly TimelineDisplayEntry[] {
@@ -135,7 +116,6 @@ export function groupTimelineEntries(
 export interface TimelineState {
   readonly entries: readonly TimelineEntry[];
   readonly status: TimelineStatus;
-  /** 当前流式助手条目的 id；无流式输出时为 undefined。 */
   readonly streamingId?: string;
   readonly seq: number;
 }
@@ -148,7 +128,6 @@ export function createTimelineState(initialMessages: readonly AgentMessage[] = [
   };
 }
 
-/** 从历史消息恢复时间线（无工具元数据时降级为提示行）。 */
 export function initialTimelineEntries(messages: readonly AgentMessage[]): readonly TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   let seq = 0;
@@ -216,7 +195,6 @@ export function messageText(message: AgentMessage | { readonly content?: unknown
   return String(content);
 }
 
-/** 思考内容：优先读 message.thinking 扩展字段，其次读 thinking 内容块。 */
 export function thinkingText(message: AgentMessage | { readonly thinking?: unknown; readonly content?: unknown }): string {
   const extended = message as { readonly thinking?: unknown };
   if (typeof extended.thinking === "string" && extended.thinking.length > 0) return extended.thinking;
@@ -263,7 +241,6 @@ function toolDisplayId(entries: readonly TimelineEntry[], toolCallId: string): s
   return count === 0 ? toolCallId : `${toolCallId}#${count + 1}`;
 }
 
-/** 找到最近一条仍在运行、且 provider 调用 id 匹配的卡片。 */
 function runningToolIndex(entries: readonly TimelineEntry[], toolCallId: string): number {
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
@@ -272,7 +249,6 @@ function runningToolIndex(entries: readonly TimelineEntry[], toolCallId: string)
   return -1;
 }
 
-/** 纯归约：不产生副作用，可独立测试。 */
 export function applyTimelineEvent(state: TimelineState, event: AgentEvent): TimelineState {
   switch (event.type) {
     case "agent_start":
@@ -332,7 +308,6 @@ export function applyTimelineEvent(state: TimelineState, event: AgentEvent): Tim
           ],
         };
       }
-      // toolResult 由 tool_execution_* 渲染，避免重复。
       return state;
     }
 
@@ -405,7 +380,6 @@ export function applyTimelineEvent(state: TimelineState, event: AgentEvent): Tim
           ),
         };
       }
-      // 跨轮复用同一 provider 调用 id 时生成新的显示身份，避免覆盖旧卡片。
       const id = toolDisplayId(state.entries, event.toolCallId);
       return {
         ...state,
@@ -440,7 +414,6 @@ export function applyTimelineEvent(state: TimelineState, event: AgentEvent): Tim
     case "tool_execution_end": {
       const index = runningToolIndex(state.entries, event.toolCallId);
       if (index < 0) {
-        // 没有在途卡片：已完成卡片再次收到 end 属重复事件，保持幂等不再追加。
         const alreadyDone = state.entries.some(
           (e) => isToolEntry(e) && (e.toolCallId ?? e.id) === event.toolCallId && e.status !== "running",
         );

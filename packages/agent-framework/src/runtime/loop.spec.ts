@@ -29,7 +29,6 @@ function harness() {
 
 describe("T-14 runLoop 11 步流水线", () => {
   test("流水线定义恰好 11 步且顺序固定", () => {
-    // 不靠长度凑数：逐项断言 11 步名称与顺序；真实进入顺序由下一条 onStep 探针校验。
     expect(RUN_LOOP_STEPS).toEqual([
       "prepareNextTurn",
       "declareToolChanges",
@@ -46,8 +45,6 @@ describe("T-14 runLoop 11 步流水线", () => {
   });
 
   test("11 步按设计顺序真实进入（onStep 探针）", async () => {
-    // 首轮无 lastCompletedTurn：不进入 step1；次轮有 lastCompletedTurn：
-    // 从 prepareNextTurn 起完整走完 RUN_LOOP_STEPS 的 11 步。
     const stream = createEventStream();
     const entered: string[] = [];
     const inbox = createInbox();
@@ -99,10 +96,9 @@ describe("T-14 runLoop 11 步流水线", () => {
     await runLoop(runtime);
 
     expect(streamCount).toBe(1);
-    // 首轮的 prepareNextTurn?.(undefined) 是 A6 #4 兼容调用，不属 step1：无探针、不轮询、不发 turn_start。
     expect(prepareArgs).toEqual([]);
     expect(entered).not.toContain("prepareNextTurn");
-    expect(turnStarts).toEqual([0]); // 仅进入 runLoop 前那一次
+    expect(turnStarts).toEqual([0]);
     expect(entered.slice(0, -1)).toEqual(
       [...RUN_LOOP_STEPS].filter((step) => step !== "prepareNextTurn" && step !== "emitAgentEnd")
     );
@@ -135,8 +131,8 @@ describe("T-14 runLoop 11 步流水线", () => {
     expect(streamCount).toBe(2);
     expect(prepareArgs).toHaveLength(1);
     expect(prepareArgs[0]).toEqual({ message: { role: "assistant", content: "r1" }, toolResults: [] });
-    expect(entered.filter((step) => step === "prepareNextTurn")).toHaveLength(1); // 仅次轮进入 step1
-    expect(turnStarts).toEqual([0, 1]); // 首轮前置 emit + 次轮 step1 emit
+    expect(entered.filter((step) => step === "prepareNextTurn")).toHaveLength(1);
+    expect(turnStarts).toEqual([0, 1]);
   });
 
   test("单轮含一次工具调用按序 emit AgentEvent 并在 agent_end 结束", async () => {

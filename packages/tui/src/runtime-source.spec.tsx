@@ -35,7 +35,6 @@ test("ZetaApp 在提供 source 时正确解包 Show accessor 并渲染富消息�
     { width: 50, height: 12 },
   );
   try {
-    // FR-01：空会话为首页路由；发出首条消息事件后切入会话页并渲染富消息列表。
     const user = { role: "user" as const, content: "解包探针提问" };
     const assistant = { role: "assistant" as const, content: "解包探针回复" };
     source.emit({ type: "agent_start" });

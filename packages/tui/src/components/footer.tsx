@@ -4,7 +4,6 @@ import { atLeastWidth, displayWidth, truncateToWidth } from "../display-width";
 import type { ContextBudget } from "../hud";
 import { useTheme } from "../theme-context";
 
-/** 第 2 行右侧的遥测契约：真实 token/成本尚未从 Agent 接通，由调用方注入或登记占位。 */
 export interface FooterMetrics {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -27,7 +26,6 @@ interface FooterViewProps {
   readonly provider?: string;
   readonly modelId?: string;
   readonly thinking?: boolean;
-  /** 扩展状态行文本（setStatus），落在第 3 行。 */
   readonly statusText?: string;
 }
 
@@ -37,7 +35,6 @@ const STATUS_TEXT: Readonly<Record<string, string>> = {
   tool: "tool",
 };
 
-/** token 紧凑格式：<1000 原样；1k~10k 保留一位；10k+ 整数 k；M 同理。 */
 export function formatTokens(value: number): string {
   if (!Number.isFinite(value) || value < 0) return String(value);
   if (value < 1000) return String(value);
@@ -49,11 +46,6 @@ export function formatTokens(value: number): string {
   return `${Math.round(value / 1_000_000)}M`;
 }
 
-/**
- * 路径简略显示：保留结尾三段（如 …/Projects/VibeCoding/zeta-agent），
- * 家目录折叠路径保留 ~ 前缀与末尾两段；段数不多时原样返回。
- * 分隔符统一输出为 `/`（Windows 路径同样折叠反斜杠）。
- */
 export function abbreviateFooterPath(path: string): string {
   const trimmed = path.trim();
   if (trimmed.length === 0) return trimmed;
@@ -65,7 +57,6 @@ export function abbreviateFooterPath(path: string): string {
   return `…/${parts.slice(-3).join("/")}`;
 }
 
-/** 仅在路径位于 home 之内时折叠为 ~，避免误伤无关绝对路径。 */
 export function foldHome(path: string, home: string): string {
   if (home.length === 0) return path;
   if (path === home) return "~";
@@ -73,7 +64,6 @@ export function foldHome(path: string, home: string): string {
   return path.startsWith(prefix) ? `~${path.slice(home.length)}` : path;
 }
 
-/** 左串按宽度截断，与右串之间保底保留 2 个空格间距。 */
 export function truncateWithGap(left: string, right: string, width: number): string {
   const gap = 2;
   const room = width - gap - displayWidth(right);
@@ -82,19 +72,16 @@ export function truncateWithGap(left: string, right: string, width: number): str
   return `${head}${" ".repeat(Math.max(gap, width - displayWidth(head) - displayWidth(right)))}${right}`;
 }
 
-/** 组装右对齐行，返回定宽字符串。 */
 export function composeRow(left: string, right: string, width: number): string {
   return truncateWithGap(left, right, width);
 }
 
-/** >70% 黄、>90% 红，其余用 muted。 */
 export function contextColorToken(percent: number): "muted" | "warning" | "error" {
   if (percent > 90) return "error";
   if (percent > 70) return "warning";
   return "muted";
 }
 
-/** 默认启用高保真双行布局；仅在显式要求精简（model 为特殊占位）时回退单行。 */
 function isHighFidelity(props: FooterViewProps): boolean {
   return props.model !== "__compact__";
 }
@@ -104,7 +91,6 @@ import { detectGitBranch } from "../git-branch";
 export function FooterView(props: FooterViewProps) {
   const theme = useTheme();
   const dimensions = useTerminalDimensions();
-  // 容器实测宽优先：侧边栏在场时主列窄于终端宽，按终端宽组装的行会被截断。
   const [measuredWidth, setMeasuredWidth] = createSignal(0);
   const width = () => atLeastWidth(measuredWidth() > 0 ? measuredWidth() : dimensions().width, 20);
   const hiFi = () => isHighFidelity(props);
@@ -126,8 +112,6 @@ export function FooterView(props: FooterViewProps) {
     ].join(" ");
   };
 
-  // 右侧只保留重试提示：工作状态（Working/Running tool）由输入框顶边承载，
-  // 供应商/模型由输入框底边承载，页脚不再重复这两类信息。
 
   if (!hiFi()) {
     return (
@@ -147,7 +131,6 @@ export function FooterView(props: FooterViewProps) {
     const b = branch();
     let base = b ? `${path}:${b}` : path;
     if (props.session) base += ` • ${props.session}`;
-    // 按终端显示列截断（CJK/emoji 记 2 列），避免路径换行挤占停靠区高度。
     return truncateToWidth(base, width());
   };
 

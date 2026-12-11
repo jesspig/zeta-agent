@@ -8,7 +8,6 @@ import {
 import type { Agent, AgentMessage } from "../facade";
 import type { SessionStore } from "../session/store";
 
-/** 四种 CLI 形态共享的控制动作；RPC method 与 TUI 命令都投影到这里。 */
 export type ControlAction = "prompt" | "continue" | "steer" | "followUp" | "abort" | "reset";
 
 export interface ControlFrame {
@@ -32,7 +31,6 @@ export interface RuntimeEvent {
   readonly [key: string]: unknown;
 }
 
-/** 真实会话控制结果：全部字段来自 SessionStore 的 committed frame，不是固定返回值。 */
 export interface RuntimeSessionLoadResult {
   readonly sessionId: string;
   readonly messages: readonly AgentMessage[];
@@ -74,26 +72,19 @@ export interface RuntimeProtocol {
   readonly event: {
     subscribe(listener: (event: RuntimeEvent) => void): () => void;
   };
-  /** 注入真实 SessionStore 后可用；未注入时不提供该能力，绝不返回内存 stub。 */
   readonly sessionControl?: RuntimeSessionControl;
   dispatch(frame: ControlFrame): Promise<ControlResult>;
 }
 
 export interface StoreSessionControlOptions {
   readonly store: SessionStore;
-  /** 绑定 agent 时，load/fork/resume/compact 成功后重新回放 committed transcript。 */
   readonly agent?: Agent;
-  /** 按 sessionId 打开已有 store；fork/resume 产生的新视图注册到同一注册表。 */
   readonly open?: (sessionId: string) => SessionStore;
   readonly offloader?: Offloader;
   readonly workspaceStore?: WorkspaceStore;
   readonly maxOutputBytes?: number;
 }
 
-/**
- * 真实 SessionStore 适配器：load 读 committed projection，fork/resume 调 store 的 marker/view，
- * compact 把 typed recap 与 workspace URI 作为真实 frame 追加。所有返回值来自存储状态。
- */
 export function createStoreSessionControl(options: StoreSessionControlOptions): RuntimeSessionControl {
   const stores = new Map<string, SessionStore>([[options.store.sessionId, options.store]]);
   const offloader = options.offloader ?? createOffloader(
@@ -176,10 +167,6 @@ export function encodeControlFrame(input: {
   };
 }
 
-/**
- * 在单个 Agent 之上建立 session/control/event 三视图。
- * interactive、headless、json、rpc 只通过该协议访问运行时，装配与事件语义完全一致。
- */
 export function createRuntimeProtocol(
   agent: Agent,
   sessionId = "zeta-session",

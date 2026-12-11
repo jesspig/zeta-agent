@@ -42,7 +42,6 @@ export function errorChunk(error: AgentStreamError): Extract<AgentStreamChunk, {
   return { type: "error", error };
 }
 
-/** 流提前结束且没有 provider 终态时的统一归一化；绝不伪装成 stop。 */
 export function incompleteStreamChunk(
   provider: string,
   metadata: { responseId?: string; startedAt?: number } = {}
@@ -69,10 +68,6 @@ export function httpError(provider: string, response: Response): AgentStreamErro
   };
 }
 
-/**
- * 工具 schema 规范化：MCP 等插件提供的原始 JSON Schema 原样透传（保留嵌套对象/数组、required 与 description）；
- * 否则由声明参数投影成 strict object。OpenAI chat 与 Responses 两种线格式共用同一投影。
- */
 export function toToolParameters(schema: AgentToolSchema): Record<string, unknown> {
   if (schema.inputSchema !== undefined && typeof schema.inputSchema === "object" && schema.inputSchema !== null) {
     return schema.inputSchema as Record<string, unknown>;

@@ -6,23 +6,16 @@ import { createResourceWatcher, type WatcherFactory } from "./watch";
 export interface ResourcePluginOptions {
   readonly ctx: Context;
   readonly registry: ResourceRegistry;
-  /** 需要监听的资源根目录（agent / project）。 */
   readonly roots: readonly string[];
   readonly watcherFactory?: WatcherFactory;
 }
 
 export interface ResourcePluginHandle {
-  /** 重新扫描并把四类 registry coeffect 重新发布。 */
   refresh(): Promise<void>;
   close(): void;
   readonly generation: number;
 }
 
-/**
- * 把 registry 作为四类 coeffect 发布到 fiber context；目录变更经 watcher 触发
- * refresh + notify，依赖方按 target/committed view 自动重激活。所有 provide
- * 都返回 disposer，close 时逆序撤销。
- */
 export function installResourcePlugin(options: ResourcePluginOptions): ResourcePluginHandle {
   const { ctx, registry } = options;
   const disposers = new Map<ResourceType, Disposer>();

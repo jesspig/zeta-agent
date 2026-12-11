@@ -75,13 +75,11 @@ function makeContext(
     return reflectGet(internals.node, key, strict) as T | undefined;
   }
 
-  /** Proxy 门禁入口：symbol 属性访问只按 committed view 解析并强制声明检查。 */
   const proxy = <T extends object>(): T => {
     assertActive();
     return createProxy<T>(internals.node);
   };
 
-  /** 单一 writer：set 写 realm store 并精确恢复旧值；provide 走 committed provider，保留 tombstone。 */
   const write = <T>(
     key: CoeffectKey<T>,
     value: T,
@@ -108,7 +106,6 @@ function makeContext(
       internals.resources.add(dispose);
       return dispose;
     }
-    // provider fiber 内部调用 provide 走持有者身份，避免同一 fiber 重复 claim。
     if (internals.owner) return internals.owner.provide(key, value, options);
     const uid = `provider:${++internals.uidSeed.value}:${key.symbol.description ?? key.name}`;
     const fiber = internals.system.create({
@@ -129,7 +126,6 @@ function makeContext(
       internals.resources.delete(dispose);
       releaseValue();
       void fiber.remove();
-      // provide 保留 tombstone：撤销后 root/proxy 读到 CAPABILITY_EXPIRED。
     };
     internals.resources.add(dispose);
     return dispose;
@@ -232,7 +228,6 @@ function makeContext(
   };
 
   const emit = (name: string, payload?: unknown): void => {
-    // 已 disposed 的 context 不再派发事件，但不抛错：emit 是发射而非变更入口。
     if (internals.disposed) return;
     const bucket = internals.listeners.get(name)?.get(internals.realm);
     for (const listener of [...(bucket ?? [])]) listener(payload);
@@ -268,12 +263,10 @@ function makeContext(
 
 let contextSeed = 0;
 
-/** 创建一个可装配的运行时上下文（facade 唯一入口）。 */
 export function createContext(
   options: { uid?: string; observer?: EffectObserver; realm?: symbol } = {}
 ): Context {
   const uid = options.uid ?? `ctx:${++contextSeed}`;
-  // 外部身份系统（principal resolver）可绑定稳定 realm；缺省仍按 uid 生成。
   const realm = options.realm ?? Symbol(`realm:${uid}`);
   const node = createNode(uid, null, []);
   const system = new FiberSystem(options.observer);
@@ -298,26 +291,18 @@ export function createContext(
   });
 }
 
-/** 可导入的函数式入口：notify(ctx, keys) 等价于 ctx.notify(keys)。 */
 export function notify(ctx: Context, keys?: readonly CoeffectKey<any>[]): Promise<void> {
   return ctx.notify(keys);
 }
 
-/** 可导入的 Proxy 门禁入口：createView(ctx) 等价于 ctx.proxy()。 */
 export function createView<T extends object>(ctx: Context): T {
   return ctx.proxy<T>();
 }
 
-/**
- * 旧写法兼容访问器（T-25 / AC-25）：compat.registry.get(key) 与
- * compat[someSymbol] 两种旧写法均可用——内部仍走 ctx.proxy() 的 committed
- * view，UNDECLARED_ACCESS 门禁语义不变（兼容不旁路门禁）。
- */
 export function createCompatAccessor<T extends object>(ctx: Context): T {
   const view = ctx.proxy<T>();
   const registryAccessor = {
     get<K>(key: CoeffectKey<K>): K {
-      // committed view 的 symbol 索引：已声明键必有值（UNDECLARED_ACCESS 已在 proxy 层拦截）。
       return (view as unknown as Record<PropertyKey, K>)[key.symbol] as K;
     },
   };
@@ -329,12 +314,10 @@ export function createCompatAccessor<T extends object>(ctx: Context): T {
   });
 }
 
-/** 可导入的函数式入口：use(ctx, component, config) 等价于 ctx.use(component, config)。 */
 export function use<P>(ctx: Context, component: Component<P>, config?: P): ContextFiber {
   return ctx.use(component, config);
 }
 
-/** 可导入的函数式入口：on(ctx, name, listener) 等价于 ctx.on(name, listener)。 */
 export function on(ctx: Context, name: string, listener: (payload: unknown) => void): Disposer {
   return ctx.on(name, listener);
 }

@@ -28,7 +28,6 @@ describe("T-13 统一装配注入 principal 与 realm 作用域", () => {
     const result = await runtime.protocol.dispatch({ type: "control", action: "prompt", text: "tenant-run" });
     expect(result.ok).toBe(true);
     await runtime.dispose();
-    // 外部注入的 governance 由调用方持有：runtime.dispose 不得连带销毁兄弟 realm。
     expect(governance.scopes.has(runtime.tenantScope!.realm)).toBe(true);
     await governance.dispose();
   });

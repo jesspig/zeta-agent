@@ -4,7 +4,6 @@ import { classifyProviderError, withProviderRetry, type ProviderRetryOptions } f
 
 export interface ProviderRegistrationOptions {
   readonly models?: readonly string[];
-  /** 注入的兼容 streamFn 可声明 passthrough：EOF 无 terminal 时保持原样，不归一化为错误。 */
   readonly terminalPolicy?: "normalize" | "passthrough";
 }
 
@@ -126,7 +125,6 @@ export function createProviderBroker(options: ProviderBrokerOptions = {}): Provi
             yield { type: "error", error };
             return;
           }
-          // 兼容注入的 streamFn 没有终态时已在本次产出内容：不再把同一请求交给 fallback 重放。
           if (registration.terminalPolicy === "passthrough" && emitted) return;
         }
         if (!emitted) {

@@ -34,7 +34,6 @@ const binaryBytes = readFileSync(binary);
 if (sha256Hex(new Uint8Array(binaryBytes)) !== manifest.binary.sha256) throw new Error("ARTIFACT_SHA256_MISMATCH: binary");
 
 const installRoot = mkdtempSync(join(tmpdir(), "zeta-smoke-"));
-// lifecycle 传入的路径已经带 installRoot 前缀，这里只做落盘，不重复拼接。
 const store: ReleaseStore = {
   read: (path) => readFileSync(path, "utf8"),
   write: (path, data) => {
@@ -64,7 +63,6 @@ try {
   startOnce(placeBinary(installed.version));
   console.log(`PASS install ${installed.version} digest=${installed.digest.slice(0, 12)} start=ok`);
 
-  // T-24：升级走 staged release，先做 digest/config/启动/readiness 校验再原子切换 current。
   const stagedBinary = placeBinary("1.1.0");
   const stagedLogs: unknown[] = [];
   const upgraded = await stageRelease(installRoot, "1.1.0", manifest, store, {
@@ -94,8 +92,6 @@ try {
   console.log(`PASS rollback ${rolled.from} -> ${rolled.to} digest=${current.digest.slice(0, 12)} start=ok`);
   console.log("smoke-local: 安装 / staged 升级 / rollback 均通过真实单文件启动且日志可复核");
 
-  // T-20 RC：空目录 + 断网（无连接配置，走 echo）+ 重启续聊，全部用真实二进制。
-  // Windows 受限子进程可能无法写系统 TEMP；工作区内临时目录保证真实会话持久化可执行。
   const smokeTmpRoot = join(root, "reports", "tmp");
   mkdirSync(smokeTmpRoot, { recursive: true });
   const offlineDir = mkdtempSync(join(smokeTmpRoot, "zeta-rc-offline-"));

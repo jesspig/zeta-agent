@@ -68,7 +68,6 @@ describe("T-15 输入闭包 digest", () => {
     expect(before).toBe(closureDigest(graph, "a.ts", signatures));
     signatures.set("shared.ts", digestText("shared-v2"));
     expect(closureDigest(graph, "a.ts", signatures)).not.toBe(before);
-    // b 的闭包不含 shared，digest 不受影响。
     const beforeB = closureDigest(graph, "b.ts", signatures);
     signatures.set("a.ts", digestText("a-changed"));
     expect(closureDigest(graph, "b.ts", signatures)).toBe(beforeB);

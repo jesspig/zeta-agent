@@ -73,7 +73,6 @@ export interface FileSink {
 
 export interface SinkOptions {
   readonly endpoint: string;
-  /** 真实 OTLP exporter 异步返回 ExportResult；同步 void/ExportResult seam 保持兼容。 */
   readonly exporter: OtlpExporter;
   readonly file: FileSink;
 }
@@ -148,7 +147,6 @@ export function resolveLogSink(options: SinkOptions): SinkResolution {
         try {
           options.file.write(message);
         } catch {
-          // file 旁路失败同样不能改变日志主流程。
         }
       };
       try {

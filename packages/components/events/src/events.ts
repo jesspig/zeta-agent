@@ -4,9 +4,7 @@ import type { DispatchOptions, EventBus, EventName, Listener, WaterfallListener 
 export type { DispatchOptions, EventBus, EventName, Listener, WaterfallListener } from "./types";
 
 export interface EventBusOptions {
-  /** 同步 emit 的监听器失败（含异步拒绝）出口；未提供时仅吞掉，避免未处理拒绝。 */
   readonly onError?: (error: unknown) => void;
-  /** 提供时 listener 注册走 ctx.effect，宿主组件卸载即自动注销。 */
   readonly ctx?: Pick<FiberContext, "effect">;
 }
 
@@ -29,7 +27,6 @@ export function createEventBus(options: EventBusOptions = {}): EventBus {
         current.filter((item) => item !== entry)
       );
     };
-    // 宿主 ctx.effect 是唯一注册入口：组件卸载时逆自动执行，不留悬挂监听。
     return options.ctx ? options.ctx.effect(() => detach) : detach;
   }
 
@@ -45,7 +42,6 @@ export function createEventBus(options: EventBusOptions = {}): EventBus {
       for (const listener of matching(name, opts)) {
         try {
           const result = listener(payload);
-          // 异步监听器拒绝也走同一出口，避免未处理 Promise 拒绝。
           if (result !== undefined && typeof (result as PromiseLike<unknown>).then === "function") {
             Promise.resolve(result).catch((error) => options.onError?.(error));
           }
@@ -66,7 +62,6 @@ export function createEventBus(options: EventBusOptions = {}): EventBus {
     async serial(name, payload, opts) {
       for (const listener of matching(name, opts)) {
         const result = await listener(payload);
-        // false/null/undefined 是"继续"信号；其余返回值立即作为串行结果返回。
         if (result !== false && result !== null && result !== undefined) return result;
       }
       return undefined;
@@ -75,7 +70,6 @@ export function createEventBus(options: EventBusOptions = {}): EventBus {
       let bailed = false;
       for (const listener of matching(name, opts)) {
         const result = await listener(payload);
-        // 显式判定：0 与空字符串也算 bailed，只有 false/null/undefined 继续。
         if (result !== false && result !== null && result !== undefined) {
           bailed = true;
           break;
@@ -92,7 +86,6 @@ export function createEventBus(options: EventBusOptions = {}): EventBus {
           advanced = true;
           current = value;
         });
-        // 不调用 next 就不推进；listener 的返回值不改变 current。
       }
       return current as never;
     },

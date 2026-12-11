@@ -7,7 +7,6 @@ import { classifyObjectError, createObjectTelemetry, ObjectTimeoutError, type Ob
 import { createContext } from "../context";
 import type { HostOptions } from "./host-types";
 
-// 对象宿主的内部结构与共享运行时；对外 API 仍由 host.ts 入口提供。
 export interface ProviderDef<T> {
   readonly contract: Contract<any, any>;
   readonly factory: ObjectFactory<any, T>;
@@ -122,10 +121,6 @@ export function createRuntime(options: HostOptions): HostRuntime {
 
   const providers = new Map<string, ProviderDef<any>>();
   const instances = new Map<string, Instance>();
-  /**
-   * 实例身份绑定 realm/principal/space：即使 host 被误用为共享实例，
-   * 不同 realm 也不会命中同一 instance key。缺省走显式 anonymous 标记。
-   */
   const realmLabel = options.realm?.description ?? (options.realm === undefined ? "anonymous" : options.realm.toString());
   const hostIdentity =
     options.principal === undefined
@@ -133,7 +128,6 @@ export function createRuntime(options: HostOptions): HostRuntime {
       : `${options.principal.spaceId}:${options.principal.userId}:${realmLabel}`;
   const instanceKey = (contract: Contract<any, any>, params: unknown): string =>
     `${hostIdentity}|${stableKey(contract, params)}`;
-  /** contract fingerprint → 依赖转 live 时唤醒 park 的监听器。 */
   const liveListeners = new Map<string, Set<() => void>>();
   let closed = false;
   const generation = { value: 0 };

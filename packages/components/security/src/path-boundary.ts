@@ -6,7 +6,6 @@ export function isInside(absolute: string, base: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-/** realpath 校验：词法边界 + 实际目标边界，识别 junction/symlink 越界。 */
 export function confinedPath(path: string, allowed: readonly string[]): string {
   const absolute = resolve(path);
   if (!allowed.some((directory) => isInside(absolute, resolve(directory)))) {
@@ -90,7 +89,6 @@ export function assertNofollow(original: string, target: string): void {
     }
   } catch (error) {
     if (error instanceof Error && error.message.includes("NOFOLLOW")) throw error;
-    // lstat 失败交给后续 open/fstat 处理。
   }
 }
 

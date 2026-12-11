@@ -28,7 +28,6 @@ describe("出站网关本地 fixture：解析绑定与 DNS rebinding", () => {
 
     const first = await gateway.fetch("http://collector.example.test/collect");
     expect(first.ok).toBe(true);
-    // 连接目标被钉在解析出的 IP，主机名只保留在 Host 头中。
     expect(calls).toEqual([{ url: "http://203.0.113.1/collect", host: "collector.example.test" }]);
 
     let message = "";

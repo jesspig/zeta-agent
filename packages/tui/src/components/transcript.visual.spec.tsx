@@ -72,7 +72,6 @@ test("对话按顺序内联渲染：用户 → 思考 → 助手 → 工具 → 
     expect(assistantRow).toBeLessThan(toolRow);
     expect(toolRow).toBeLessThan(finalRow);
 
-    // read 折叠时不显示文件内容；工具块使用成功背景色。
     expect(frame).not.toContain("SECRET_CONTENT");
     const spans = setup.captureSpans();
     let toolBg: number[] | null = null;
@@ -89,9 +88,8 @@ test("对话按顺序内联渲染：用户 → 思考 → 助手 → 工具 → 
     }
     expect(toolBg).not.toBeNull();
     const bg = toolBg ?? [0, 0, 0, 0];
-    expect((bg[1] ?? 0) > (bg[2] ?? 0)).toBe(true); // toolSuccessBg 偏绿
+    expect((bg[1] ?? 0) > (bg[2] ?? 0)).toBe(true);
 
-    // Ctrl+O 展开工具输出。
     setup.mockInput.pressKey("o" as never, { ctrl: true } as never);
     await setup.waitForFrame((next) => next.includes("SECRET_CONTENT"));
   } finally {
@@ -116,7 +114,6 @@ test("Ctrl+T 折叠/展开思考正文", async () => {
       type: "message_end",
       message: { role: "assistant", content: "答案", thinking: "摘要首行探针\n正文第二行探针" },
     });
-    // 默认最小模式：只显示摘要首行（T-13 起与参照界面的最小模式对齐，原默认展开口径废止）。
     await setup.waitForFrame((frame) => frame.includes("摘要首行探针"));
     expect(setup.captureCharFrame()).not.toContain("正文第二行探针");
     setup.mockInput.pressKey("t" as never, { ctrl: true } as never);

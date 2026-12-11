@@ -56,7 +56,6 @@ export default {
         onHop: (record) => hops.push(record),
       });
 
-      // 场景一：本机 loopback 控制面允许明文首跳；跨 origin 的第二跳必须被逐跳拒绝且不继承凭据。
       let credentialError = "";
       let credentialStatus = 0;
       try {
@@ -78,7 +77,6 @@ export default {
         secondHopAfterCredential: hits.filter((hit) => hit.url === "/denied").length,
       });
 
-      // 场景二：首跳不携带凭据，必须真实验证 30x 的第二跳才被共享裁决拒绝。
       let redirectError = "";
       let redirectStatus = 0;
       try {

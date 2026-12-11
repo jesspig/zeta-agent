@@ -20,7 +20,6 @@ import type {
 
 type SlotMap = Record<string, object>;
 
-/** 生产官方 Solid 槽位：插件可 replace/extend 这些 UI 区域。 */
 export interface ZetaNativeSlots {
   readonly [key: string]: object;
   readonly header: object;
@@ -88,12 +87,7 @@ export function Slot<
   return OfficialSlot<TSlots, TContext, K>(props);
 }
 
-/**
- * 生产 App 的官方槽位绑定：基于当前 renderer 创建注册表，注册插件并返回绑定后的 Slot 组件。
- * 插件 replace/extend 失败时官方注册表保留基础内容（closure rule）。
- */
 export function useZetaSlots(plugins: readonly SolidPlugin<ZetaNativeSlots>[] = []) {
-  // useRenderer 必须在渲染上下文调用；此处经动态读取避免额外 import 依赖。
   const renderer = useRendererFromSolid();
   const registry = createSolidSlotRegistry<ZetaNativeSlots>(renderer, {});
   for (const plugin of plugins) registry.register(plugin);
