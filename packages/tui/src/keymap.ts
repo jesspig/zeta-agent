@@ -66,6 +66,14 @@ function normalizeModifierMap(input: KeyComboInput | string): {
 
 /** 修饰键与按键名的唯一规范化入口：顺序固定、别名归一、大小写不敏感。 */
 export function normalizeKeyCombo(input: KeyComboInput | string): string {
+  // 领导键序列语法：以 leader+ 开头的字符串里 leader 为序列前缀而非按键名，剩余部分按普通组合规范化。
+  if (typeof input === "string") {
+    const trimmed = input.trim().toLowerCase();
+    if (trimmed.startsWith("leader+")) {
+      const rest = normalizeKeyCombo(trimmed.slice("leader+".length));
+      return `leader+${rest}`;
+    }
+  }
   const { name, modifiers } = normalizeModifierMap(input);
   const parts: string[] = MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier));
   parts.push(name);
@@ -169,20 +177,55 @@ export const APP_DEFAULT_BINDINGS: readonly KeyBinding[] = Object.freeze([
 
 export interface RuntimeKeymapOptions {
   readonly bindings?: readonly KeyBinding[];
+  /** 领导键组合（规范化字符串）；缺省 ctrl+x。 */
+  readonly leaderCombo?: string;
+  /** 领导键序列第二键等待超时（毫秒）；缺省 1000。 */
+  readonly leaderTimeoutMs?: number;
 }
 
-/** 生产装配入口：TUI/APP 默认键 + 宿主提供的三层自定义键，冲突显式抛出。 */
+/**
+ * 默认领导键序列：action 即命令注册表中的命令标识（IF-04）。
+ * 宿主 user 层绑定同序列时按既有优先级覆盖。
+ */
+export const DEFAULT_LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze([
+  { combo: "leader+q", action: "app.exit", layer: "app" },
+  { combo: "leader+b", action: "sidebar.toggle", layer: "app" },
+  { combo: "leader+n", action: "session.new", layer: "app" },
+  { combo: "leader+m", action: "model.list", layer: "app" },
+  { combo: "leader+t", action: "theme.switch", layer: "app" },
+  { combo: "leader+h", action: "help.show", layer: "app" },
+]);
+
+/** 生产装配入口：TUI/APP 默认键 + 领导键序列 + 宿主提供的三层自定义键，冲突显式抛出。 */
 export function createRuntimeKeymap(options: RuntimeKeymapOptions = {}): KeymapRegistry {
   const keymap = createKeymap();
-  for (const binding of [...TUI_DEFAULT_BINDINGS, ...APP_DEFAULT_BINDINGS, ...(options.bindings ?? [])]) {
+  for (const binding of [
+    ...TUI_DEFAULT_BINDINGS,
+    ...APP_DEFAULT_BINDINGS,
+    ...DEFAULT_LEADER_BINDINGS,
+    ...(options.bindings ?? []),
+  ]) {
     keymap.register(binding);
   }
   return keymap;
 }
 
+export interface LeaderFeedResult {
+  /** 本次输入是否被键位层消费（界面层应吞掉该事件，不再落给编辑器）。 */
+  readonly consumed: boolean;
+  /** 命中的绑定动作；未命中序列时为 undefined。 */
+  readonly action?: string;
+}
+
 export interface ReactiveKeymap extends KeymapRegistry {
   /** 热更新宿主自定义键位；默认 TUI/APP 层始终重建，冲突同样显式抛出。 */
   setBindings(bindings: readonly KeyBinding[]): void;
+  /**
+   * 领导键序列状态机：按压领导键进入等待，超时窗口内的第二键命中序列绑定返回其动作；
+   * 超时则放弃等待并按普通键处理；等待中的未登记第二键被吞掉（不落给编辑器）。
+   * now 可注入以便测试确定性地验证超时。
+   */
+  feed(combo: string, now?: number): LeaderFeedResult;
 }
 
 /**
@@ -191,6 +234,9 @@ export interface ReactiveKeymap extends KeymapRegistry {
  */
 export function createReactiveKeymap(options: RuntimeKeymapOptions = {}): ReactiveKeymap {
   let registry = createRuntimeKeymap(options);
+  const leaderCombo = normalizeKeyCombo(options.leaderCombo ?? "ctrl+x");
+  const leaderTimeoutMs = options.leaderTimeoutMs ?? 1000;
+  let pendingSince: number | null = null;
   return {
     register(binding) {
       return registry.register(binding);
@@ -202,7 +248,62 @@ export function createReactiveKeymap(options: RuntimeKeymapOptions = {}): Reacti
       return registry.list();
     },
     setBindings(bindings) {
-      registry = createRuntimeKeymap({ bindings });
+      registry = createRuntimeKeymap({
+        bindings,
+        leaderCombo: options.leaderCombo,
+        leaderTimeoutMs: options.leaderTimeoutMs,
+      });
+      pendingSince = null;
+    },
+    feed(comboInput, now = Date.now()) {
+      const combo = normalizeKeyCombo(comboInput);
+      if (pendingSince !== null) {
+        const within = now - pendingSince <= leaderTimeoutMs;
+        pendingSince = null;
+        if (within) {
+          const binding = registry.resolve(`leader+${combo}`);
+          return binding !== undefined
+            ? { consumed: true, action: binding.action }
+            : { consumed: true };
+        }
+        // 已超时：放弃等待，本次输入按普通键重新判定（含再次按领导键）。
+      }
+      if (combo === leaderCombo) {
+        pendingSince = now;
+        return { consumed: true };
+      }
+      return { consumed: false };
+    },
+  };
+}
+
+export interface TuiCommand {
+  readonly id: string;
+  readonly title: string;
+  readonly group: string;
+  /** 缺省恒启用；返回 false 时 dispatch 不执行并返回 false。 */
+  readonly enabled?: () => boolean;
+  readonly run: () => void;
+}
+
+export interface CommandRegistry {
+  list(): readonly TuiCommand[];
+  get(id: string): TuiCommand | undefined;
+  dispatch(id: string): boolean;
+}
+
+/** 命令注册表（IF-04）：界面动作统一登记，领导键与面板均经此分发；未登记或未启用返回 false。 */
+export function createCommandRegistry(commands: readonly TuiCommand[]): CommandRegistry {
+  const byId = new Map(commands.map((command) => [command.id, command]));
+  return {
+    list: () => [...commands],
+    get: (id) => byId.get(id),
+    dispatch: (id) => {
+      const command = byId.get(id);
+      if (command === undefined) return false;
+      if (command.enabled !== undefined && !command.enabled()) return false;
+      command.run();
+      return true;
     },
   };
 }

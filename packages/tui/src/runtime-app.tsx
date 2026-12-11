@@ -12,6 +12,7 @@ import { ZetaEditor, type SubmitMode } from "./components/editor";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createReactiveKeymap, isImeCompositionKey, resolveKittyCombo } from "./keymap";
+import { createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
 import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
@@ -203,6 +204,18 @@ export function ZetaApp(props: ZetaAppProps) {
     keymap.setBindings(props.keyBindings ?? []);
   });
 
+  // 命令注册表（IF-04）：领导键序列动作与既有应用动作统一经此分发。
+  const commandDeps: ZetaCommandDeps = {
+    onExit: () => props.onExit(),
+    exitEnabled: () => editorText().trim().length === 0,
+    toggleSidebar: () => setSidebarOpen((open) => !open),
+    submitNewSession: () => { void submit("/new"); },
+    openModelSelector: () => setSelectorOpen("model"),
+    openThemeSelector: () => setSelectorOpen("theme"),
+    openHelp: () => setHelpOpen(true),
+  };
+  const commands = createZetaCommands(commandDeps);
+
   useKeyboard((key) => {
     if (key.eventType === "release" || isImeCompositionKey(key)) return;
 
@@ -221,7 +234,20 @@ export function ZetaApp(props: ZetaAppProps) {
         lastCtrlC = 0;
       }
     }
-    const action = keymap.resolve(resolveKittyCombo(key))?.action;
+    const combo = resolveKittyCombo(key);
+    const fed = keymap.feed(combo);
+    if (fed.consumed) {
+      key.preventDefault();
+      key.stopPropagation();
+      if (fed.action !== undefined) commands.dispatch(fed.action);
+      return;
+    }
+    const action = keymap.resolve(combo)?.action;
+    if (action !== undefined && commands.dispatch(action)) {
+      key.preventDefault();
+      key.stopPropagation();
+      return;
+    }
     if (action === "exit") {
       if (editorText().trim().length === 0) {
         key.preventDefault();
@@ -330,11 +356,7 @@ export function ZetaApp(props: ZetaAppProps) {
                         "帮我修复一个小问题",
                       ]}
                       metaLabel={
-                        [
-                          props.provider,
-                          modelLabel(),
-                          effort(),
-                        ]
+                        [props.provider, modelLabel(), effort()]
                           .filter((part) => part !== undefined && part.length > 0)
                           .join(" · ") || undefined
                       }
