@@ -6,11 +6,14 @@ import { createAgentSignals, type EventSource } from "../signal";
 import {
   applyTimelineEvent,
   createTimelineState,
+  groupTimelineEntries,
   type TimelineAssistantEntry,
+  type TimelineDisplayEntry,
   type TimelineEntry,
   type TimelineNoticeEntry,
   type TimelineState,
   type TimelineToolEntry,
+  type TimelineToolGroupEntry,
   type TimelineUserEntry,
 } from "../timeline";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
@@ -46,14 +49,34 @@ interface TranscriptProps {
   /** 宿主注入的提示行（追加在时间线末尾）。 */
   readonly notices?: readonly TimelineNoticeEntry[];
   /** 测试/观测 seam：每个真正实例化的时间线条目回调一次。 */
-  readonly onRenderEntry?: (entry: TimelineEntry, index: number) => void;
+  readonly onRenderEntry?: (entry: TimelineDisplayEntry, index: number) => void;
 }
 
-/** 长会话行高估计：条目文本 + 容器边距；上限防止单个巨型工具输出撑爆窗口计算。 */
-function estimateEntryHeight(entry: TimelineEntry, width: number): number {
+/** 长会话行高估计：条目文本 + 容器边距；上限防止单个巨型工具输出撑爆窗口计算；组行按展开态合计子条目。 */
+function estimateEntryHeight(
+  entry: TimelineDisplayEntry,
+  width: number,
+  expandedGroups?: ReadonlySet<string>,
+): number {
+  if (entry.kind === "tool-group") {
+    if (expandedGroups !== undefined && expandedGroups.has(entry.id)) {
+      return entry.tools.reduce((sum, tool) => sum + estimateEntryHeight(tool, width), 0) + 3;
+    }
+    return 3;
+  }
   const text = entry.kind === "tool" ? `${entry.name} ${JSON.stringify(entry.args ?? {})}` : JSON.stringify(entry);
   const chrome = entry.kind === "user" || entry.kind === "tool" ? 3 : 1;
   return estimateTextHeight(text, width) + chrome;
+}
+
+function formatDurationMs(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
+}
+
+/** 推理摘要：首个非空行（最小模式单行呈现用）。 */
+function thinkingSummary(text: string): string {
+  const first = text.split("\n").map((line) => line.trim()).find((line) => line.length > 0);
+  return first === undefined || first.length === 0 ? "Thinking..." : first;
 }
 
 /** 一行样式化文本：run → span，保留主题 token 与粗斜体属性。 */
@@ -134,7 +157,7 @@ function ThinkingRun(props: { readonly text: string; readonly expanded: boolean;
       when={props.expanded}
       fallback={
         <text fg={theme.color("thinkingText")} attributes={TextAttributes.ITALIC}>
-          {"Thinking..."}
+          {thinkingSummary(props.text)}
         </text>
       }
     >
@@ -200,6 +223,51 @@ function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly expanded
   );
 }
 
+/**
+ * 工具组行：折叠时只显示摘要头（标签、条数、耗时），展开后逐条渲染子工具卡片；
+ * 全局工具展开（Ctrl+O）时组行强制展开。组行高度不随流式子条目更新而丢展开态（以组 id 为键）。
+ */
+function ToolGroupBlock(props: {
+  readonly group: TimelineToolGroupEntry;
+  readonly expanded: boolean;
+  readonly toolsExpanded: boolean;
+  readonly cwd?: string;
+  readonly onToggle: () => void;
+}) {
+  const theme = useTheme();
+  const background = () => {
+    if (props.group.hasError) return theme.color("toolErrorBg");
+    if (props.group.running) return theme.color("toolPendingBg");
+    return theme.color("toolSuccessBg");
+  };
+  const header = () =>
+    `${props.expanded ? "▾" : "▸"} ${props.group.label}（${props.group.count} 项）` +
+    `${props.group.durationMs > 0 ? ` · ${formatDurationMs(props.group.durationMs)}` : ""}` +
+    `${props.group.running ? " · 运行中" : ""}`;
+  return (
+    <box flexDirection="column" marginBottom={1}>
+      <box
+        flexDirection="column"
+        backgroundColor={background()}
+        paddingLeft={1}
+        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+        onMouseUp={() => props.onToggle()}
+      >
+        <text fg={theme.color("toolTitle")}>{header()}</text>
+      </box>
+      <Show when={props.expanded}>
+        <box flexDirection="column" paddingLeft={2}>
+          <For each={props.group.tools}>
+            {(tool) => <ToolBlock entry={tool} expanded={props.toolsExpanded} cwd={props.cwd} />}
+          </For>
+        </box>
+      </Show>
+    </box>
+  );
+}
+
 function Notice(props: { readonly entry: TimelineNoticeEntry }) {
   const theme = useTheme();
   return (
@@ -254,7 +322,16 @@ export function Transcript(props: TranscriptProps) {
   const dimensions = useTerminalDimensions();
   const [state, setState] = createSignal<TimelineState>(createTimelineState(props.initialMessages ?? []));
   const [toolsExpanded, setToolsExpanded] = createSignal(false);
-  const [thinkingExpanded, setThinkingExpanded] = createSignal(true);
+  // 推理默认最小模式（单行摘要），Ctrl+T 或点击展开由 thinkingExpanded 全局切换。
+  const [thinkingExpanded, setThinkingExpanded] = createSignal(false);
+  const [expandedGroups, setExpandedGroups] = createSignal<ReadonlySet<string>>(new Set());
+  const toggleGroup = (id: string) =>
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   let lastResetKey = props.resetKey ?? 0;
   const resetIfNeeded = (): void => {
@@ -311,12 +388,15 @@ export function Transcript(props: TranscriptProps) {
   });
 
   const entries = createMemo(() => state().entries);
+  const displayEntries = createMemo(() => groupTimelineEntries(entries()));
   const hasConversation = createMemo(() => entries().length > 0);
   const width = createMemo(() => Math.max(20, dimensions().width));
   const viewport = createMemo(() => Math.max(1, dimensions().height));
-  const keys = createMemo(() => entries().map((entry) => entry.id));
+  const keys = createMemo(() => displayEntries().map((entry) => entry.id));
   const layout = createMemo(() =>
-    createVariableLayout(entries().length, (index) => estimateEntryHeight(entries()[index]!, width())),
+    createVariableLayout(displayEntries().length, (index) =>
+      estimateEntryHeight(displayEntries()[index]!, width(), expandedGroups()),
+    ),
   );
   const maxScroll = createMemo(() => Math.max(0, layout().totalHeight - viewport()));
   const virtualized = createMemo(() => layout().totalHeight > viewport() * 2);
@@ -354,10 +434,21 @@ export function Transcript(props: TranscriptProps) {
     setFollowBottom(isAtBottom(layout(), next, viewport()));
   };
 
-  const renderEntry = (entry: TimelineEntry): JSX.Element => {
+  const renderEntry = (entry: TimelineDisplayEntry): JSX.Element => {
     if (entry.kind === "user") return <UserMessage entry={entry} />;
     if (entry.kind === "tool") {
       return <ToolBlock entry={entry} expanded={toolsExpanded()} cwd={props.cwd} />;
+    }
+    if (entry.kind === "tool-group") {
+      return (
+        <ToolGroupBlock
+          group={entry}
+          expanded={toolsExpanded() || expandedGroups().has(entry.id)}
+          toolsExpanded={toolsExpanded()}
+          cwd={props.cwd}
+          onToggle={() => toggleGroup(entry.id)}
+        />
+      );
     }
     if (entry.kind === "notice") return <Notice entry={entry} />;
     return <AssistantMessage entry={entry} thinkingExpanded={thinkingExpanded()} />;
@@ -371,8 +462,8 @@ export function Transcript(props: TranscriptProps) {
           <StartupHeader resources={props.resources} />
         </Show>
         <VirtualList
-          items={entries()}
-          estimateHeight={(entry, index) => estimateEntryHeight(entries()[index] ?? entry, width())}
+          items={displayEntries()}
+          estimateHeight={(entry, index) => estimateEntryHeight(displayEntries()[index] ?? entry, width(), expandedGroups())}
           viewportHeight={viewport()}
           scrollTop={scrollTop()}
           overscan={2}

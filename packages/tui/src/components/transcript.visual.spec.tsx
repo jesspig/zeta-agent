@@ -114,15 +114,17 @@ test("Ctrl+T 折叠/展开思考正文", async () => {
     emit({ type: "message_start", message: { role: "assistant", content: "" } });
     emit({
       type: "message_end",
-      message: { role: "assistant", content: "答案", thinking: "需要读取源码" },
+      message: { role: "assistant", content: "答案", thinking: "摘要首行探针\n正文第二行探针" },
     });
-    // 默认展开（与目标终端 UI 的 hideThinkingBlock=false 对齐）。
-    await setup.waitForFrame((frame) => frame.includes("需要读取源码"));
+    // 默认最小模式：只显示摘要首行（T-13 起与参照界面的最小模式对齐，原默认展开口径废止）。
+    await setup.waitForFrame((frame) => frame.includes("摘要首行探针"));
+    expect(setup.captureCharFrame()).not.toContain("正文第二行探针");
     setup.mockInput.pressKey("t" as never, { ctrl: true } as never);
-    await setup.waitForFrame((frame) => frame.includes("Thinking..."));
-    expect(setup.captureCharFrame()).not.toContain("需要读取源码");
+    await setup.waitForFrame((frame) => frame.includes("正文第二行探针"));
     setup.mockInput.pressKey("t" as never, { ctrl: true } as never);
-    await setup.waitForFrame((frame) => frame.includes("需要读取源码"));
+    await setup.waitForFrame(
+      (frame) => frame.includes("摘要首行探针") && !frame.includes("正文第二行探针"),
+    );
   } finally {
     setup.renderer.destroy();
   }
