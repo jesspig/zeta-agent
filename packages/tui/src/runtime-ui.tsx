@@ -19,14 +19,19 @@ export function messageLine(message: RuntimeMessage): string {
   return `${message.role}: ${String(message.content)}`;
 }
 
-/** 首页英雄区：自创块字标居中呈现，下方一行标题供识别当前会话位置。 */
-export function HomeHero(props: { readonly title: string }) {
+/** 首页英雄区：自创块字标居中呈现，下方一行标题与最近一条启动期通知（连接状态）。 */
+export function HomeHero(props: { readonly title: string; readonly notices?: readonly string[] }) {
   const theme = useTheme();
+  const latestNotice = () => props.notices?.at(-1);
   return (
     <box flexGrow={1} alignItems="center" justifyContent="center">
       <Wordmark />
       <box height={1} />
       <text fg={theme.color("muted")}>{props.title}</text>
+      <Show when={latestNotice() !== undefined}>
+        <box height={1} />
+        <text fg={theme.color("dim")}>{latestNotice()}</text>
+      </Show>
     </box>
   );
 }
@@ -42,7 +47,8 @@ export function HomeFooterRow(props: { readonly label: string; readonly version:
     truncateWithGap(
       props.label,
       dimensions().width >= 64 ? props.version : "",
-      atLeastWidth(boxWidth()),
+      // 扣除左右内边距（各 2 列），避免组装宽溢出容器换行。
+      atLeastWidth(Math.max(10, boxWidth() - 4)),
     );
   return (
     <Show when={visible()} fallback={<box height={0} />}>
