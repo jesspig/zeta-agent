@@ -17,7 +17,7 @@ import { useTheme } from "../theme-context";
 import { EditorBorder } from "./editor-border";
 import { createEditorState, resolveSubmitMode, type FollowUpQueue } from "./editor-state";
 import { CandidateMenu } from "./candidate-menu";
-import { composeBorderMetaLine, currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPoolOf } from "./editor-meta";
+import { currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPoolOf } from "./editor-meta";
 import type { EditorHandle, SubmitMode } from "./editor-state";
 import {
   IMAGE_CHIP,
@@ -106,7 +106,6 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [placeholderIndex, setPlaceholderIndex] = createSignal(0);
   const [queuedCount, setQueuedCount] = createSignal(editorState.followUps.size());
-  const [measuredWidth, setMeasuredWidth] = createSignal(0);
   const [shellMode, setShellMode] = createSignal(false);
   const [attachments, setAttachments] = createSignal<readonly ImageAttachment[]>([]);
   const addImageAttachment = (mimeType: string, bytes: Uint8Array) => {
@@ -115,12 +114,11 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const refreshQueuedCount = () => setQueuedCount(editorState.followUps.size());
   const placeholderPool = () => placeholderPoolOf(props.placeholders, props.placeholder);
   const currentPlaceholder = () => currentPlaceholderText(shellMode(), placeholderPool(), placeholderIndex());
-  const metaWidth = () => (measuredWidth() > 0 ? measuredWidth() : width());
   const metaVisible = () => metaRowVisible(dimensions().height, props.metaLabel, queuedCount(), attachments().length);
-  const borderLine = () =>
-    metaVisible()
-      ? composeBorderMetaLine(props.metaLabel ?? "", metaRightLabel(queuedCount(), attachments().length, props.status), metaWidth())
-      : "─".repeat(width());
+  const metaRightText = () =>
+    [props.metaLabel, metaRightLabel(queuedCount(), attachments().length, props.status)]
+      .filter((part) => part !== undefined && part.length > 0)
+      .join(" · ");
 
   const commands = createMemo<readonly SlashCommand[]>(() => props.commands ?? []);
   const query = createMemo(() => slashQuery(text()));
@@ -455,14 +453,16 @@ export function ZetaEditor(props: ZetaEditorProps) {
   });
 
   return (
-    <box
-      flexDirection="column"
-      flexShrink={0}
-      onSizeChange={function (this: { readonly width: number }) {
-        setMeasuredWidth(this.width);
-      }}
-    >
-      <EditorBorder status={props.status ?? "idle"} width={width()} shell={shellMode()} />
+    <box flexDirection="column" flexShrink={0}>
+      <box
+        flexDirection="column"
+        border={true}
+        borderStyle="rounded"
+        borderColor={theme.color(shellMode() || (props.status ?? "idle") !== "idle" ? "borderAccent" : "borderMuted")}
+        paddingLeft={1}
+        paddingRight={1}
+      >
+      <EditorBorder status={props.status ?? "idle"} shell={shellMode()} />
       <box>
         <textarea
           ref={(element) => {
@@ -486,8 +486,11 @@ export function ZetaEditor(props: ZetaEditorProps) {
           }}
         />
       </box>
-      <box height={1} flexShrink={0}>
-        <text fg={theme.color(metaVisible() ? "muted" : "borderMuted")}>{borderLine()}</text>
+      <Show when={metaVisible()}>
+        <box height={1} flexShrink={0} flexDirection="row" justifyContent="flex-end">
+          <text fg={theme.color("muted")}>{metaRightText()}</text>
+        </box>
+      </Show>
       </box>
       <Show when={menuOpen()}>
         <CandidateMenu items={menuItems()} selected={selected()} width={width()} />
