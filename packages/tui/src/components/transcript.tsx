@@ -1,9 +1,8 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import type { AgentMessage } from "@zeta-agent/agent";
 import { createAgentSignals, type EventSource } from "../signal";
 import {
-  applyTimelineEvent,
   createTimelineState,
   groupTimelineEntries,
   mergeNotices,
@@ -12,20 +11,56 @@ import {
   type TimelineState,
 } from "../timeline";
 import { useTheme } from "../theme-context";
+import { useOsc } from "../osc-context";
 import {
   captureScrollAnchor,
   createVariableLayout,
-  isAtBottom,
   restoreScrollFromAnchor,
-  type ScrollAnchor,
+  type VariableLayout,
 } from "../virtual";
-import { estimateTextHeight, VirtualList } from "./virtual-list";
-import { AssistantMessage, Notice, StartupHeader, ToolBlock, ToolGroupBlock, UserMessage, type TranscriptResources } from "./transcript-entries";
+import {
+  beginHome,
+  closeFind,
+  completeBackfill,
+  completeHome,
+  contentChanged,
+  createInitialScroll,
+  entriesAppended,
+  failBackfill,
+  failHome,
+  jumpToLatest,
+  navigateTo,
+  nearBottom,
+  nearTop,
+  requestBackfill,
+  resize,
+  restoreMount,
+  revealTail,
+  scrollToLast,
+  scrollToOffset,
+  type TranscriptScrollState,
+} from "../transcript-scroll";
+import { VirtualList } from "./virtual-list";
+import { StartupHeader, type TranscriptResources } from "./transcript-entries";
 export { MarkdownView } from "./transcript-entries";
 export type { TranscriptResources } from "./transcript-entries";
-import { findEntryIndices, stepFindHit } from "../find";
-
-
+import { isExpandedGroup, estimateEntryHeight } from "./transcript-layout";
+import { createTranscriptFind } from "./transcript-find";
+import { createTranscriptActions } from "./transcript-actions";
+import { createTranscriptKeyHandler } from "./transcript-keys";
+import { createEntryRenderer } from "./transcript-entry-view";
+import {
+  cycleDetailLevel,
+  detailLevelLabel,
+  lastUserMessageIndex,
+  nextMessageIndex,
+  nextUserMessageIndex,
+  previousMessageIndex,
+  previousUserMessageIndex,
+  type DetailLevel,
+} from "../transcript-navigation";
+import { MessageActionMenu, TranscriptTimeline } from "./transcript-menus";
+import type { TranscriptActionsHandle } from "../transcript-commands";
 
 interface TranscriptProps {
   readonly source: EventSource;
@@ -35,49 +70,73 @@ interface TranscriptProps {
   readonly resetKey?: number;
   readonly notices?: readonly TimelineNoticeEntry[];
   readonly onRenderEntry?: (entry: TimelineDisplayEntry, index: number) => void;
+  /** 回填更早历史；返回 false 表示失败（视口保持、不提示成功）。 */
+  readonly onBackfill?: () => Promise<boolean> | boolean;
+  /** 跳转首页前加载全部历史；返回 false 表示失败。 */
+  readonly onLoadAllHistory?: () => Promise<boolean> | boolean;
+  readonly onFork?: (request: { readonly entryIndex: number; readonly prompt: string }) => void;
+  /** 撤销时把提示词恢复到输入区。 */
+  readonly onRestorePrompt?: (text: string) => void;
+  readonly sessionId?: string;
+  /** 把动作句柄交给应用根，供会话级键位分发；卸载时以 undefined 撤销。 */
+  readonly onReady?: (handle: TranscriptActionsHandle | undefined) => void;
 }
 
-function estimateEntryHeight(
-  entry: TimelineDisplayEntry,
-  width: number,
-  expandedGroups?: ReadonlySet<string>,
-): number {
-  if (entry.kind === "tool-group") {
-    if (expandedGroups !== undefined && expandedGroups.has(entry.id)) {
-      return entry.tools.reduce((sum, tool) => sum + estimateEntryHeight(tool, width), 0) + 3;
-    }
-    return 3;
-  }
-  const text = entry.kind === "tool" ? `${entry.name} ${JSON.stringify(entry.args ?? {})}` : JSON.stringify(entry);
-  const chrome = entry.kind === "user" || entry.kind === "tool" ? 3 : 1;
-  return estimateTextHeight(text, width) + chrome;
-}
+const WHEEL_LINES = 3;
+const TOAST_MS = 2000;
 
 export function Transcript(props: TranscriptProps) {
   const theme = useTheme();
+  const osc = useOsc();
   const signals = createAgentSignals(props.source, createTimelineState(props.initialMessages ?? []));
   const dimensions = useTerminalDimensions();
   const [state, setState] = createSignal<TimelineState>(createTimelineState(props.initialMessages ?? []));
   const [toolsExpanded, setToolsExpanded] = createSignal(false);
   const [thinkingExpanded, setThinkingExpanded] = createSignal(false);
+  const [expandedTools, setExpandedTools] = createSignal<ReadonlySet<string>>(new Set());
+  const [expandedThinking, setExpandedThinking] = createSignal<ReadonlySet<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = createSignal<ReadonlySet<string>>(new Set());
-  const toggleGroup = (id: string) =>
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const [detail, setDetail] = createSignal<DetailLevel>("medium");
+  const [grouping, setGrouping] = createSignal(true);
+  const [hoverLatest, setHoverLatest] = createSignal(false);
+  const [toast, setToast] = createSignal<string | undefined>(undefined);
+  const [scroll, setScroll] = createSignal<TranscriptScrollState>(
+    createInitialScroll(createVariableLayout(0, () => 1), 1),
+  );
+
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  const notify = (text: string): void => {
+    setToast(text);
+    if (toastTimer !== undefined) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setToast(undefined), TOAST_MS);
+  };
+  onCleanup(() => {
+    if (toastTimer !== undefined) clearTimeout(toastTimer);
+  });
+
+  const copyText = (text: string): boolean => {
+    if (text.length === 0) {
+      notify("没有可复制的内容");
+      return false;
+    }
+    try {
+      osc.copySelection(text);
+      notify("已复制");
+      return true;
+    } catch {
+      notify("复制失败：剪贴板不可用");
+      return false;
+    }
+  };
 
   let lastResetKey = props.resetKey ?? 0;
   const resetIfNeeded = (): void => {
     const key = props.resetKey ?? 0;
-    if (key !== lastResetKey) {
-      lastResetKey = key;
-      const fresh = createTimelineState();
-      signals.timeline.set(fresh);
-      setState(fresh);
-    }
+    if (key === lastResetKey) return;
+    lastResetKey = key;
+    const fresh = createTimelineState();
+    signals.timeline.set(fresh);
+    setState(fresh);
   };
 
   createEffect(() => {
@@ -96,222 +155,344 @@ export function Transcript(props: TranscriptProps) {
     });
   });
 
-  useKeyboard((key) => {
-    if (key.eventType === "release") return;
-    if (key.ctrl && key.name === "f") {
-      key.preventDefault();
-      key.stopPropagation();
-      setFindOpen((open) => !open);
-      return;
-    }
-    if (findOpen()) {
-      if (key.name === "escape") {
-        key.preventDefault();
-        key.stopPropagation();
-        setFindOpen(false);
-        return;
-      }
-      if (key.name === "return" || key.name === "enter") {
-        key.preventDefault();
-        key.stopPropagation();
-        jumpToHit(key.shift ? -1 : 1);
-        return;
-      }
-      if (key.name === "up" || key.name === "down") {
-        key.preventDefault();
-        key.stopPropagation();
-        jumpToHit(key.name === "up" ? -1 : 1);
-        return;
-      }
-      if (key.name === "backspace") {
-        key.preventDefault();
-        key.stopPropagation();
-        setFindQuery((value) => value.slice(0, -1));
-        return;
-      }
-      const typed = key.sequence !== undefined && key.sequence.length === 1 ? key.sequence : key.name;
-      if (typed.length === 1 && !key.ctrl && !key.meta) {
-        key.preventDefault();
-        key.stopPropagation();
-        setFindQuery((value) => value + typed);
-        return;
-      }
-    }
-    if (key.ctrl && key.name === "home") {
-      key.preventDefault();
-      key.stopPropagation();
-      scrollToDisplayIndex(0);
-      return;
-    }
-    if (key.ctrl && key.name === "end") {
-      key.preventDefault();
-      key.stopPropagation();
-      scrollToLast();
-      return;
-    }
-    if (key.name === "pageup" || (key.ctrl && key.name === "up")) {
-      key.preventDefault();
-      key.stopPropagation();
-      moveScroll(-Math.max(1, viewport() - 2));
-      return;
-    }
-    if (key.name === "pagedown" || (key.ctrl && key.name === "down")) {
-      key.preventDefault();
-      key.stopPropagation();
-      moveScroll(Math.max(1, viewport() - 2));
-      return;
-    }
-    if (key.ctrl && key.name === "o") {
-      key.preventDefault();
-      key.stopPropagation();
-      setToolsExpanded((value) => !value);
-      return;
-    }
-    if (key.ctrl && key.name === "t") {
-      key.preventDefault();
-      key.stopPropagation();
-      setThinkingExpanded((value) => !value);
-    }
-  });
-
   const entries = createMemo(() => state().entries);
-  const displayEntries = createMemo(() => groupTimelineEntries(mergeNotices(entries(), props.notices ?? [])));
+  const displayEntries = createMemo(() =>
+    groupTimelineEntries(mergeNotices(entries(), props.notices ?? []), {
+      grouping: grouping(),
+      detail: detail(),
+      thinkingVisible: thinkingExpanded(),
+    }),
+  );
   const hasConversation = createMemo(() => entries().length > 0);
   const width = createMemo(() => Math.max(20, dimensions().width));
   const viewport = createMemo(() => Math.max(1, dimensions().height));
   const keys = createMemo(() => displayEntries().map((entry) => entry.id));
-  const layout = createMemo(() =>
+  const isExpanded = (entry: TimelineDisplayEntry): boolean =>
+    entry.kind === "tool-group"
+      ? toolsExpanded() || isExpandedGroup(entry, expandedGroups(), detail())
+      : isExpandedGroup(entry, expandedGroups(), detail());
+  const layout = createMemo<VariableLayout>(() =>
     createVariableLayout(displayEntries().length, (index) =>
-      estimateEntryHeight(displayEntries()[index]!, width(), expandedGroups()),
+      estimateEntryHeight(displayEntries()[index]!, width(), isExpanded),
     ),
   );
-  const maxScroll = createMemo(() => Math.max(0, layout().totalHeight - viewport()));
-  const virtualized = createMemo(() => layout().totalHeight > viewport() * 2);
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [followBottom, setFollowBottom] = createSignal(true);
-  const [findOpen, setFindOpen] = createSignal(false);
-  const [findQuery, setFindQuery] = createSignal("");
-  const [hitIndex, setHitIndex] = createSignal(0);
-  const hits = createMemo(() => findEntryIndices(displayEntries(), findQuery()));
-  let jumpHold = false;
-  const scrollToDisplayIndex = (index: number): void => {
-    const target = Math.max(0, Math.min(maxScroll(), layout().offsetOf(index) - Math.floor(viewport() / 2)));
-    setScrollTop(target);
-    setFollowBottom(isAtBottom(layout(), target, viewport()));
-    jumpHold = !isAtBottom(layout(), target, viewport());
-    previousAnchor = captureScrollAnchor(layout(), keys(), target);
-  };
-  const scrollToLast = (): void => {
-    setScrollTop(maxScroll());
-    setFollowBottom(true);
-    jumpHold = false;
-    previousAnchor = captureScrollAnchor(layout(), keys(), maxScroll());
-  };
-  const jumpToHit = (delta: number): void => {
-    const currentHits = hits();
-    if (currentHits.length === 0) return;
-    const next = stepFindHit(hitIndex(), delta, currentHits.length);
-    setHitIndex(next);
-    scrollToDisplayIndex(currentHits[next]!);
-  };
-  createEffect(on(findQuery, (q) => {
-    setHitIndex(0);
-    const currentHits = findEntryIndices(displayEntries(), q);
-    if (currentHits.length > 0) scrollToDisplayIndex(currentHits[0]!);
-  }));
 
-  let previousKeys: readonly string[] = [];
-  let previousAnchor: ScrollAnchor | undefined;
+  let previousLayout: VariableLayout | undefined;
+  let previousViewport: number | undefined;
   createEffect(() => {
-    const currentKeys = keys();
-    const currentLayout = layout();
-    const height = viewport();
-    const top = untrack(() => scrollTop());
-    if (jumpHold && currentLayout.totalHeight > height * 2) {
-      if (isAtBottom(currentLayout, top, height)) jumpHold = false;
-      else {
-        previousAnchor = captureScrollAnchor(currentLayout, currentKeys, top);
-        previousKeys = currentKeys;
-        return;
-      }
+    const nextLayout = layout();
+    const nextViewport = viewport();
+    const before = previousLayout;
+    const beforeViewport = previousViewport;
+    previousLayout = nextLayout;
+    previousViewport = nextViewport;
+    if (before === undefined || beforeViewport === undefined) {
+      setScroll((current) => entriesAppended(createInitialScroll(nextLayout, nextViewport), nextLayout));
+      return;
     }
-    const following = untrack(() => followBottom());
-    let next = 0;
-    if (currentKeys.length > 0 && currentLayout.totalHeight > height * 2) {
-      next = top;
-      if (following || previousKeys.length === 0) {
-        next = Math.max(0, currentLayout.totalHeight - height);
-      } else if (previousAnchor !== undefined) {
-        next = restoreScrollFromAnchor(currentLayout, currentKeys, previousAnchor, height, top);
-      }
-      next = Math.min(maxScroll(), next);
+    if (beforeViewport !== nextViewport) {
+      setScroll((current) => resize(current, before, beforeViewport, nextLayout, nextViewport));
+      return;
     }
-    if (next !== top) setScrollTop(next);
-    previousAnchor = captureScrollAnchor(currentLayout, currentKeys, next);
-    previousKeys = currentKeys;
-    setFollowBottom(isAtBottom(currentLayout, next, height));
+    setScroll((current) => entriesAppended(contentChanged(current, nextLayout, nextViewport), nextLayout));
   });
 
-  const moveScroll = (delta: number): void => {
-    const next = Math.max(0, Math.min(maxScroll(), untrack(() => scrollTop()) + delta));
-    setScrollTop(next);
-    setFollowBottom(isAtBottom(layout(), next, viewport()));
-    jumpHold = !isAtBottom(layout(), next, viewport());
+  const maybeBackfill = (): void => {
+    const current = untrack(scroll);
+    const currentLayout = untrack(layout);
+    const height = untrack(viewport);
+    if (nearTop(current, currentLayout, height)) {
+      const request = requestBackfill(current);
+      if (request !== undefined) {
+        setScroll(request.state);
+        const load = props.onBackfill?.() ?? true;
+        Promise.resolve(load)
+          .then((ok) => setScroll((next) => (ok === false ? failBackfill(next) : completeBackfill(next))))
+          .catch(() => setScroll(failBackfill));
+      }
+    }
+    if (nearBottom(untrack(scroll), currentLayout, height)) {
+      setScroll((next) => revealTail(next, currentLayout));
+    }
   };
 
-  const renderEntry = (entry: TimelineDisplayEntry): JSX.Element => {
-    if (entry.kind === "user") return <UserMessage entry={entry} />;
-    if (entry.kind === "tool") {
-      return <ToolBlock entry={entry} expanded={toolsExpanded()} cwd={props.cwd} />;
+  const applyScroll = (transition: (current: TranscriptScrollState) => TranscriptScrollState): void => {
+    const before = untrack(scroll);
+    setScroll(transition);
+    const after = untrack(scroll);
+    if (before.navTarget !== undefined && after.navTarget === undefined) {
+      setScroll((current) => restoreMount(current, untrack(layout), untrack(viewport)));
     }
-    if (entry.kind === "tool-group") {
-      return (
-        <ToolGroupBlock
-          group={entry}
-          expanded={toolsExpanded() || expandedGroups().has(entry.id)}
-          toolsExpanded={toolsExpanded()}
-          cwd={props.cwd}
-          onToggle={() => toggleGroup(entry.id)}
-        />
-      );
-    }
-    if (entry.kind === "notice") return <Notice entry={entry} />;
-    return <AssistantMessage entry={entry} thinkingExpanded={thinkingExpanded()} />;
+    maybeBackfill();
   };
 
-  void width;
+  const jumpToIndex = (index: number | undefined): void => {
+    if (index === undefined) return;
+    applyScroll((current) => navigateTo(current, untrack(layout), untrack(viewport), index));
+  };
+
+  const goFirstMessage = async (): Promise<void> => {
+    setScroll(beginHome);
+    try {
+      const ok = await (props.onLoadAllHistory?.() ?? true);
+      if (ok === false) {
+        setScroll(failHome);
+        notify("加载历史失败");
+        return;
+      }
+      setScroll((current) => completeHome(current, untrack(layout), untrack(viewport)));
+    } catch {
+      setScroll(failHome);
+      notify("加载历史失败");
+    }
+  };
+
+  const topEntryIndex = (): number => {
+    return untrack(() => {
+      const currentLayout = layout();
+      const top = untrack(scroll).scrollTop;
+      return currentLayout.count === 0 ? -1 : Math.min(currentLayout.count - 1, currentLayout.indexOfOffset(top));
+    });
+  };
+
+  const goLastUserMessage = (): void => {
+    jumpToIndex(lastUserMessageIndex(untrack(displayEntries)));
+  };
+  const goNextMessage = (): void => {
+    jumpToIndex(nextMessageIndex(untrack(displayEntries), topEntryIndex()));
+  };
+  const goPreviousMessage = (): void => {
+    jumpToIndex(previousMessageIndex(untrack(displayEntries), topEntryIndex()));
+  };
+  const goNextUserMessage = (): void => {
+    jumpToIndex(nextUserMessageIndex(untrack(displayEntries), topEntryIndex()));
+  };
+  const goPreviousUserMessage = (): void => {
+    jumpToIndex(previousUserMessageIndex(untrack(displayEntries), topEntryIndex()));
+  };
+
+  const restoreAnchor = (anchor: ReturnType<typeof captureScrollAnchor>): void => {
+    const nextLayout = untrack(layout);
+    const nextKeys = untrack(keys);
+    const restored = anchor === undefined
+      ? untrack(scroll).scrollTop
+      : restoreScrollFromAnchor(nextLayout, nextKeys, anchor, untrack(viewport), untrack(scroll).scrollTop);
+    applyScroll((current) => scrollToOffset(current, nextLayout, untrack(viewport), restored));
+  };
+
+  const cycleDetail = (): void => {
+    const anchor = captureScrollAnchor(untrack(layout), untrack(keys), untrack(scroll).scrollTop);
+    const next = cycleDetailLevel(untrack(detail));
+    setDetail(next);
+    restoreAnchor(anchor);
+    notify(`详细度：${detailLevelLabel(next)}`);
+  };
+
+  const toggleGrouping = (): void => {
+    const anchor = captureScrollAnchor(untrack(layout), untrack(keys), untrack(scroll).scrollTop);
+    setGrouping((value) => !value);
+    restoreAnchor(anchor);
+    notify(`分组：${untrack(grouping) ? "开" : "关"}`);
+  };
+
+  const toggleGroup = (id: string): void => {
+    const index = untrack(displayEntries).findIndex((entry) => entry.id === id);
+    const following = untrack(scroll).followBottom;
+    const before = index >= 0 ? untrack(layout).offsetOf(index) - untrack(scroll).scrollTop : 0;
+    setExpandedGroups((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    if (following || index < 0) return;
+    const after = untrack(layout).offsetOf(index);
+    applyScroll((current) => scrollToOffset(current, untrack(layout), untrack(viewport), after - before));
+  };
+
+  const find = createTranscriptFind({
+    entries: displayEntries,
+    layout,
+    viewport,
+    applyScroll,
+  });
+
+  const actions = createTranscriptActions({
+    entries,
+    displayEntries,
+    scroll,
+    jumpToIndex,
+    copyText,
+    notify,
+    onRestorePrompt: props.onRestorePrompt,
+    onFork: props.onFork,
+  });
+
+  const handleReady: TranscriptActionsHandle = {
+    copy: actions.copyCurrent,
+    undo: actions.undo,
+    redo: actions.redo,
+    openTimeline: actions.openTimeline,
+    find: find.toggle,
+    detailNext: cycleDetail,
+  };
+  onMount(() => {
+    props.onReady?.(handleReady);
+    onCleanup(() => props.onReady?.(undefined));
+  });
+
+  const toggleTool = (id: string): void => {
+    setExpandedTools((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleThinking = (id: string): void => {
+    setExpandedThinking((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  useKeyboard(createTranscriptKeyHandler({
+    find,
+    isModalOpen: () => actions.timelineOpen() || actions.menuIndex() !== undefined,
+    scroll,
+    layout,
+    viewport,
+    displayEntries,
+    applyScroll,
+    goFirstMessage: () => { void goFirstMessage(); },
+    goLastUserMessage,
+    goNextMessage,
+    goPreviousMessage,
+    goNextUserMessage,
+    goPreviousUserMessage,
+    toggleGroup,
+    cycleDetail,
+    toggleGrouping,
+    toggleTools: () => setToolsExpanded((value) => !value),
+    toggleThinking: () => setThinkingExpanded((value) => !value),
+  }));
+
+  const renderEntry = createEntryRenderer({
+    find,
+    actions,
+    toolsExpanded,
+    expandedTools,
+    thinkingExpanded,
+    expandedThinking,
+    isExpanded,
+    toggleGroup,
+    toggleTool,
+    toggleThinking,
+    cwd: props.cwd,
+  });
+
   return (
     <box flexDirection="column" flexGrow={1} minHeight={0}>
-      <Show when={findOpen()}>
+      <Show when={find.isOpen()}>
         <box height={1} flexShrink={0} paddingLeft={1}>
           <text>
-            <span style={{ fg: theme.color("accent") }}>{`查找: ${findQuery()}`}</span>
+            <span style={{ fg: theme.color("accent") }}>{`查找: ${find.query()}`}</span>
             <span style={{ fg: theme.color("muted") }}>
-              {`  ${hits().length > 0 ? `${hitIndex() + 1}/${hits().length}` : "无结果"}  [Enter] 下一个 [Esc] 关闭`}
+              {`  ${find.countLabel()}  [Enter] 下一个 [Shift+Enter] 上一个 [Esc] 关闭`}
             </span>
           </text>
         </box>
       </Show>
-      <scrollbox flexGrow={1} stickyScroll={true} stickyStart="bottom">
-      <box flexDirection="column" width="100%">
-        <Show when={!hasConversation()}>
-          <StartupHeader resources={props.resources} />
-        </Show>
-        <VirtualList
-          items={displayEntries()}
-          estimateHeight={(entry, index) => estimateEntryHeight(displayEntries()[index] ?? entry, width(), expandedGroups())}
-          viewportHeight={viewport()}
-          scrollTop={scrollTop()}
-          overscan={2}
-          enabled={virtualized()}
-          onRenderItem={props.onRenderEntry}
-        >
-          {(entry) => renderEntry(entry)}
-        </VirtualList>
-      </box>
+      <scrollbox
+        flexGrow={1}
+        stickyScroll={true}
+        stickyStart="bottom"
+        onMouseScroll={(event) => {
+          const direction = event.scroll?.direction;
+          if (direction !== "up" && direction !== "down") return;
+          event.preventDefault();
+          event.stopPropagation();
+          applyScroll((current) =>
+            scrollToOffset(
+              current,
+              untrack(layout),
+              untrack(viewport),
+              current.scrollTop + (direction === "up" ? -WHEEL_LINES : WHEEL_LINES),
+            ),
+          );
+        }}
+      >
+        <box flexDirection="column" width="100%">
+          <Show when={!hasConversation()}>
+            <StartupHeader resources={props.resources} />
+          </Show>
+          <VirtualList
+            items={displayEntries()}
+            estimateHeight={(entry, index) => estimateEntryHeight(displayEntries()[index] ?? entry, width(), isExpanded)}
+            viewportHeight={viewport()}
+            scrollTop={scroll().scrollTop}
+            mountStart={scroll().mount.start}
+            mountEnd={scroll().mount.end}
+            onRenderItem={props.onRenderEntry}
+          >
+            {(entry, index) => renderEntry(entry, index)}
+          </VirtualList>
+        </box>
       </scrollbox>
+      <Show when={actions.banner()}>
+        {(value: () => NonNullable<ReturnType<typeof actions.banner>>) => (
+          <box flexShrink={0} onMouseUp={actions.redo}>
+            <text fg={theme.color("warning")}>
+              {`已回退 ${value().count} 条消息：${value().summary}  ·  ${value().redoHint}`}
+            </text>
+          </box>
+        )}
+      </Show>
+      <Show when={!scroll().followBottom}>
+        <box
+          flexShrink={0}
+          onMouseUp={() => applyScroll((current) => jumpToLatest(current, untrack(layout), untrack(viewport)))}
+          onMouseOver={() => setHoverLatest(true)}
+          onMouseOut={() => setHoverLatest(false)}
+        >
+          <text fg={theme.color(hoverLatest() ? "info" : "muted")}>↓ 跳转最新</text>
+        </box>
+      </Show>
+      <Show when={toast()}>
+        <box flexShrink={0}>
+          <text fg={theme.color("muted")}>{toast()}</text>
+        </box>
+      </Show>
+      <Show when={actions.timelineOpen()}>
+        <TranscriptTimeline
+          items={actions.timelineItems()}
+          onJump={(index) => {
+            actions.closeTimeline();
+            jumpToIndex(index);
+          }}
+          onClose={actions.closeTimeline}
+        />
+      </Show>
+      <Show when={actions.menuIndex() !== undefined}>
+        {() => {
+          const index = () => actions.menuIndex() ?? 0;
+          const entry = () => displayEntries()[index()];
+          return (
+            <Show when={entry()}>
+              {(value: () => TimelineDisplayEntry) => (
+                <MessageActionMenu
+                  entry={value()}
+                  onAction={actions.activateMenu}
+                  onClose={() => actions.setMenuIndex(undefined)}
+                />
+              )}
+            </Show>
+          );
+        }}
+      </Show>
     </box>
   );
 }
-
-export { applyTimelineEvent };

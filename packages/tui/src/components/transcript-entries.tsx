@@ -9,6 +9,8 @@ import { atLeastWidth, truncateRuns } from "../display-width";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
 import type {
   TimelineAssistantEntry,
+  TimelineDisplayEntry,
+  TimelineGroupEntry,
   TimelineNoticeEntry,
   TimelineToolEntry,
   TimelineToolGroupEntry,
@@ -48,7 +50,44 @@ function StyledLineText(props: { readonly line: StyledLine }) {
   );
 }
 
-export function MarkdownView(props: { readonly text: string; readonly italic?: boolean; readonly token?: StyledRun["token"] }) {
+export interface HighlightSpec {
+  readonly query: string;
+  readonly current: boolean;
+  readonly token: "warning" | "accent";
+}
+
+/** 在最终显示文本上切分高亮区间：不改变未命中文本，命中片段单独成 run。 */
+function highlightRuns(
+  runs: readonly StyledRun[],
+  query: string,
+  token: StyledRun["token"],
+): StyledRun[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) return [...runs];
+  const out: StyledRun[] = [];
+  for (const run of runs) {
+    const haystack = run.text.toLowerCase();
+    let from = 0;
+    for (;;) {
+      const at = haystack.indexOf(needle, from);
+      if (at < 0) {
+        if (from < run.text.length) out.push({ ...run, text: run.text.slice(from) });
+        break;
+      }
+      if (at > from) out.push({ ...run, text: run.text.slice(from, at) });
+      out.push({ text: run.text.slice(at, at + needle.length), token, bold: true });
+      from = at + needle.length;
+    }
+  }
+  return out;
+}
+
+export function MarkdownView(props: {
+  readonly text: string;
+  readonly italic?: boolean;
+  readonly token?: StyledRun["token"];
+  readonly highlight?: HighlightSpec;
+}) {
   const theme = useTheme();
   const osc = useOsc();
   const dimensions = useTerminalDimensions();
@@ -62,10 +101,15 @@ export function MarkdownView(props: { readonly text: string; readonly italic?: b
       <For each={lines()}>
         {(line) => {
           const fitted = () => truncateRuns(line, width());
+          const highlighted = () => {
+            const spec = props.highlight;
+            const runs = fitted().runs;
+            return spec === undefined ? runs : highlightRuns(runs, spec.query, spec.token);
+          };
           return (
             <text>
               <Show when={fitted().runs.length > 0} fallback={<span style={{}}>{" "}</span>}>
-                <For each={fitted().runs}>
+                <For each={highlighted()}>
                   {(run) => (
                     <span style={{ fg: theme.color(run.token ?? props.token ?? "text"), bold: run.bold, italic: props.italic }}>
                       {run.text}
@@ -82,7 +126,11 @@ export function MarkdownView(props: { readonly text: string; readonly italic?: b
   );
 }
 
-export function UserMessage(props: { readonly entry: TimelineUserEntry }) {
+export function UserMessage(props: {
+  readonly entry: TimelineUserEntry;
+  readonly highlight?: HighlightSpec;
+  readonly onActivate?: () => void;
+}) {
   const theme = useTheme();
   return (
     <box
@@ -93,31 +141,47 @@ export function UserMessage(props: { readonly entry: TimelineUserEntry }) {
       paddingRight={1}
       paddingTop={1}
       paddingBottom={1}
+      onMouseUp={props.onActivate === undefined ? undefined : () => props.onActivate?.()}
     >
-      <MarkdownView text={props.entry.text} token="userMessageText" />
+      <MarkdownView text={props.entry.text} token="userMessageText" highlight={props.highlight} />
     </box>
   );
 }
 
-function ThinkingRun(props: { readonly text: string; readonly expanded: boolean; readonly streaming: boolean }) {
+function ThinkingRun(props: {
+  readonly text: string;
+  readonly expanded: boolean;
+  readonly streaming: boolean;
+  readonly highlight?: HighlightSpec;
+  readonly onToggle?: () => void;
+}) {
   const theme = useTheme();
   return (
     <Show
       when={props.expanded}
       fallback={
-        <text fg={theme.color("thinkingText")} attributes={TextAttributes.ITALIC}>
+        <text
+          fg={theme.color("thinkingText")}
+          attributes={TextAttributes.ITALIC}
+          onMouseUp={props.onToggle === undefined ? undefined : () => props.onToggle?.()}
+        >
           {thinkingSummary(props.text)}
         </text>
       }
     >
-      <box flexDirection="column">
-        <MarkdownView text={props.text} italic={true} token="thinkingText" />
+      <box flexDirection="column" onMouseUp={props.onToggle === undefined ? undefined : () => props.onToggle?.()}>
+        <MarkdownView text={props.text} italic={true} token="thinkingText" highlight={props.highlight} />
       </box>
     </Show>
   );
 }
 
-export function AssistantMessage(props: { readonly entry: TimelineAssistantEntry; readonly thinkingExpanded: boolean }) {
+export function AssistantMessage(props: {
+  readonly entry: TimelineAssistantEntry;
+  readonly thinkingExpanded: boolean;
+  readonly onToggleThinking?: () => void;
+  readonly highlight?: HighlightSpec;
+}) {
   return (
     <box flexDirection="column" paddingLeft={1} paddingRight={1} marginBottom={1}>
       <Show when={props.entry.thinking.trim().length > 0}>
@@ -125,6 +189,8 @@ export function AssistantMessage(props: { readonly entry: TimelineAssistantEntry
           text={props.entry.thinking}
           expanded={props.thinkingExpanded}
           streaming={props.entry.streaming}
+          highlight={props.highlight}
+          onToggle={props.onToggleThinking}
         />
         <Show when={props.entry.text.trim().length > 0}>
           <text>{" "}</text>
@@ -134,15 +200,22 @@ export function AssistantMessage(props: { readonly entry: TimelineAssistantEntry
         <MarkdownView
           text={props.entry.text}
           token={props.entry.text.trimStart().startsWith("Error:") ? "error" : "text"}
+          highlight={props.highlight}
         />
       </Show>
     </box>
   );
 }
 
-export function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly expanded: boolean; readonly cwd?: string }) {
+export function ToolBlock(props: {
+  readonly entry: TimelineToolEntry;
+  readonly expanded: boolean;
+  readonly cwd?: string;
+  readonly onToggle?: () => void;
+}) {
   const theme = useTheme();
   const view = createMemo(() => presentTool(props.entry, { cwd: props.cwd, expanded: props.expanded }));
+  const expandable = () => view().body.length > 0 || entryHasMore(props.entry);
   const background = () => {
     if (props.entry.status === "running") return theme.color("toolPendingBg");
     if (props.entry.status === "error") return theme.color("toolErrorBg");
@@ -158,6 +231,9 @@ export function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly e
       paddingTop={1}
       paddingBottom={1}
       marginBottom={1}
+      onMouseUp={() => {
+        if (expandable()) props.onToggle?.();
+      }}
     >
       <StyledLineText line={view().header} />
       <Show when={view().body.length > 0}>
@@ -167,6 +243,49 @@ export function ToolBlock(props: { readonly entry: TimelineToolEntry; readonly e
       <Show when={view().note !== undefined}>
         <text> </text>
         <StyledLineText line={view().note!} />
+      </Show>
+    </box>
+  );
+}
+
+/** 工具是否还有可展开的输入或输出。 */
+function entryHasMore(entry: TimelineToolEntry): boolean {
+  return entry.result !== undefined || entry.partialResult !== undefined;
+}
+
+export function TranscriptGroupBlock(props: {
+  readonly group: TimelineGroupEntry;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly renderChild: (entry: TimelineDisplayEntry) => JSX.Element;
+}) {
+  const theme = useTheme();
+  const background = () => {
+    if (props.group.hasError) return theme.color("toolErrorBg");
+    if (props.group.running) return theme.color("toolPendingBg");
+    return theme.color("toolSuccessBg");
+  };
+  const header = () =>
+    `${props.expanded ? "▾" : "▸"} ${props.group.label}（${props.group.count} 项）` +
+    `${props.group.durationMs > 0 ? ` · ${formatDurationMs(props.group.durationMs)}` : ""}` +
+    `${props.group.running ? " · 运行中" : ""}`;
+  return (
+    <box flexDirection="column" marginBottom={1}>
+      <box
+        flexDirection="column"
+        backgroundColor={background()}
+        paddingLeft={1}
+        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+        onMouseUp={() => props.onToggle()}
+      >
+        <text fg={theme.color("toolTitle")}>{header()}</text>
+      </box>
+      <Show when={props.expanded}>
+        <box flexDirection="column" paddingLeft={2}>
+          <For each={props.group.children}>{(child) => props.renderChild(child)}</For>
+        </box>
       </Show>
     </box>
   );

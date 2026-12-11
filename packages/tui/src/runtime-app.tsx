@@ -12,6 +12,7 @@ import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createReactiveKeymap } from "./keymap";
 import { BUILTIN_SLASH_COMMANDS, createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { dispatchTranscriptAction, TRANSCRIPT_SESSION_BINDINGS, type TranscriptActionsHandle } from "./transcript-commands";
 import { messageLine, HelpOverlay, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
@@ -57,6 +58,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const homeCentered = () => isHome() && dimensions().height >= 18;
   const [editorText, setEditorText] = createSignal("");
   const [timelineLength, setTimelineLength] = createSignal(0);
+  const [transcriptActions, setTranscriptActions] = createSignal<TranscriptActionsHandle | undefined>(undefined);
 
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
@@ -237,7 +239,13 @@ export function ZetaApp(props: ZetaAppProps) {
 
   const keymap = createReactiveKeymap();
   createEffect(() => {
-    keymap.setBindings(props.keyBindings ?? []);
+    const bindings = [...(props.keyBindings ?? [])];
+    for (const binding of TRANSCRIPT_SESSION_BINDINGS) {
+      if (!bindings.some((existing) => existing.combo === binding.combo && existing.layer === binding.layer)) {
+        bindings.push(binding);
+      }
+    }
+    keymap.setBindings(bindings);
   });
 
   const commandDeps: ZetaCommandDeps = {
@@ -249,9 +257,15 @@ export function ZetaApp(props: ZetaAppProps) {
     openHelp: () => setHelpOpen(true),
   };
   const commands = createZetaCommands(commandDeps);
+  const rootCommands = {
+    list: () => commands.list(),
+    get: (id: string) => commands.get(id),
+    dispatch: (id: string): boolean =>
+      commands.dispatch(id) || dispatchTranscriptAction(id, transcriptActions()),
+  };
 
   useKeyboard(createRootKeyHandler({
-    keymap, commands,
+    keymap, commands: rootCommands,
     editorText: () => editorText(),
     onExit: () => props.onExit(),
     toggleOverlay: () => setOverlayOpen((o) => !o),
@@ -290,6 +304,8 @@ export function ZetaApp(props: ZetaAppProps) {
                     source={sourceAccessor()}
                     cwd={props.cwd}
                     resources={props.resources}
+                    onReady={(handle) => setTranscriptActions(handle)}
+                    onRestorePrompt={(text) => editorHandle()?.setValue(text)}
                     resetKey={resetKey()}
                     notices={lines()
                       .filter((message) => message.role === "notice" && message.homePhase !== true)

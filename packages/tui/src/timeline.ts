@@ -7,6 +7,8 @@ export interface TimelineUserEntry {
   readonly kind: "user";
   readonly id: string;
   readonly text: string;
+  /** 消息时间戳（毫秒）；来源不提供时省略，时间线按序号呈现。 */
+  readonly at?: number;
 }
 
 export interface TimelineAssistantEntry {
@@ -64,6 +66,8 @@ export type TimelineEntry =
 export interface TimelineToolGroupEntry {
   readonly kind: "tool-group";
   readonly id: string;
+  /** 探索类工具（读取、搜索、抓取）归为 explore，其余为 tool。 */
+  readonly group?: "tool" | "explore";
   readonly toolIds: readonly string[];
   readonly tools: readonly TimelineToolEntry[];
   readonly label: string;
@@ -73,37 +77,124 @@ export interface TimelineToolGroupEntry {
   readonly running: boolean;
 }
 
-export type TimelineDisplayEntry = TimelineEntry | TimelineToolGroupEntry;
+export type TimelineGroupKind = "activity" | "thinking" | "instruction";
 
-export function groupTimelineEntries(
-  entries: readonly TimelineEntry[],
-): readonly TimelineDisplayEntry[] {
+/** 活动、思考与指令分组：成员按原顺序嵌套，可再含工具组。 */
+export interface TimelineGroupEntry {
+  readonly kind: "group";
+  readonly id: string;
+  readonly group: TimelineGroupKind;
+  readonly children: readonly TimelineDisplayEntry[];
+  readonly label: string;
+  readonly count: number;
+  readonly durationMs: number;
+  readonly hasError: boolean;
+  readonly running: boolean;
+}
+
+export type TimelineDisplayEntry = TimelineEntry | TimelineToolGroupEntry | TimelineGroupEntry;
+
+export type DetailLevel = "low" | "medium" | "high";
+
+export interface GroupTimelineOptions {
+  /** 分组功能开关；关闭时成员逐条渲染（G-08）。 */
+  readonly grouping?: boolean;
+  /** 详细度档位；低档把非文本助手部分包进活动分组。 */
+  readonly detail?: DetailLevel;
+  /** 思考显示模式；隐藏时思考分组折叠为摘要。 */
+  readonly thinkingVisible?: boolean;
+}
+
+const EXPLORE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "read", "grep", "find", "ls", "glob", "search", "web_fetch", "web_search", "fetch", "list",
+]);
+
+/** 提问类工具永远独立成行，不进入分组（G-02）。 */
+const STANDALONE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "question", "ask", "ask_user", "ask_user_question", "permission", "approval",
+]);
+
+function groupLabel(run: readonly TimelineToolEntry[]): string {
+  const counts = new Map<string, number>();
+  for (const tool of run) counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
+  return [...counts.entries()].map(([name, n]) => `${name} ×${n}`).join(" · ");
+}
+
+/** 分组头摘要只统计已完成成员；有运行中成员时以首个运行项的状态文字呈现（G-04）。 */
+function toolGroupLabel(run: readonly TimelineToolEntry[]): string {
+  const running = run.find((tool) => tool.status === "running");
+  if (running === undefined) return groupLabel(run);
+  const completed = groupLabel(run.filter((tool) => tool.status !== "running"));
+  return completed.length === 0 ? `${running.name} 运行中` : `${running.name} 运行中 · ${completed}`;
+}
+
+function makeToolGroup(run: readonly TimelineToolEntry[]): TimelineToolGroupEntry {
+  const explore = run.every((tool) => EXPLORE_TOOL_NAMES.has(tool.name));
+  return {
+    kind: "tool-group",
+    id: `group-${run[0]!.id}`,
+    group: explore ? "explore" : "tool",
+    toolIds: run.map((tool) => tool.id),
+    tools: [...run],
+    label: toolGroupLabel(run),
+    count: run.length,
+    durationMs: run.reduce((sum, tool) => sum + (tool.durationMs ?? 0), 0),
+    hasError: run.some((tool) => tool.status === "error"),
+    running: run.some((tool) => tool.status === "running"),
+  };
+}
+
+function groupTools(entries: readonly TimelineEntry[]): readonly TimelineDisplayEntry[] {
   const out: TimelineDisplayEntry[] = [];
   let run: TimelineToolEntry[] = [];
   const flush = (): void => {
     if (run.length === 0) return;
-    if (run.length === 1) {
-      out.push(run[0]!);
-    } else {
-      const counts = new Map<string, number>();
-      for (const tool of run) counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
-      const label = [...counts.entries()].map(([name, n]) => `${name} ×${n}`).join(" · ");
-      out.push({
-        kind: "tool-group",
-        id: `group-${run[0]!.id}`,
-        toolIds: run.map((tool) => tool.id),
-        tools: [...run],
-        label,
-        count: run.length,
-        durationMs: run.reduce((sum, tool) => sum + (tool.durationMs ?? 0), 0),
-        hasError: run.some((tool) => tool.status === "error"),
-        running: run.some((tool) => tool.status === "running"),
-      });
-    }
+    if (run.length === 1) out.push(run[0]!);
+    else out.push(makeToolGroup(run));
     run = [];
   };
   for (const entry of entries) {
-    if (entry.kind === "tool") run.push(entry);
+    if (entry.kind === "tool" && !STANDALONE_TOOL_NAMES.has(entry.name)) {
+      run.push(entry);
+    } else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
+}
+
+function isThinkingOnly(entry: TimelineDisplayEntry): entry is TimelineAssistantEntry {
+  return entry.kind === "assistant" && entry.thinking.trim().length > 0 && entry.text.trim().length === 0;
+}
+
+function thinkingGroup(children: readonly TimelineAssistantEntry[]): TimelineGroupEntry {
+  const first = children[0]!;
+  const summary = first.thinking.split("\n").map((line) => line.trim()).find((line) => line.length > 0) ?? "Thinking...";
+  return {
+    kind: "group",
+    id: `thinking-${first.id}`,
+    group: "thinking",
+    children,
+    label: children.length > 1 ? `${summary}（${children.length} 段）` : summary,
+    count: children.length,
+    durationMs: 0,
+    hasError: false,
+    running: children.some((child) => child.streaming),
+  };
+}
+
+function groupThinking(entries: readonly TimelineDisplayEntry[]): readonly TimelineDisplayEntry[] {
+  const out: TimelineDisplayEntry[] = [];
+  let run: TimelineAssistantEntry[] = [];
+  const flush = (): void => {
+    if (run.length === 0) return;
+    out.push(thinkingGroup(run));
+    run = [];
+  };
+  for (const entry of entries) {
+    if (isThinkingOnly(entry)) run.push(entry);
     else {
       flush();
       out.push(entry);
@@ -113,20 +204,102 @@ export function groupTimelineEntries(
   return out;
 }
 
-export interface TimelineState {
-  readonly entries: readonly TimelineEntry[];
-  readonly status: TimelineStatus;
-  readonly streamingId?: string;
-  readonly seq: number;
+function activityMember(entry: TimelineDisplayEntry): boolean {
+  if (entry.kind === "tool" || entry.kind === "tool-group") return true;
+  if (entry.kind === "group" && entry.group === "thinking") return true;
+  return isThinkingOnly(entry);
 }
 
-export function createTimelineState(initialMessages: readonly AgentMessage[] = []): TimelineState {
+function activityGroup(children: readonly TimelineDisplayEntry[]): TimelineGroupEntry {
+  const tools = children.flatMap((child): readonly TimelineToolEntry[] =>
+    child.kind === "tool" ? [child] : child.kind === "tool-group" ? child.tools : [],
+  );
+  const thinking = children.filter((child) => child.kind === "group" && child.group === "thinking").length;
+  const parts: string[] = [];
+  if (tools.length > 0) parts.push(groupLabel(tools));
+  if (thinking > 0) parts.push(`思考 ×${thinking}`);
   return {
-    entries: initialTimelineEntries(initialMessages),
-    status: "idle",
-    seq: initialMessages.length,
+    kind: "group",
+    id: `activity-${children[0]!.id}`,
+    group: "activity",
+    children,
+    label: parts.join(" · ") || "活动",
+    count: children.length,
+    durationMs: tools.reduce((sum, tool) => sum + (tool.durationMs ?? 0), 0),
+    hasError: tools.some((tool) => tool.status === "error"),
+    running: tools.some((tool) => tool.status === "running") || children.some((child) => child.kind === "group" && child.running),
   };
 }
+
+function groupActivity(entries: readonly TimelineDisplayEntry[]): readonly TimelineDisplayEntry[] {
+  const out: TimelineDisplayEntry[] = [];
+  let run: TimelineDisplayEntry[] = [];
+  const flush = (): void => {
+    if (run.length === 0) return;
+    out.push(activityGroup(run));
+    run = [];
+  };
+  for (const entry of entries) {
+    if (activityMember(entry)) run.push(entry);
+    else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
+}
+
+/**
+ * 消息到显示条目的投影：先按工具合并，再按详细度组织分组。
+ * 不传选项时保持既有行为（只做工具合并）。
+ */
+export function groupTimelineEntries(
+  entries: readonly TimelineEntry[],
+  options: GroupTimelineOptions = {},
+): readonly TimelineDisplayEntry[] {
+  const grouping = options.grouping ?? true;
+  if (!grouping) return entries;
+  const detail = options.detail ?? "medium";
+  let display = groupTools(entries);
+  display = groupThinking(display);
+  if (detail === "low") display = groupActivity(display);
+  return display;
+}
+
+/** 分组默认展开规则：高档默认展开探索与指令，活动与思考保持折叠。 */
+export function defaultGroupExpanded(detail: DetailLevel, group: TimelineGroupKind | "tool" | "explore"): boolean {
+  if (detail !== "high") return false;
+  return group === "instruction" || group === "explore";
+}
+
+/** 一个显示条目占用的挂载单位：折叠分组算一个，展开后按子项逐个计（S-02）。 */
+export function mountUnits(entry: TimelineDisplayEntry, expanded: ReadonlySet<string>): number {
+  if (entry.kind === "group" && expanded.has(entry.id)) {
+    return 1 + entry.children.reduce((sum, child) => sum + mountUnits(child, expanded), 0);
+  }
+  if (entry.kind === "tool-group" && expanded.has(entry.id)) {
+    return 1 + entry.tools.length;
+  }
+  return 1;
+}
+
+/** 显示条目的全部可展开分组 id，按出现顺序。 */
+export function expandableGroupIds(entries: readonly TimelineDisplayEntry[]): readonly string[] {
+  const out: string[] = [];
+  const visit = (entry: TimelineDisplayEntry): void => {
+    if (entry.kind === "group") {
+      out.push(entry.id);
+      entry.children.forEach(visit);
+    } else if (entry.kind === "tool-group") {
+      out.push(entry.id);
+    }
+  };
+  entries.forEach(visit);
+  return out;
+}
+
+
 
 export function initialTimelineEntries(messages: readonly AgentMessage[]): readonly TimelineEntry[] {
   const entries: TimelineEntry[] = [];
@@ -219,245 +392,6 @@ export function thinkingText(message: AgentMessage | { readonly thinking?: unkno
   return "";
 }
 
-function nextId(state: TimelineState): { readonly id: string; readonly seq: number } {
-  const seq = state.seq + 1;
-  return { id: `e${seq}`, seq };
-}
 
-function replaceEntry(
-  entries: readonly TimelineEntry[],
-  id: string,
-  update: (entry: TimelineEntry) => TimelineEntry,
-): readonly TimelineEntry[] {
-  return entries.map((entry) => (entry.id === id ? update(entry) : entry));
-}
-
-function isToolEntry(entry: TimelineEntry): entry is TimelineToolEntry {
-  return entry.kind === "tool";
-}
-
-function toolDisplayId(entries: readonly TimelineEntry[], toolCallId: string): string {
-  const count = entries.filter((e) => isToolEntry(e) && (e.toolCallId ?? e.id) === toolCallId).length;
-  return count === 0 ? toolCallId : `${toolCallId}#${count + 1}`;
-}
-
-function runningToolIndex(entries: readonly TimelineEntry[], toolCallId: string): number {
-  for (let i = entries.length - 1; i >= 0; i -= 1) {
-    const entry = entries[i];
-    if (entry && isToolEntry(entry) && (entry.toolCallId ?? entry.id) === toolCallId && entry.status === "running") return i;
-  }
-  return -1;
-}
-
-export function applyTimelineEvent(state: TimelineState, event: AgentEvent): TimelineState {
-  switch (event.type) {
-    case "agent_start":
-      return { ...state, status: "streaming" };
-
-    case "agent_end": {
-      const entries =
-        state.entries.length === 0 && event.messages.length > 0
-          ? initialTimelineEntries(event.messages)
-          : state.entries
-              .map((entry) =>
-                entry.kind === "assistant" && entry.streaming ? { ...entry, streaming: false } : entry,
-              )
-              .filter(
-                (entry) =>
-                  !(
-                    entry.kind === "assistant" &&
-                    entry.text.trim().length === 0 &&
-                    entry.thinking.trim().length === 0
-                  ),
-              );
-      return { ...state, entries, status: "idle", streamingId: undefined };
-    }
-
-    case "turn_start":
-      return { ...state, status: state.status === "idle" ? "streaming" : state.status };
-
-    case "turn_end":
-      return { ...state, status: state.streamingId ? "streaming" : "idle" };
-
-    case "message_start": {
-      if (event.message.role === "user") {
-        const { id, seq } = nextId(state);
-        return {
-          ...state,
-          seq,
-          status: "streaming",
-          entries: [...state.entries, { kind: "user", id, text: messageText(event.message) }],
-        };
-      }
-      if (event.message.role === "assistant") {
-        const { id, seq } = nextId(state);
-        return {
-          ...state,
-          seq,
-          status: "streaming",
-          streamingId: id,
-          entries: [
-            ...state.entries,
-            {
-              kind: "assistant",
-              id,
-              text: messageText(event.message),
-              thinking: thinkingText(event.message),
-              streaming: true,
-            },
-          ],
-        };
-      }
-      return state;
-    }
-
-    case "message_update": {
-      if (event.message.role !== "assistant") return state;
-      const text = messageText(event.message);
-      const thinking = thinkingText(event.message);
-      const targetId = state.streamingId;
-      if (targetId !== undefined && state.entries.some((entry) => entry.id === targetId)) {
-        return {
-          ...state,
-          status: "streaming",
-          entries: replaceEntry(state.entries, targetId, (entry) =>
-            entry.kind === "assistant" ? { ...entry, text, thinking, streaming: true } : entry,
-          ),
-        };
-      }
-      const { id, seq } = nextId(state);
-      return {
-        ...state,
-        seq,
-        status: "streaming",
-        streamingId: id,
-        entries: [...state.entries, { kind: "assistant", id, text, thinking, streaming: true }],
-      };
-    }
-
-    case "message_end": {
-      if (event.message.role === "user") {
-        const text = messageText(event.message);
-        const existing = [...state.entries].reverse().find((entry) => entry.kind === "user");
-        if (existing?.kind === "user" && existing.text === text) return state;
-        const { id, seq } = nextId(state);
-        return { ...state, seq, entries: [...state.entries, { kind: "user", id, text }] };
-      }
-      if (event.message.role === "assistant") {
-        const text = messageText(event.message);
-        const thinking = thinkingText(event.message);
-        const targetId = state.streamingId;
-        if (targetId !== undefined && state.entries.some((entry) => entry.id === targetId)) {
-          return {
-            ...state,
-            streamingId: undefined,
-            entries: replaceEntry(state.entries, targetId, (entry) =>
-              entry.kind === "assistant" ? { ...entry, text, thinking, streaming: false } : entry,
-            ),
-          };
-        }
-        const { id, seq } = nextId(state);
-        return {
-          ...state,
-          seq,
-          streamingId: undefined,
-          entries: [...state.entries, { kind: "assistant", id, text, thinking, streaming: false }],
-        };
-      }
-      return state;
-    }
-
-    case "tool_execution_start": {
-      const index = runningToolIndex(state.entries, event.toolCallId);
-      if (index >= 0) {
-        return {
-          ...state,
-          status: "tool",
-          entries: state.entries.map((entry, i) =>
-            i === index && isToolEntry(entry)
-              ? { ...entry, name: event.toolName, args: event.args, status: "running" }
-              : entry,
-          ),
-        };
-      }
-      const id = toolDisplayId(state.entries, event.toolCallId);
-      return {
-        ...state,
-        status: "tool",
-        entries: [
-          ...state.entries,
-          { kind: "tool", id, toolCallId: event.toolCallId, name: event.toolName, args: event.args, status: "running" },
-        ],
-      };
-    }
-
-    case "tool_execution_update": {
-      const index = runningToolIndex(state.entries, event.toolCallId);
-      if (index < 0) return state;
-      return {
-        ...state,
-        entries: state.entries.map((entry, i) =>
-          i === index && isToolEntry(entry)
-            ? {
-                ...entry,
-                args: entry.args ?? event.args,
-                name: entry.name.length > 0 ? entry.name : event.toolName,
-                partialResult: event.partialResult,
-              }
-            : entry,
-        ),
-      };
-    }
-
-    case "run_error":
-      return state;
-    case "tool_execution_end": {
-      const index = runningToolIndex(state.entries, event.toolCallId);
-      if (index < 0) {
-        const alreadyDone = state.entries.some(
-          (e) => isToolEntry(e) && (e.toolCallId ?? e.id) === event.toolCallId && e.status !== "running",
-        );
-        if (alreadyDone) return state;
-        const id = toolDisplayId(state.entries, event.toolCallId);
-        return {
-          ...state,
-          status: "streaming",
-          entries: [
-            ...state.entries,
-            {
-              kind: "tool",
-              id,
-              toolCallId: event.toolCallId,
-              name: event.toolName,
-              args: {},
-              status: event.isError ? "error" : "done",
-              result: event.result,
-              durationMs: event.durationMs,
-            },
-          ],
-        };
-      }
-      return {
-        ...state,
-        status: "streaming",
-        entries: state.entries.map((entry, i) =>
-          i === index && isToolEntry(entry)
-            ? {
-                ...entry,
-                name: entry.name.length > 0 ? entry.name : event.toolName,
-                status: event.isError ? "error" : "done",
-                result: event.result,
-                durationMs: event.durationMs,
-              }
-            : entry,
-        ),
-      };
-    }
-
-    default: {
-      const exhaustive: never = event;
-      void exhaustive;
-      return state;
-    }
-  }
-}
+export { applyTimelineEvent, createTimelineState } from "./timeline-events";
+export type { TimelineState } from "./timeline-events";
