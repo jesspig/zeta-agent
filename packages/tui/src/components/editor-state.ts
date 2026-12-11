@@ -3,16 +3,54 @@ import { createSignal } from "solid-js";
 import { createHistory } from "../editor-history";
 import { foldBracketedPaste, graphemeSafeTruncate, killRing, undoStack } from "../paste";
 
+/** 托管输入层操作的最小控件视图；真实 textarea 全部具备。 */
+export interface TextAreaLike {
+  plainText: string;
+  setText(text: string): void;
+  insertText(text: string): void;
+  focus(): void;
+  logicalCursor: { readonly row: number; readonly col: number };
+  moveCursorLeft?(options?: { select?: boolean }): boolean;
+  moveCursorRight?(options?: { select?: boolean }): boolean;
+  moveCursorUp?(options?: { select?: boolean }): boolean;
+  moveCursorDown?(options?: { select?: boolean }): boolean;
+  gotoLineHome?(options?: { select?: boolean }): boolean;
+  gotoLineEnd?(options?: { select?: boolean }): boolean;
+  gotoVisualLineHome?(options?: { select?: boolean }): boolean;
+  gotoVisualLineEnd?(options?: { select?: boolean }): boolean;
+  gotoBufferHome?(options?: { select?: boolean }): boolean;
+  gotoBufferEnd?(options?: { select?: boolean }): boolean | void;
+  deleteLine?(): boolean;
+  deleteToLineEnd?(): boolean;
+  deleteToLineStart?(): boolean;
+  deleteCharBackward?(): boolean;
+  deleteChar?(): boolean;
+  undo?(): boolean;
+  redo?(): boolean;
+  moveWordForward?(options?: { select?: boolean }): boolean;
+  moveWordBackward?(options?: { select?: boolean }): boolean;
+  deleteWordForward?(): boolean;
+  deleteWordBackward?(): boolean;
+  selectAll?(): boolean;
+  newLine?(): boolean;
+}
+
 export interface EditorHandle {
   value(): string;
   setValue(value: string): void;
   onKey(key: KeyEvent): boolean;
-  addImageAttachment?(mimeType: string, bytes: Uint8Array): void;
+  addImageAttachment?(mimeType: string, bytes: Uint8Array): boolean | void;
   snapshotAttachments?(): readonly import("../attachments").ImageAttachment[];
   restoreAttachments?(attachments: readonly import("../attachments").ImageAttachment[]): void;
   queueEntries?(): readonly string[];
   takeQueuedAt?(index: number): string | undefined;
   dropQueuedAt?(index: number): boolean;
+  isShellMode?(): boolean;
+  setShellMode?(value: boolean): void;
+  expandPaste?(id: number): string | null;
+  openExternalEditor?(): void;
+  selectionContext?(): import("./editor-context").EditorSelectionContext | null;
+  clearSelectionContext?(): void;
 }
 
 export type SubmitMode = "steer" | "follow-up";

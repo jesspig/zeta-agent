@@ -5,6 +5,7 @@ import type { EditorHandle } from "./components/editor-state";
 export interface DraftSnapshot {
   readonly text: string;
   readonly attachments: readonly ImageAttachment[];
+  readonly shell?: boolean;
 }
 
 export interface DraftStore {
@@ -18,7 +19,7 @@ export interface DraftStore {
 }
 
 function clone(snapshot: DraftSnapshot): DraftSnapshot {
-  return { text: snapshot.text, attachments: [...snapshot.attachments] };
+  return { text: snapshot.text, attachments: [...snapshot.attachments], shell: snapshot.shell === true };
 }
 
 export function createDraftStore(): DraftStore {
@@ -71,6 +72,7 @@ export function createDraftController(deps: DraftControllerDeps) {
   const currentSnapshot = (): DraftSnapshot => ({
     text: deps.editorText(),
     attachments: deps.editorHandle()?.snapshotAttachments?.() ?? [],
+    shell: deps.editorHandle()?.isShellMode?.() ?? false,
   });
   const restoreSnapshot = (snap: DraftSnapshot, append: boolean) => {
     const h = deps.editorHandle();
@@ -79,6 +81,7 @@ export function createDraftController(deps: DraftControllerDeps) {
     const cur = deps.editorText();
     h.setValue(append && cur.length > 0 ? `${cur}\n${snap.text}` : snap.text);
     h.restoreAttachments?.(merged);
+    h.setShellMode?.(snap.shell === true);
   };
   createEffect(on(deps.draftKey, (key, prev) => {
     if (prev === undefined) return;
@@ -87,14 +90,23 @@ export function createDraftController(deps: DraftControllerDeps) {
     const snap = store.load(key);
     h.setValue(snap?.text ?? "");
     h.restoreAttachments?.(snap?.attachments ?? []);
+    h.setShellMode?.(snap?.shell === true);
   }));
   createEffect(() => {
     const text = deps.editorText();
-    store.save(deps.draftKey(), { text, attachments: deps.editorHandle()?.snapshotAttachments?.() ?? [] });
+    store.save(deps.draftKey(), {
+      text,
+      attachments: deps.editorHandle()?.snapshotAttachments?.() ?? [],
+      shell: deps.editorHandle()?.isShellMode?.() ?? false,
+    });
   });
-  const queuePendingRestore = (text: string, atts: readonly ImageAttachment[]) => {
+  const queuePendingRestore = (text: string, atts: readonly ImageAttachment[], shell = false) => {
     const cur = deps.editorText();
-    deps.setPendingRestore({ text: cur.length > 0 ? `${cur}\n${text}` : text, attachments: atts });
+    deps.setPendingRestore({
+      text: cur.length > 0 ? `${cur}\n${text}` : text,
+      attachments: atts,
+      shell: shell || (deps.editorHandle()?.isShellMode?.() ?? false),
+    });
   };
   return {
     store,
@@ -107,6 +119,7 @@ export function createDraftController(deps: DraftControllerDeps) {
       store.stash(snap);
       deps.editorHandle()?.setValue("");
       deps.editorHandle()?.restoreAttachments?.([]);
+      deps.editorHandle()?.setShellMode?.(false);
       deps.notify(`已暂存 ${store.stashCount()} 条草稿`);
     },
     popStash() {
@@ -144,10 +157,11 @@ export function createDraftController(deps: DraftControllerDeps) {
       if (kind === "stash") {
         const snap = store.stashRemoveAt(Number(value));
         if (snap !== undefined) {
-          queuePendingRestore(snap.text, [
-            ...(deps.editorHandle()?.snapshotAttachments?.() ?? []),
-            ...snap.attachments,
-          ]);
+          queuePendingRestore(
+            snap.text,
+            [...(deps.editorHandle()?.snapshotAttachments?.() ?? []), ...snap.attachments],
+            snap.shell === true,
+          );
         }
         return;
       }

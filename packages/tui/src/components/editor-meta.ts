@@ -32,7 +32,9 @@ export function metaRightLabel(
   queuedCount: number,
   attachmentCount: number,
   status: string | undefined,
+  interruptArmed = false,
 ): string {
+  if (interruptArmed) return "再次 Esc 中断";
   if (queuedCount > 0) return `排队 ${queuedCount}`;
   if (attachmentCount > 0) return `附件 ${attachmentCount}`;
   return (status ?? "idle") !== "idle" ? "Esc 中止" : "";
