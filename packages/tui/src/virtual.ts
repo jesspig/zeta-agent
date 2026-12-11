@@ -151,3 +151,29 @@ export function isAtBottom(
   assertCount(viewportHeight, "viewportHeight");
   return scrollTop >= Math.max(0, layout.totalHeight - viewportHeight) - 0.5;
 }
+
+/** 最大滚动偏移：内容高度减去视口高度，内容不足一屏时为 0。 */
+export function maxScroll(layout: VariableLayout, viewportHeight: number): number {
+  assertCount(viewportHeight, "viewportHeight");
+  return Math.max(0, layout.totalHeight - viewportHeight);
+}
+
+/** 距底部的剩余偏移；跟随判定与尺寸变化后的重算都用它。 */
+export function bottomDistance(
+  layout: VariableLayout,
+  scrollTop: number,
+  viewportHeight: number,
+): number {
+  assertFinite(scrollTop, "scrollTop");
+  return Math.max(0, maxScroll(layout, viewportHeight) - scrollTop);
+}
+
+/** 把偏移夹到合法区间；非有限值直接报错，不静默归零。 */
+export function clampToLayout(
+  layout: VariableLayout,
+  scrollTop: number,
+  viewportHeight: number,
+): number {
+  assertFinite(scrollTop, "scrollTop");
+  return Math.min(maxScroll(layout, viewportHeight), Math.max(0, scrollTop));
+}

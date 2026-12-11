@@ -8,6 +8,10 @@ interface VirtualListProps<T> {
   readonly scrollTop?: number;
   readonly overscan?: number;
   readonly enabled?: boolean;
+  /** 挂载窗口下界（含）；窗口外的条目即使可见也不渲染。 */
+  readonly mountStart?: number;
+  /** 挂载窗口上界（不含）。 */
+  readonly mountEnd?: number;
   readonly onRenderItem?: (item: T, index: number) => void;
   readonly children: (item: T, index: number) => JSX.Element;
 }
@@ -25,18 +29,20 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
     visibleRange(layout(), props.scrollTop ?? 0, props.viewportHeight, props.overscan ?? 0),
   );
   const enabled = (): boolean => props.enabled !== false;
+  const mountStart = (): number => Math.max(0, props.mountStart ?? 0);
+  const mountEnd = (): number => Math.min(props.items.length, props.mountEnd ?? props.items.length);
   const rendered = createMemo<readonly VisibleItem<T>[]>(() => {
     if (!enabled()) return props.items.map((item, index) => ({ item, index }));
     const { start, end } = range();
     const out: VisibleItem<T>[] = [];
-    for (let index = start; index < end; index += 1) {
+    for (let index = Math.max(start, mountStart()); index < Math.min(end, mountEnd()); index += 1) {
       const item = props.items[index];
       if (item !== undefined) out.push({ item, index });
     }
     return out;
   });
   return (
-    <box flexDirection="column" height={enabled() ? props.viewportHeight : undefined}>
+    <box flexDirection="column" height={enabled() && layout().totalHeight > props.viewportHeight ? props.viewportHeight : undefined}>
       <For each={rendered()}>
         {(entry) => {
           props.onRenderItem?.(entry.item, entry.index);
