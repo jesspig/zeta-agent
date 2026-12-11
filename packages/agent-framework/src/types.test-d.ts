@@ -18,118 +18,88 @@ import type {
   StreamFn,
 } from "./types";
 
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type Expect<T extends true> = T;
+type NotAssignable<From, To> = [From] extends [To] ? false : true;
+
 declare const api: AgentPluginApi;
 
-// 1 registerTool
 const tool: AgentTool<never> = { name: "read", execute: () => "ok" };
 const registerToolDisposer: () => void = api.registerTool(tool);
-// @ts-expect-error registerTool 必须提供 name
-api.registerTool({ execute: () => "ok" });
+type _RegisterToolRequiresName = Expect<Equal<NotAssignable<{ execute: () => string }, Parameters<AgentPluginApi["registerTool"]>[0]>, true>>;
 
-// 2 onEvent
 const onEventDisposer: () => void = api.onEvent((event: AgentEvent, signal) => {
   const eventType: string = event.type;
   void eventType;
   void signal;
 });
-// @ts-expect-error onEvent 的 handler 接收 AgentEvent，不是 string
-api.onEvent((event: string) => { void event; });
+type _OnEventHandlerRejectsString = Expect<Equal<NotAssignable<(event: string) => void, Parameters<AgentPluginApi["onEvent"]>[0]>, true>>;
 
-// 3 addConverter
 const converter: Converter = () => undefined;
 const addConverterDisposer: () => void = api.addConverter(converter);
-// @ts-expect-error Converter 只能返回 AgentEvent 或 undefined
-api.addConverter(() => "not-an-event");
+type _ConverterReturnRejectsString = Expect<Equal<NotAssignable<() => string, Converter>, true>>;
 
-// 4 addContextTransform
 const contextTransform: ContextTransform = (context) => context;
 const addContextTransformDisposer: () => void = api.addContextTransform(contextTransform);
-// @ts-expect-error ContextTransform 必须接受 unknown 入参
-api.addContextTransform((context: string) => context);
+type _ContextTransformRequiresUnknown = Expect<Equal<NotAssignable<(context: string) => string, ContextTransform>, true>>;
 
-// 5 addBeforeToolCall
 const beforeHook: BeforeHook = (_event) => {};
 const addBeforeToolCallDisposer: () => void = api.addBeforeToolCall(beforeHook);
-// @ts-expect-error BeforeHook 接收 AgentEvent，不是 number
-api.addBeforeToolCall((event: number) => { void event; });
+type _BeforeHookRejectsNumber = Expect<Equal<NotAssignable<(event: number) => void, BeforeHook>, true>>;
 
-// 6 addAfterToolCall
 const afterHook: AfterHook = (_event) => {};
 const addAfterToolCallDisposer: () => void = api.addAfterToolCall(afterHook);
-// @ts-expect-error AfterHook 接收 AgentEvent，不是 number
-api.addAfterToolCall((event: number) => { void event; });
+type _AfterHookRejectsNumber = Expect<Equal<NotAssignable<(event: number) => void, AfterHook>, true>>;
 
-// 7 addTurnBoundary
 const finishTurn: FinishTurn = (_event) => {};
 const addTurnBoundaryDisposer: () => void = api.addTurnBoundary(finishTurn);
-// @ts-expect-error FinishTurn 接收 AgentEvent，不是 boolean
-api.addTurnBoundary((event: boolean) => { void event; });
+type _FinishTurnRejectsBoolean = Expect<Equal<NotAssignable<(event: boolean) => void, FinishTurn>, true>>;
 
-// 8 addPrepareRequest
 const prepareRequest: PrepareRequest = (request) => request;
 const addPrepareRequestDisposer: () => void = api.addPrepareRequest(prepareRequest);
-// @ts-expect-error PrepareRequest 必须接受 unknown 入参
-api.addPrepareRequest((request: string) => request);
+type _PrepareRequestRequiresUnknown = Expect<Equal<NotAssignable<(request: string) => string, PrepareRequest>, true>>;
 
-// 9 addPrepareNextTurn
 const prepareNextTurn: PrepareNextTurn = (context) => context;
 const addPrepareNextTurnDisposer: () => void = api.addPrepareNextTurn(prepareNextTurn);
-// @ts-expect-error PrepareNextTurn 必须接受 unknown 入参
-api.addPrepareNextTurn((context: string) => context);
+type _PrepareNextTurnRequiresUnknown = Expect<Equal<NotAssignable<(context: string) => string, PrepareNextTurn>, true>>;
 
-// 10 provideSteering
 const steeringSource: QueueSource = { name: "steer", next: () => ({ role: "user", content: "x" }) };
 const provideSteeringDisposer: () => void = api.provideSteering(steeringSource);
-// @ts-expect-error QueueSource 必须提供 name
-api.provideSteering({ next: () => undefined });
+type _QueueSourceRequiresName = Expect<Equal<NotAssignable<{ next: () => undefined }, QueueSource>, true>>;
 
-// 11 provideFollowUp
 const followUpSource: QueueSource = { name: "followUp", next: () => ({ role: "user", content: "y" }) };
 const provideFollowUpDisposer: () => void = api.provideFollowUp(followUpSource);
-// @ts-expect-error QueueSource 必须提供 next
-api.provideFollowUp({ name: "followUp" });
+type _QueueSourceRequiresNext = Expect<Equal<NotAssignable<{ name: "followUp" }, QueueSource>, true>>;
 
-// 12 provideStreamFn
 const streamFn: StreamFn = async function* () {
   yield "chunk";
 };
 const provideStreamFnDisposer: () => void = api.provideStreamFn(streamFn);
-// @ts-expect-error StreamFn 必须返回 AsyncIterable
-api.provideStreamFn(() => "not-iterable");
+type _StreamFnRequiresIterable = Expect<Equal<NotAssignable<() => string, StreamFn>, true>>;
 
-// 13 declareToolLoadout
 api.declareToolLoadout([tool]);
-// @ts-expect-error declareToolLoadout 返回 void，不是 disposer
-const declareToolLoadoutDisposer: () => void = api.declareToolLoadout([]);
+type _DeclareToolLoadoutReturnsVoid = Expect<Equal<NotAssignable<ReturnType<AgentPluginApi["declareToolLoadout"]>, () => void>, true>>;
 
-// 14 useContext
 const context: CoreContextLike | undefined = api.useContext();
-// @ts-expect-error useContext 可能返回 undefined
-const requiredContext: CoreContextLike = api.useContext();
+type _UseContextMayBeUndefined = Expect<Equal<NotAssignable<ReturnType<AgentPluginApi["useContext"]>, CoreContextLike>, true>>;
 
-// 15 events
 const events: EventBus = api.events;
-// @ts-expect-error events 是只读属性
-api.events = events;
+type MutableAgentPluginApi = { -readonly [K in keyof AgentPluginApi]: AgentPluginApi[K] };
+type _EventsIsReadonly = Expect<Equal<Equal<AgentPluginApi, MutableAgentPluginApi>, false>>;
 
-// 16 capabilities
 const capabilities: Capabilities = api.capabilities();
 const active: boolean = capabilities.isolation === "active";
-// @ts-expect-error capabilities() 返回 Capabilities，不是 boolean
-const notCapabilities: boolean = api.capabilities();
+type _CapabilitiesReturnsCapabilities = Expect<Equal<ReturnType<AgentPluginApi["capabilities"]>, Capabilities>>;
+type _CapabilitiesRejectsBoolean = Expect<Equal<NotAssignable<ReturnType<AgentPluginApi["capabilities"]>, boolean>, true>>;
 
-// 17 onEffect
 const stopEffect: () => void = api.onEffect((meta: EffectMeta) => {
   const label: string = meta.label;
   void label;
 });
-// @ts-expect-error onEffect 的 handler 接收 EffectMeta，不是 string
-api.onEffect((meta: string) => { void meta; });
+type _OnEffectHandlerRejectsString = Expect<Equal<NotAssignable<(meta: string) => void, Parameters<AgentPluginApi["onEffect"]>[0]>, true>>;
 
-// 18 addRedactor
 const redactRule: RedactRule = { match: /secret/g, replace: "[REDACTED]" };
 const stopRedactor: () => void = api.addRedactor(redactRule);
-// @ts-expect-error RedactRule.match 必须是 RegExp 或 string
-api.addRedactor({ match: 42, replace: "x" });
+type _RedactRuleMatchRejectsNumber = Expect<Equal<NotAssignable<{ match: 42; replace: string }, RedactRule>, true>>;
 
 export type { active, stopEffect, stopRedactor, capabilities };
