@@ -482,7 +482,7 @@ export function ZetaApp(props: ZetaAppProps) {
             width={42}
             flexShrink={0}
             flexDirection="column"
-            backgroundColor={theme.color("surface")}
+            backgroundColor={theme.color("bgRaised")}
             border={["left"]}
             borderColor={theme.color("borderMuted")}
             paddingLeft={2}

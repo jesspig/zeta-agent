@@ -26,6 +26,8 @@ export const SEMANTIC_TOKENS = [
   "mdListBullet", "quoteText", "quoteBorder", "mdRule",
   "toolDiffAdded", "toolDiffRemoved", "toolDiffContext",
   "syntaxKeyword", "syntaxString", "syntaxNumber", "syntaxType", "syntaxFunction",
+  // 外壳层语义：抬升背景、动作背景三态、强调边框与注释语法色（总数控制在保真上限内）
+  "bgRaised", "bgAction", "bgActionHover", "bgActionSelected", "borderStrong", "syntaxComment",
 ] as const;
 
 export interface TerminalPaletteInput {
@@ -234,6 +236,12 @@ export function generateOklchPalette(input: TerminalPaletteInput): GeneratedPale
     syntaxNumber: tone(green),
     syntaxType: tone(magenta),
     syntaxFunction: tone(yellow),
+    bgRaised: rgbToHex(mix(bg, fg, isDark ? 0.09 : 0.06)),
+    bgAction: rgbToHex(mix(bg, fg, isDark ? 0.07 : 0.05)),
+    bgActionHover: rgbToHex(mix(bg, fg, isDark ? 0.13 : 0.09)),
+    bgActionSelected: rgbToHex(mix(bg, blue, isDark ? 0.32 : 0.16)),
+    borderStrong: rgbToHex(mix(bg, fg, isDark ? 0.62 : 0.55)),
+    syntaxComment: tone(fg, -0.28),
   };
 }
 
