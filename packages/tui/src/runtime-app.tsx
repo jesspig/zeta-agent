@@ -1,8 +1,5 @@
-import { CliRenderEvents } from "@opentui/core";
 import { useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
-import { ApprovalOverlay } from "./approval-ui";
-import { FooterBridge } from "./components/footer-bridge";
 import type { Command } from "./command-palette";
 import { RuntimeOverlays } from "./runtime-overlays";
 import { createDialogStack } from "./components/dialog-stack";
@@ -10,11 +7,10 @@ import { createOverlayRouter } from "./overlay-routing";
 import { TabBar } from "./components/tab-bar";
 import { Sidebar } from "./components/sidebar";
 import { RightPanel } from "./components/right-panel";
-import { FooterHints } from "./components/hint-bar";
 import { createRuntimeNavigation } from "./runtime-navigation";
 import type { SelectOption } from "./components/selectors/selectors";
 import type { SelectorKind } from "./components/selector-overlay";
-import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
+import { createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
 import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
@@ -23,7 +19,7 @@ import { createKeymapRuntime } from "./runtime-keymap";
 import { availableSlashRows, expandSlashCommands } from "./slash-commands";
 import { resolveSlashCapabilities, runLocalSlashCommand } from "./runtime-local-commands";
 import { dispatchTranscriptAction, type TranscriptActionsHandle } from "./transcript-commands";
-import { messageLine, EDITOR_HELP_KEYS, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
+import { messageLine, EDITOR_HELP_KEYS, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
@@ -33,8 +29,13 @@ import type { SlashCommand } from "./slash";
 import { createReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
-import { createNotifyCenter, DEFAULT_NOTIFY_SETTINGS, type NotifyBackend, type NotifySettings } from "./notify";
-import { createToastController, toastFromError } from "./toast";
+import { createRuntimeFeedback } from "./runtime-feedback";
+import { createRuntimeLocalHost } from "./runtime-local-host";
+import { RuntimeDock } from "./runtime-dock";
+import { runSelectorOption } from "./runtime-selector-actions";
+import { toastFromError } from "./toast";
+import { buildInfoLines } from "./info-view";
+import type { InfoLine } from "./components/info-dialog";
 import { ToastView } from "./components/toast";
 
 export function ZetaApp(props: ZetaAppProps) {
@@ -75,33 +76,8 @@ export function ZetaApp(props: ZetaAppProps) {
     overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
-  // 终端焦点：只有明确失焦时才发送桌面通知，未知时按规格抑制。
-  const [terminalFocused, setTerminalFocused] = createSignal<boolean | undefined>(undefined);
-  const onTerminalFocus = (): void => { setTerminalFocused(true); };
-  const onTerminalBlur = (): void => { setTerminalFocused(false); };
-  renderer.on(CliRenderEvents.FOCUS, onTerminalFocus);
-  renderer.on(CliRenderEvents.BLUR, onTerminalBlur);
-  onCleanup(() => {
-    renderer.off(CliRenderEvents.FOCUS, onTerminalFocus);
-    renderer.off(CliRenderEvents.BLUR, onTerminalBlur);
-  });
-  const notifySettings = (): NotifySettings => ({ ...DEFAULT_NOTIFY_SETTINGS, ...props.notifications });
-  // 终端能力降级：桌面通知走 OSC 9，声音退化为响铃；终端不支持时自行忽略。
-  const notifyBackend: NotifyBackend = {
-    notify: (message) => { process.stdout.write(`\u001b]9;${message.title}: ${message.body}\u0007`); },
-    playSound: () => { process.stdout.write("\u0007"); },
-  };
-  const notifier = createNotifyCenter({
-    settings: notifySettings,
-    focused: () => terminalFocused(),
-    backend: notifyBackend,
-  });
-  // 短暂提示：控制器负责排队、悬停暂停与自动消失，视图只读快照。
-  const toasts = createToastController();
-  const [toastSnapshot, setToastSnapshot] = createSignal(toasts.snapshot());
-  onCleanup(toasts.subscribe(() => setToastSnapshot(toasts.snapshot())));
-  onCleanup(() => toasts.dispose());
-  const [toastHovered, setToastHovered] = createSignal(false);
+  const feedback = createRuntimeFeedback({ renderer, notifications: props.notifications });
+  const { notifier, toasts } = feedback;
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
   const BoundSlot = slotHost.BoundSlot;
   createEffect(() => {
@@ -161,42 +137,25 @@ export function ZetaApp(props: ZetaAppProps) {
     lines()
       .filter((message) => message.role === "notice")
       .map((message) => String(message.content));
-  const handleSelectOption = (option: SelectOption) => {
+  const handleSelectOption = (option: SelectOption): void => {
     const openedKind = selectorOpen();
-    if (openedKind === "stash" || openedKind === "queue") {
-      drafts.handleDialogSelect(openedKind, option.value);
-      setSelectorOpen(undefined);
-      return;
-    }
-    if (openedKind === "sessions") {
-      setSelectorOpen(undefined);
-      navigation.tabBarProps().onActivate?.(option.value);
-      return;
-    }
-    if (openedKind === "skills") {
-      setSelectorOpen(undefined);
-      // 选择器打开时编辑器已卸载：把技能提及写进待恢复草稿，由重挂载时应用。
-      const snapshot = drafts.store.load(draftKey());
-      const current = snapshot?.text ?? editorText();
-      const next = (current.length === 0 || current.endsWith(" ") ? current : current + " ") + "@" + option.value + " ";
-      setPendingRestore({ text: next, attachments: snapshot?.attachments ?? [] });
-      return;
-    }
-    if (option.value === "__connect__") {
-      setSelectorOpen("connect");
-      return;
-    }
-    const kind = selectorOpen();
+    if (openedKind === undefined) return;
     setSelectorOpen(undefined);
-    if (kind === "theme") {
-      const next = option.value as TuiThemeName;
-      setThemeName(next);
-      theme.setActive(next);
-    } else if (kind === "model") {
-      setActiveModel(option.value);
-      setPickedModel(option.value);
-      props.onModelChange?.(option.value);
-    }
+    runSelectorOption({
+      kind: openedKind,
+      value: option.value,
+      drafts,
+      navigation,
+      editorText: () => editorText(),
+      draftKey,
+      restoreDraft: setPendingRestore,
+      theme,
+      setThemeName,
+      setActiveModel,
+      setPickedModel,
+      onModelChange: props.onModelChange,
+      connect: () => setSelectorOpen("connect"),
+    });
   };
 
   props.onPush((message) => {
@@ -207,6 +166,14 @@ export function ZetaApp(props: ZetaAppProps) {
     setLines((current) => [...current, stamped]);
     if (message.role !== "notice") setRoute("session");
   });
+
+  const onAttachmentDegraded = (count: number): void => {
+    if (props.onAttachmentDegraded !== undefined) props.onAttachmentDegraded(count);
+    else if (!degradedNotified) {
+      degradedNotified = true;
+      notify("当前通道不支持直接识图，图片已转为引用");
+    }
+  };
 
   const notify = (text: string): void => {
     setLines((current) => [
@@ -247,64 +214,25 @@ export function ZetaApp(props: ZetaAppProps) {
   }));
 
   const runLocalCommand = (input: string): boolean =>
-    runLocalSlashCommand(input, {
+    runLocalSlashCommand(input, createRuntimeLocalHost({
+      props,
       notify,
-      openHelp: () => setHelpOpen(true),
-      clearSession: () => {
-        setLines([]);
-        setResetKey((value) => value + 1);
+      drafts,
+      navigation,
+      theme,
+      transcriptActions,
+      set: {
+        lines: setLines,
+        resetKey: setResetKey,
+        sessionEpoch: setSessionEpoch,
+        themeName: setThemeName,
+        selector: setSelectorOpen,
+        info: setInfoView,
+        help: setHelpOpen,
+        activeModel: setActiveModel,
+        pickedModel: setPickedModel,
       },
-      newSession: () => {
-        setLines([]);
-        setResetKey((value) => value + 1);
-        setSessionEpoch((value) => value + 1);
-        if (props.onNewSession !== undefined) void props.onNewSession();
-        notify("✓ New session started");
-      },
-      exit: () => props.onExit(),
-      setTheme: (name) => {
-        setThemeName(name);
-        theme.setActive(name);
-      },
-      openThemeSelector: () => setSelectorOpen("theme"),
-      openModelSelector: () => setSelectorOpen("model"),
-      renameSession: (title) => {
-        const trimmed = title.trim();
-        if (trimmed.length === 0) { notify("重命名需要标题"); return; }
-        if (!navigation.renameTab(trimmed)) notify("没有可重命名的会话");
-        else notify(`已重命名：${trimmed}`);
-      },
-      setModel: (model) => {
-        setActiveModel(model);
-        setPickedModel(model);
-        props.onModelChange?.(model);
-      },
-      knownModels: () => {
-        const known = (props.modelList ?? []).map((option) => option.value);
-        return known.length > 0 ? known : (props.models ?? []);
-      },
-      openSettings: () => setSelectorOpen("settings"),
-      openConnect: () => setSelectorOpen("connect"),
-      openStatus: () => setInfoView("status"),
-      openDebug: () => setInfoView("debug"),
-      openSessions: () => setSelectorOpen("sessions"),
-      openSkills: () => {
-        if ((props.resources?.skills ?? []).length === 0) return false;
-        setSelectorOpen("skills");
-        return true;
-      },
-      stashCurrent: () => drafts.stashCurrent(),
-      popStash: () => drafts.popStash(),
-      openStashList: () => drafts.openStashList(),
-      openQueue: () => drafts.openQueue(),
-      dropFirstQueued: () => drafts.dropFirstQueued(),
-      runTranscript: (action, unavailable) => {
-        if (dispatchTranscriptAction(action, transcriptActions())) return true;
-        notify(unavailable);
-        return true;
-      },
-      openTerminal: () => navigation.runPaletteCommand({ id: "panel.terminal", title: "打开终端" }),
-    });
+    }));
 
   const submit = async (text: string, mode?: SubmitMode): Promise<boolean> => {
     const value = text.trim();
@@ -379,30 +307,28 @@ export function ZetaApp(props: ZetaAppProps) {
   });
   onCleanup(() => runtimeKeymap.dispose());
   // 信息视图内容来自运行时真实状态：没有数据源的字段不列。
-  const infoLines = (): readonly { readonly label: string; readonly value: string }[] => {
+  const infoLines = (): readonly InfoLine[] => {
     const view = infoView();
     if (view === undefined) return [];
     const kernel = runtimeKeymap.kernel;
     const leader = kernel.config.leader;
-    const base = [
-      { label: "模型：", value: effectiveModel() ?? "未设置" },
-      { label: "提供方：", value: props.provider ?? "未设置" },
-      { label: "工作目录：", value: props.cwd ?? "未设置" },
-      { label: "连接：", value: props.connection?.url ?? "未连接" },
-      { label: "运行状态：", value: status() },
-      { label: "路由：", value: route() },
-      { label: "打开标签：", value: String(navigation.tabState().tabs.length) },
-    ];
-    if (view === "status") return base;
-    return [
-      ...base,
-      { label: "终端尺寸：", value: `${dimensions().width}×${dimensions().height}` },
-      { label: "事件源：", value: props.source === undefined ? "未接入" : "已接入" },
-      { label: "键位层：", value: String(kernel.layers.layers().length) },
-      { label: "已注册命令：", value: String(kernel.commands.all().length) },
-      { label: "当前模式：", value: kernel.modes.current() },
-      { label: "leader：", value: leader === null ? "禁用" : typeof leader === "string" ? leader : leader.name },
-    ];
+    return buildInfoLines({
+      view,
+      model: effectiveModel(),
+      provider: props.provider,
+      cwd: props.cwd,
+      connectionUrl: props.connection?.url,
+      status: status(),
+      route: route(),
+      tabCount: navigation.tabState().tabs.length,
+      width: dimensions().width,
+      height: dimensions().height,
+      hasSource: props.source !== undefined,
+      layers: kernel.layers.layers().length,
+      commands: kernel.commands.all().length,
+      mode: kernel.modes.current(),
+      leader: leader === null ? "禁用" : typeof leader === "string" ? leader : leader.name,
+    });
   };
   // 对话框打开时压入模态作用域、暂停托管输入并压入 dialog 命名模式（基础键位层失效）；
   // 关闭后恢复原焦点与基础模式。
@@ -481,102 +407,40 @@ export function ZetaApp(props: ZetaAppProps) {
           </box>
         }
         dock={
-          <box width="100%" alignItems={isHome() ? "center" : "stretch"}>
-            <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
-            <BoundSlot name="editor" mode="replace">
-              <Show when={!approvalPending()} fallback={props.approvalUi !== undefined ? <ApprovalOverlay channel={props.approvalUi} /> : <text> </text>}>
-              <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen() && infoView() === undefined}>
-                    <ZetaEditor
-                      commands={catalog()}
-                      followUps={sharedFollowUps}
-                      fileSearch={props.fileSearch}
-                      mentionSources={{ skills: props.resources?.skills }}
-                      cwd={props.cwd}
-                      onNotify={notify}
-                      onExit={props.onExit}
-                      onInterrupt={() => props.onAbort?.()}
-                      onOpenQueue={() => drafts.openQueue()}
-                      status={status()}
-                      placeholders={[
-                        "输入消息，/ 查看命令",
-                        "问问这个项目的技术栈",
-                        "帮我修复一个小问题",
-                      ]}
-                      metaLabel={
-                        [props.provider, modelLabel(), effort()]
-                          .filter((part) => part !== undefined && part.length > 0)
-                          .join(" · ") || undefined
-                      }
-                      suspended={dialogOpen() || findOpen()}
-                      managedInput={runtimeKeymap.kernel.focus}
-                      onChange={setEditorText}
-                      onEscape={() => props.onAbort?.()}
-                      onSubmitWithMode={(text, mode) => submit(text, mode)}
-                      onSubmitParts={props.onSubmitParts}
-                      onAttachmentDegraded={(count) => {
-                        if (props.onAttachmentDegraded !== undefined) props.onAttachmentDegraded(count);
-                        else if (!degradedNotified) {
-                          degradedNotified = true;
-                          notify("当前通道不支持直接识图，图片已转为引用");
-                        }
-                      }}
-                      onShellCommand={props.onShellCommand}
-                      onShellResult={(command, result) => {
-                        setRoute("session");
-                        if (props.onShellResult !== undefined) props.onShellResult(command, result);
-                        else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
-                      onSubmitError={(error) => {
-                        toasts.push(toastFromError(error));
-                        props.onSubmitError?.(error);
-                      }}
-                      onHandle={(h) => {
-                        setEditorHandle(h);
-                        setEditorMountSeq((s) => s + 1);
-                        props.onEditorHandle?.(h);
-                        queueMicrotask(() => {
-                          const pending = untrack(() => pendingRestore());
-                          if (pending !== undefined) {
-                            setPendingRestore(undefined);
-                            h.setValue(pending.text);
-                            h.restoreAttachments?.(pending.attachments);
-                            return;
-                          }
-                          const snap = drafts.store.load(draftKey());
-                          if (snap !== undefined && snap.text !== h.value()) {
-                            h.setValue(snap.text);
-                            h.restoreAttachments?.(snap.attachments);
-                          }
-                        });
-                      }}
-                    />
-              </Show>
-              </Show>
-            </BoundSlot>
-            <Show when={!isHome() && dimensions().width >= 80}>
-              <FooterHints hints={navigation.footerHints()} width={dimensions().width} />
-            </Show>
-            <BoundSlot name="footer" mode="replace">
-              <Show
-                when={isHome()}
-                fallback={
-                  <FooterBridge
-                    source={props.source}
-                    model={effectiveModel() ?? "zeta"}
-                    pwd={props.cwd}
-                    provider={props.provider}
-                    modelId={effectiveModel()}
-                    telemetry={props.telemetry}
-                  />
-                }
-              >
-                <HomeFooterRow label={props.cwd ?? "本地会话"} version={props.title} />
-              </Show>
-            </BoundSlot>
-            <BoundSlot name="hud" mode="replace">
-              <text> </text>
-            </BoundSlot>
-            </box>
-          </box>
+          <RuntimeDock
+            app={props}
+            BoundSlot={BoundSlot}
+            isHome={isHome}
+            approvalPending={approvalPending}
+            selectorOpen={selectorOpen}
+            paletteOpen={paletteOpen}
+            overlayOpen={overlayOpen}
+            helpOpen={helpOpen}
+            infoView={infoView}
+            dialogOpen={dialogOpen}
+            findOpen={findOpen}
+            dimensions={dimensions}
+            catalog={catalog}
+            sharedFollowUps={sharedFollowUps}
+            notify={notify}
+            drafts={drafts}
+            status={status}
+            modelLabel={modelLabel}
+            effort={effort}
+            managedInput={runtimeKeymap.kernel.focus}
+            effectiveModel={effectiveModel}
+            setEditorText={setEditorText}
+            submit={submit}
+            setRoute={setRoute}
+            toasts={toasts}
+            setEditorHandle={setEditorHandle}
+            bumpEditorMount={() => setEditorMountSeq((s) => s + 1)}
+            pendingRestore={pendingRestore}
+            clearPendingRestore={() => setPendingRestore(undefined)}
+            draftKey={draftKey}
+            footerHints={() => navigation.footerHints()}
+            onAttachmentDegraded={onAttachmentDegraded}
+          />
         }
       />
         </box>
@@ -621,10 +485,10 @@ export function ZetaApp(props: ZetaAppProps) {
           }}
         />
       <ToastView
-        snapshot={toastSnapshot()}
+        snapshot={feedback.toastSnapshot()}
         terminalWidth={dimensions().width}
-        hovered={toastHovered()}
-        onHover={(entering) => { setToastHovered(entering); toasts.hover(entering); }}
+        hovered={feedback.toastHovered()}
+        onHover={(entering) => { feedback.setToastHovered(entering); toasts.hover(entering); }}
         onClick={() => toasts.click()}
       />
     </>
