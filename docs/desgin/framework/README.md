@@ -15,45 +15,7 @@
 
 ## 类图（核心类型）
 
-```mermaid
-classDiagram
-    class Context {
-      +effect(cb, opts) Disposer
-      +use(comp, config) Fiber
-      +get(key) T
-      +set(key, value) Disposer
-      +isolate(key, realm) FiberContext
-      +intercept(key, metadata) FiberContext
-    }
-    class CoeffectKey~T~ {
-      +namespace: string
-      +name: string
-      +operations: OperationSet
-      +commutative: boolean
-    }
-    class Component~P~ {
-      +inject: CoeffectKey[]
-      +provide: CoeffectKey[]
-      +apply(ctx, config) Effect
-    }
-    class Fiber {
-      +uid: FiberId
-      +state: LifecycleState
-      +target: View
-      +dispose: Disposer
-    }
-    class Disposer {
-      +invoke() void
-    }
-    class EffectIterator {
-      +next() yield Disposer
-    }
-    Context "1" o-- "*" CoeffectKey : keys
-    Context "1" o-- "*" Fiber : children
-    Component --> EffectIterator : apply
-    EffectIterator --> Disposer : yields
-    Fiber --> Disposer : accumulates
-```
+核心类型（`Context`/`CoeffectKey`/`Component`/`Fiber`/`Disposer`/`EffectIterator` 等）的权威定义见 [core-semantics §3](./core-semantics.md#3-核心数据模型) 与 `packages/components/cordis/src/types.ts`（唯一声明处，由 `scripts/guard-architecture.mjs` 强制）。本索引不重画类图，避免两处维护不一致。
 
 ## 状态机图（fiber 生命周期）
 

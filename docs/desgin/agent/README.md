@@ -13,42 +13,11 @@
 
 ## 用例图（极简 harness 的能力）
 
-```mermaid
-flowchart LR
-    USER((用户))
-    DEV((开发者))
-    subgraph SYS["zeta-agent harness"]
-        UC1["交互式编码对话"]
-        UC2["工具调用 (bash/fs)"]
-        UC3["print / json 输出"]
-        UC4["RPC 控制面"]
-        UC5["插件热替换"]
-    end
-    USER --> UC1
-    USER --> UC3
-    DEV --> UC2
-    DEV --> UC4
-    DEV --> UC5
-```
+harness 能力面以 [plugin-system.md](./plugin-system.md)（插件装配与模式插件）为准，本索引不重画用例图。
 
 ## 组件图（UI 插件槽位）
 
-```mermaid
-flowchart LR
-    subgraph AF["agent-framework facade"]
-        SUB["agent.subscribe()"]
-    end
-    subgraph TU["@zeta-agent/tui"]
-        SIG["signal.ts<br/>AgentEvent → Solid signal"]
-        SLOT["slots.ts<br/>SolidPlugin 槽位"]
-        REN["renderer (Zig native)"]
-        COMP["components/<br/>message / tool-box / transcript / footer"]
-    end
-    SUB --> SIG
-    SIG --> COMP
-    SLOT --> COMP
-    COMP --> REN
-```
+UI 槽位架构以 [tui.md §3](./tui.md#3-架构renderer-signal-桥-插件槽位) 与 §3.5 seam 为准，本索引不重画组件图。
 
 ## 跨目录关系
 

@@ -11,38 +11,9 @@
 
 ## 设计能力清单
 
-| 能力 | 默认启用 | 显式可注入 |
-| --- | --- | --- |
-| Framework Context/Fiber | 是 | 是 |
-| 事件五模式 | 按 profile 显式启用 | 是 |
-| Registry/Seam/Health | 按 profile 显式启用 | 是 |
-| Loader/HMR | 是 | 是 |
-| Objects 进程内 + 跨进程最小集 | 否（显式启用） | 是 |
-| Agent Event/State | 是 | 是 |
-| Agent Framework `createAgent` | 按 profile 显式启用 | 是 |
-| Agent Facade `createAgent` | 是 | 是 |
-| Provider OpenAI 兼容 | 是 | 是 |
-| 内置 read/ls/grep/find | 是 | 是 |
-| 内置 write/edit | 按 profile 显式启用 | 是 |
-| bash/powershell | 按 profile 显式启用 | 是 |
-| 统一 ToolPipeline | 是 | 是 |
-| Permission/Approval | 按 profile 显式启用 | 是 |
-| Durable Effects | 是（默认内存 journal；crash-durable 需显式后端） | 是 |
-| Egress | 是 | 是 |
-| Credential Broker | 按 profile 显式启用 | 是 |
-| AuditSink | 按 profile 显式启用 | 是 |
-| Realm 多租户 | 按 profile 显式启用 | 是 |
-| SessionStore | 是 | 是 |
-| Compaction/Offloader | 是 | 是 |
-| Skills/Resources | 按 profile 显式启用 | 是 |
-| MCP | 按 profile 显式启用 | 是 |
-| TUI/OpenTUI | 是 | 是 |
-| CLI print/json/rpc | 是 | 是 |
-| Deploy local/daemon/remote | 按 profile 显式启用 | 是 |
-| Research/Promotion/Fitness | 否（显式启用） | 是 |
-| Observability | 是 | 是 |
+能力清单的逐项归属不在此以散文表格复制（此前表格与下方 JSON 已不一致）：builtin 的 profile 归属以紧随其后的机器可读装配清单为准，该清单由 scripts/check-capability-matrix.mjs 与 packages/agent/src/assembly/builtins.ts 逐项比对。非 builtin 能力（框架语义、工具流水线、权限、持久化、安防等）按「设计口径」三档理解：默认启用、按 profile 显式启用、显式可注入，具体以对应设计文档与能力诊断为准。
 
-装配契约：默认 profile 装配上表标记为“是”的能力；“按 profile 显式启用”项在对应 profile 或调用方显式装配后生效；“否（显式启用）”项不进入默认集合。所有能力的注入路径遵循同一公开 API 与失败关闭约定。
+装配契约：所有能力的注入路径遵循同一公开 API 与失败关闭约定；行级差异以 JSON 块、能力诊断与 builtins.ts 为准。
 
 ## 机器可读装配清单
 

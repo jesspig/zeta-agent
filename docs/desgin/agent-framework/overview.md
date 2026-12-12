@@ -24,17 +24,7 @@
 
 ## 2 包边界与依赖
 
-**包边界**：`@zeta-agent/agent-framework` 只依赖 `@zeta-agent/framework` 的 **facade**（`src/index.ts` 的导出），**不 import 其 `src/components/**` 内部组件**；运行时通过构造参数注入 facade 句柄（`CoreContextLike`）：
-
-```ts
-export interface AgentCoreOptions {
-  readonly ctx?: CoreContextLike;                 // 运行时可选；缺省用最小内部实现
-  readonly streamFn: StreamFn;                    // 必需（保持 provider 无关）
-  readonly identity?: ClientIdentity;
-  readonly initialState?: AgentInitialState;
-  readonly plugins?: readonly AgentPlugin[];
-}
-```
+**包边界**：`@zeta-agent/agent-framework` 只依赖 `@zeta-agent/framework` 的 **facade**（`src/index.ts` 的导出），**不 import 其 `src/components/**` 内部组件**；运行时通过构造参数注入 facade 句柄（`CoreContextLike`）。装配选项接口 `AgentCoreOptions` 的定义以本包类型导出（`src/index.ts` 转出）为准，不在此复制。
 
 理由：
 
@@ -46,18 +36,7 @@ export interface AgentCoreOptions {
 
 ### 包子路径清单（以本包 package.json exports 为事实源）
 
-| 子路径 | 内容 |
-| --- | --- |
-| `.` | 公开 facade（src/index.ts 全量导出，含 Context 兼容器 createCompatAccessor） |
-| `./context` | effect/coeffect/fiber 语义单一入口（Context/createView/use/on/notify） |
-| `./objects` | 值对象工具 |
-| `./loader` | extension-policy / discovery（插件发现与审查） |
-| `./events` | 事件总线 |
-| `./observability` | 可观测性（诊断/观察者） |
-| `./types` | 公开类型（AgentTool/AgentPlugin/事件与钩子类型） |
-| `./package.json` | 包清单自省 |
-
-本表以本包 `package.json` 的 `exports` 声明为事实源；子路径的增删以该声明为准。
+子路径清单以本包 `package.json` 的 `exports` 声明为唯一事实源，不在此复制表格（此前手工表格与声明已不一致）。稳定子路径由 `scripts/check-facade-exports.mjs` 校验并在 `bun run check` 强制；子路径增删须同步该检查的期望清单。
 
 
 ## 文档关系

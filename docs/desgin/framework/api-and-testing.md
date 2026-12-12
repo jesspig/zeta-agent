@@ -29,10 +29,10 @@
 | `@zeta-agent/tui` | `createTui({ backend })`、`RendererBackend`、`OpenTuiBackend` | OpenTUI 为默认唯一发布实现；自定义 backend 可接管完整交互 |
 | `@zeta-agent/deploy` | `createRuntimeProbeSource()`、`startDaemon()`、`createRemoteClient()`、`verifyArtifactBytes()` | local/daemon/remote 三态与探针、发布物架构校验 |
 
-产品 profile 只有 `local-safe`（默认）与 `local-full`（显式 opt-in），未知值抛 `INVALID_PROFILE`，不静默回退。两者实际安装的 builtin id 由 `packages/agent/src/assembly/builtins.ts` 唯一派生，并在 [capability-matrix.md](../delivery/capability-matrix.md) 的机器可读块中自动比对（`scripts/check-capability-matrix.mjs`）：
+后端 profile 只有 `local-safe`（默认）与 `local-full`（显式 opt-in）；装配 profile 共 5 个（`local-safe`/`local-full`/`daemon`/`remote`/`multi-tenant`，见 `builtins.ts` 的 `ASSEMBLY_PROFILES`），未知值抛 `INVALID_PROFILE`，不静默回退。各 profile 实际安装的 builtin id 由 `packages/agent/src/assembly/builtins.ts` 唯一派生，并在 [capability-matrix.md](../delivery/capability-matrix.md) 的机器可读块中自动比对（`scripts/check-capability-matrix.mjs`）：
 
 - 共有：read/edit/find/grep/ls/powershell/write/bash 工具、skills registry、session store、interactive/json/print/rpc 四种 mode。
-- 仅 `local-full`：prompts registry、themes registry。
+- 仅 `local-full`（及 daemon/remote/multi-tenant）：prompts registry、themes registry、resources watcher。
 - 默认不装配：研究轨、daemon/remote、跨进程对象；`remote` 通过显式 SDK 注入，默认使用 HTTP JSON-RPC + gRPC 风格状态码。wire-level gRPC transport 由 `packages/deploy/src/grpc.ts` 提供，完整控制面与 remote 拓扑通过显式注入接入。
 - 能力状态契约：研究轨/MCP/压缩均为“组件存在 + 显式可注入”，默认不启用；压缩提供 surface 与血缘接口；MCP 的 OAuth token endpoint 与 stdio/socket 字节传输由宿主注入。
 - CLI 入口：`zeta`、`zeta --headless "提示词"`、`zeta --print`、`zeta --json`、`zeta --rpc`、`zeta --version`（返回 `zeta 0.1.0`）。
