@@ -71,4 +71,4 @@ export type {
   Span,
 } from "./observability";
 export { LogKey, MetricsKey, TraceKey, createNoopLog, createNoopMetrics, createNoopTrace, defineServicePlugin } from "./service-plugin";
-export type { ExportOptions, LogService, MetricsService, ObservabilityInstallApi, ServicePlugin, ServicePluginDefinition, TraceService, defineServicePluginOptions } from "./service-plugin";
+export type { DefineServicePluginOptions, ExportOptions, LogService, MetricsService, ObservabilityInstallApi, ServicePlugin, ServicePluginDefinition, TraceService } from "./service-plugin";
