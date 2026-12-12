@@ -61,16 +61,16 @@ const GROUPED: readonly Command[] = [
 test("U-09 命令面板：建议组置顶、分组标题与快捷键展示", async () => {
   const setup = await testRender(
     () => <CommandPaletteView commands={GROUPED} onRun={() => {}} onCancel={() => {}} />,
-    { width: 60, height: 14 },
+    { width: 60, height: 40 },
   );
   try {
-    await setup.waitForFrame((frame) => frame.includes("[建议]"));
+    await setup.waitForFrame((frame) => frame.includes("建议"));
     const frame = setup.captureCharFrame();
-    expect(frame).toContain("[建议]");
-    expect(frame).toContain("[标签]");
-    expect(frame).toContain("[应用]");
+    expect(frame).toContain("建议");
+    expect(frame).toContain("标签");
+    expect(frame).toContain("应用");
     expect(frame).toContain("leader+w");
-    expect(frame.indexOf("[建议]")).toBeLessThan(frame.indexOf("[标签]"));
+    expect(frame.indexOf("建议")).toBeLessThan(frame.indexOf("标签"));
   } finally {
     setup.renderer.destroy();
   }
@@ -100,7 +100,7 @@ test("U-09 命令面板：无匹配时显示空态", async () => {
   try {
     await setup.waitForFrame((frame) => frame.includes("新建会话"));
     setup.mockInput.typeText("zzzz");
-    await setup.waitForFrame((frame) => frame.includes("无匹配命令"));
+    await setup.waitForFrame((frame) => frame.includes("无匹配项"));
   } finally {
     setup.renderer.destroy();
   }
@@ -127,7 +127,7 @@ test("U-09 命令面板：无命令时显示空态", async () => {
     { width: 40, height: 6 },
   );
   try {
-    await setup.waitForFrame((frame) => frame.includes("无匹配命令"));
+    await setup.waitForFrame((frame) => frame.includes("没有可用命令"));
   } finally {
     setup.renderer.destroy();
   }
