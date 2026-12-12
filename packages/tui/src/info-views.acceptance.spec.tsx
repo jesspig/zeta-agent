@@ -66,3 +66,19 @@ test("信息视图关闭后输入区恢复接收输入", async () => {
     setup.renderer.destroy();
   }
 });
+test("信息视图打开期间输入不进入底层控件", async () => {
+  const setup = await mount();
+  try {
+    setup.mockInput.typeText("/status");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame((frame) => frame.includes("服务状态"));
+    setup.mockInput.typeText("abc");
+    await setup.renderOnce();
+    const frame = setup.captureCharFrame();
+    expect(frame.split("\n").find((row) => row.includes("abc"))).toBeUndefined();
+    await setup.mockInput.pressKeys(["\u001b"], 30);
+    await setup.waitForFrame((frame) => !frame.includes("服务状态"));
+  } finally {
+    setup.renderer.destroy();
+  }
+});

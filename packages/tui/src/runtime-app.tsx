@@ -396,7 +396,7 @@ export function ZetaApp(props: ZetaAppProps) {
             <box width="100%" maxWidth={isHome() ? 75 : undefined} flexDirection="column">
             <BoundSlot name="editor" mode="replace">
               <Show when={!approvalPending()} fallback={props.approvalUi !== undefined ? <ApprovalOverlay channel={props.approvalUi} /> : <text> </text>}>
-              <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen()}>
+              <Show when={selectorOpen() === undefined && !paletteOpen() && !overlayOpen() && !helpOpen() && infoView() === undefined}>
                     <ZetaEditor
                       commands={catalog()}
                       followUps={sharedFollowUps}
