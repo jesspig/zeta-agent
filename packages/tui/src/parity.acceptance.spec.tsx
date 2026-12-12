@@ -219,6 +219,19 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-03-08", ac: "AC-03", title: "/sessions 打开会话列表并 Esc 关闭",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
+      { type: "frame", contains: "会话已建立" },
+      { type: "type", text: "/sessions" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "会话列表" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "会话列表" },
+    ],
+  },
+  {
     id: "AC-04-03", ac: "AC-04", title: "leader 序列打开帮助时末键不落入草稿",
     steps: () => [
       { type: "type", text: "draft" },

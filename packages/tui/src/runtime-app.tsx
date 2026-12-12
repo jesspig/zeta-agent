@@ -149,6 +149,11 @@ export function ZetaApp(props: ZetaAppProps) {
       setSelectorOpen(undefined);
       return;
     }
+    if (openedKind === "sessions") {
+      setSelectorOpen(undefined);
+      navigation.tabBarProps().onActivate?.(option.value);
+      return;
+    }
     if (option.value === "__connect__") {
       setSelectorOpen("connect");
       return;
@@ -254,6 +259,7 @@ export function ZetaApp(props: ZetaAppProps) {
       openConnect: () => setSelectorOpen("connect"),
       openStatus: () => setInfoView("status"),
       openDebug: () => setInfoView("debug"),
+      openSessions: () => setSelectorOpen("sessions"),
       stashCurrent: () => drafts.stashCurrent(),
       popStash: () => drafts.popStash(),
       openStashList: () => drafts.openStashList(),
@@ -542,7 +548,15 @@ export function ZetaApp(props: ZetaAppProps) {
           app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
           editorKeys={EDITOR_HELP_KEYS}
           paletteCommands={paletteCommands()}
-          customOptions={(kind) => kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined}
+          customOptions={(kind) =>
+            kind === "stash"
+              ? drafts.stashOptions()
+              : kind === "queue"
+                ? drafts.queueOptions()
+                : kind === "sessions"
+                  ? navigation.tabState().tabs.map((tab) => ({ value: tab.id, label: tab.title }))
+                  : undefined
+          }
           actions={{
             selectOption: handleSelectOption,
             selectModel: (value) => { setActiveModel(value); setPickedModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); },
