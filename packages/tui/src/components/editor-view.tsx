@@ -74,6 +74,8 @@ interface ZetaEditorProps {
   readonly onEscape?: () => void;
   readonly onHandle?: (handle: EditorHandle) => void;
   readonly followUps?: FollowUpQueue;
+  /** 覆盖层打开时暂停自定义按键处理，把关闭键让给对话框。 */
+  readonly suspended?: boolean;
 }
 
 export function ZetaEditor(props: ZetaEditorProps) {
@@ -364,6 +366,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
   onCleanup(() => managed.setFocus("none"));
 
   useKeyboard((key: KeyEvent) => {
+    if (props.suspended === true) return;
     if (!managed.isManaged()) return;
     input.handleKey(key);
   });
