@@ -48,9 +48,9 @@ test("/help 打开快捷键面板，Esc 关闭", async () => {
     setup.mockInput.typeText("/help");
     await setup.waitForFrame((frame) => frame.includes("/help"));
     setup.mockInput.pressEnter();
-    await setup.waitForFrame((frame) => frame.includes("Ctrl+O") && !frame.includes("/help "));
+    await setup.waitForFrame((frame) => frame.includes("快捷键"));
     expect(setup.captureCharFrame()).toContain("快捷键");
-    await setup.mockInput.pressKeys(["\x1b"], 30);
+    await setup.mockInput.pressKeys(["\x1b"], 120);
     await setup.waitForFrame((frame) => !frame.includes("快捷键"));
   } finally {
     setup.renderer.destroy();

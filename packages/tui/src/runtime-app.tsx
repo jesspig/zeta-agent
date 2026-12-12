@@ -4,6 +4,7 @@ import { ApprovalOverlay } from "./approval-ui";
 import { FooterBridge } from "./components/footer-bridge";
 import type { Command } from "./command-palette";
 import { RuntimeOverlays } from "./runtime-overlays";
+import { createDialogStack } from "./components/dialog-stack";
 import { TabBar } from "./components/tab-bar";
 import { Sidebar } from "./components/sidebar";
 import { RightPanel } from "./components/right-panel";
@@ -49,6 +50,10 @@ export function ZetaApp(props: ZetaAppProps) {
   let degradedNotified = false;
   const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
+  const dialogStack = createDialogStack();
+  const dialogOpen = (): boolean =>
+    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen();
+  onCleanup(() => dialogStack.dispose());
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
   const BoundSlot = slotHost.BoundSlot;
   createEffect(() => {
@@ -376,6 +381,7 @@ export function ZetaApp(props: ZetaAppProps) {
                           .filter((part) => part !== undefined && part.length > 0)
                           .join(" · ") || undefined
                       }
+                      suspended={dialogOpen()}
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
@@ -448,8 +454,10 @@ export function ZetaApp(props: ZetaAppProps) {
         <RightPanel {...navigation.rightPanelProps()} />
       </box>
       </box>
-      <BoundSlot name="overlay" mode="replace">
+      <BoundSlot name="overlay" mode="replace" />
+      <BoundSlot name="overlay" mode="replace" />
         <RuntimeOverlays
+          stack={dialogStack}
           navigation={navigation}
           state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort() }}
           app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
@@ -470,7 +478,6 @@ export function ZetaApp(props: ZetaAppProps) {
             cancelPalette: () => setPaletteOpen(false),
           }}
         />
-      </BoundSlot>
     </>
   );
 }

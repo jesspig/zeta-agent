@@ -1,14 +1,10 @@
-import { createMemo, createSignal, For } from "solid-js";
-import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
-import { createKeymap } from "../../keymap";
-import { useTheme } from "../../theme-context";
-import { clampHeight, clampWidth } from "../layout";
-import { fuzzyScore } from "../../completion";
-import { graphemeSafeTruncate } from "../../paste";
-import { DialogShell } from "../dialog-shell";
-
-const DEFAULT_WIDTH = 40;
-const MAX_VISIBLE = 10;
+/**
+ * 选择器族：统一列表对话框之上的轻量派生选择器。
+ *
+ * 每个选择器只声明标题与选项来源，交互（搜索、导航、动作、空态）
+ * 全部来自 ListDialog，保证行为一致。
+ */
+import { ListDialog, type ListAction, type ListOption } from "./list-dialog";
 
 export interface SelectOption {
   readonly value: string;
@@ -23,106 +19,40 @@ export interface SelectDialogProps {
   readonly onCancel: () => void;
   readonly width?: number;
   readonly placeholder?: string;
+  readonly current?: string;
+  readonly emptyText?: string;
+  readonly actions?: readonly ListAction[];
 }
 
-function filterOptions(options: readonly SelectOption[], query: string): readonly SelectOption[] {
-  if (query.length === 0) return options;
-  return options
-    .filter((option) => fuzzyScore(query, option.label) >= 0 || fuzzyScore(query, option.value) >= 0)
-    .sort((a, b) => fuzzyScore(query, b.label) - fuzzyScore(query, a.label));
+export function toListOptions(options: readonly SelectOption[]): readonly ListOption[] {
+  return options.map((option) => ({
+    value: option.value,
+    title: option.label,
+    ...(option.description !== undefined ? { description: option.description } : {}),
+  }));
 }
 
-function optionText(option: SelectOption): string {
-  return option.description === undefined
-    ? option.label
-    : `${option.label} — ${option.description}`;
+export function fromListOption(option: ListOption): SelectOption {
+  return {
+    value: option.value,
+    label: option.title,
+    ...(option.description !== undefined ? { description: option.description } : {}),
+  };
 }
 
 export function SelectDialog(props: SelectDialogProps) {
-  const theme = useTheme();
-  const dimensions = useTerminalDimensions();
-  const [query, setQuery] = createSignal("");
-  const [cursor, setCursor] = createSignal(0);
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const results = createMemo(() => filterOptions(props.options, query()));
-  const width = createMemo(() => clampWidth(props.width ?? DEFAULT_WIDTH, dimensions().width));
-  const height = createMemo(() => clampHeight(MAX_VISIBLE + 2, dimensions().height));
-  const visibleCount = createMemo(() => Math.max(1, Math.min(MAX_VISIBLE, height() - 4)));
-  const visible = createMemo(() => results().slice(scrollTop(), scrollTop() + visibleCount()));
-  const maxLabelWidth = createMemo(() => Math.max(1, width() - 6));
-  const hint = createMemo(() => "[↑↓] 选择  [Enter] 确认  [Esc] 取消");
-
-  const keymap = createKeymap();
-  keymap.register({ combo: "up", action: "move-up", layer: "tui" });
-  keymap.register({ combo: "down", action: "move-down", layer: "tui" });
-  keymap.register({ combo: "return", action: "confirm", layer: "tui" });
-  keymap.register({ combo: "escape", action: "cancel", layer: "tui" });
-  keymap.register({ combo: "ctrl+c", action: "cancel", layer: "tui" });
-  keymap.register({ combo: "backspace", action: "backspace", layer: "tui" });
-
-  useKeyboard((key) => {
-    if (key.eventType === "release") return;
-    const combo = key.ctrl ? `ctrl+${key.name}` : key.name;
-    const action = keymap.resolve(combo)?.action;
-    if (action === "move-up" || action === "move-down") {
-      key.preventDefault();
-      key.stopPropagation();
-      const delta = action === "move-down" ? 1 : -1;
-      setCursor((value) => {
-        const next = Math.min(Math.max(0, results().length - 1), Math.max(0, value + delta));
-        const top = scrollTop();
-        if (next < top) setScrollTop(next);
-        else if (next >= top + visibleCount()) setScrollTop(next - visibleCount() + 1);
-        return next;
-      });
-      return;
-    }
-    if (action === "confirm") {
-      key.preventDefault();
-      key.stopPropagation();
-      const option = results()[cursor()];
-      if (option !== undefined) props.onSelect(option);
-      return;
-    }
-    if (action === "cancel") {
-      key.preventDefault();
-      key.stopPropagation();
-      props.onCancel();
-      return;
-    }
-    if (action === "backspace") {
-      key.preventDefault();
-      key.stopPropagation();
-      setQuery((value) => value.slice(0, -1));
-      setCursor(0);
-      setScrollTop(0);
-      return;
-    }
-    if (key.name.length === 1 && !key.ctrl && !key.meta) {
-      key.preventDefault();
-      key.stopPropagation();
-      setQuery((value) => value + key.name);
-      setCursor(0);
-      setScrollTop(0);
-    }
-  });
-
   return (
-    <DialogShell title={props.title} hint={hint()} width={width()} height={height()}>
-      <text fg={theme.color("accent")}>
-        {`> ${query() || (props.placeholder ?? "搜索…")}`}
-      </text>
-      <For each={visible()}>
-        {(option, index) => {
-          const absolute = () => scrollTop() + index();
-          return (
-            <text fg={absolute() === cursor() ? theme.color("accent") : theme.color("text")}>
-              {`${absolute() === cursor() ? "> " : "  "}${graphemeSafeTruncate(optionText(option), maxLabelWidth())}`}
-            </text>
-          );
-        }}
-      </For>
-    </DialogShell>
+    <ListDialog
+      title={props.title}
+      options={toListOptions(props.options)}
+      onSelect={(option) => props.onSelect(fromListOption(option))}
+      onCancel={props.onCancel}
+      width={props.width}
+      placeholder={props.placeholder}
+      current={props.current}
+      emptyText={props.emptyText}
+      actions={props.actions}
+    />
   );
 }
 
@@ -139,6 +69,9 @@ function createDerived(title: string) {
       onCancel={props.onCancel}
       width={props.width}
       placeholder={props.placeholder}
+      current={props.current}
+      emptyText={props.emptyText}
+      actions={props.actions}
     />
   );
 }

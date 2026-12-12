@@ -42,7 +42,7 @@ describe("T-10 overlay 与 resize", () => {
     let closed = false;
     const setup = await testRender(
       () => <ConfirmOverlay message="确定退出？" onConfirm={() => { closed = true; }} />,
-      { width: 30, height: 4 },
+      { width: 60, height: 12 },
     );
     try {
       await setup.waitForFrame((frame) => frame.includes("确定退出"));
