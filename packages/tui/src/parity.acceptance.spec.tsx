@@ -219,6 +219,24 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-04-05", ac: "AC-04", title: "/stash-list 打开暂存列表并 Esc 关闭",
+    steps: () => [
+      { type: "type", text: "草稿abc" },
+      { type: "frame", contains: "草稿abc" },
+      { type: "keys", keys: ["ctrl-p"] },
+      { type: "frame", contains: "命令面板" },
+      { type: "type", text: "stash" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", notContains: "草稿abc" },
+      { type: "type", text: "/stash-list" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "暂存草稿" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "暂存草稿" },
+    ],
+  },
+
+  {
     id: "AC-03-09", ac: "AC-03", title: "/skills 选择技能并插入提及",
     steps: () => [
       { type: "type", text: "/skills" },
