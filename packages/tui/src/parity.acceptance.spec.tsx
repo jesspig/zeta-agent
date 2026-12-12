@@ -96,6 +96,26 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-03-03", ac: "AC-03", title: "/themes 打开主题选择，Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/themes" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "主题" },
+      { type: "keys", keys: ["escape"] },
+      { type: "frame", notContains: "选择主题" },
+    ],
+  },
+  {
+    id: "AC-05-01", ac: "AC-05", title: "/settings 打开设置，Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/settings" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "设置" },
+      { type: "keys", keys: ["escape"] },
+      { type: "frame", notContains: "设置项" },
+    ],
+  },
+  {
     id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
     steps: () => [
       { type: "resize", width: 44, height: 20 },
