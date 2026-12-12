@@ -80,6 +80,7 @@ interface TranscriptProps {
   readonly sessionId?: string;
   /** 把动作句柄交给应用根，供会话级键位分发；卸载时以 undefined 撤销。 */
   readonly onReady?: (handle: TranscriptActionsHandle | undefined) => void;
+  readonly onFindStateChange?: (open: boolean) => void;
 }
 
 const WHEEL_LINES = 3;
@@ -316,6 +317,7 @@ export function Transcript(props: TranscriptProps) {
     viewport,
     applyScroll,
   });
+  createEffect(() => { props.onFindStateChange?.(find.isOpen()); onCleanup(() => props.onFindStateChange?.(false)); });
 
   const actions = createTranscriptActions({
     entries,
