@@ -40,6 +40,8 @@ export interface KeymapCommandRegistryOptions {
   readonly layerIdPrefix?: string;
   readonly mode?: string;
   readonly priority?: number;
+  /** 命令定义在任何模式下可达；绑定仍由层门控。 */
+  readonly global?: boolean;
 }
 
 export interface KeymapCommandRegistry {
@@ -89,6 +91,7 @@ export function createKeymapCommandRegistry(options: KeymapCommandRegistryOption
       const disposeLayer = layers.registerLayer({
         id: layerId,
         mode: options.mode ?? "base",
+        global: options.global === true,
         priority: options.priority ?? -1000,
         commands: layerCommands,
       });

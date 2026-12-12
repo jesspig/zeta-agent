@@ -378,10 +378,12 @@ export function ZetaApp(props: ZetaAppProps) {
       { label: "leader：", value: leader === null ? "禁用" : typeof leader === "string" ? leader : leader.name },
     ];
   };
-  // 对话框打开时压入模态作用域并暂停托管输入；关闭后恢复原焦点。
+  // 对话框打开时压入模态作用域、暂停托管输入并压入 dialog 命名模式（基础键位层失效）；
+  // 关闭后恢复原焦点与基础模式。
   createEffect(on(dialogOpen, (open) => {
     if (!open) return;
     onCleanup(runtimeKeymap.kernel.pushModal({ id: "dialog" }));
+    onCleanup(runtimeKeymap.kernel.pushMode("dialog"));
   }));
 
   return (
