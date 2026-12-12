@@ -98,6 +98,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [transcriptActions, setTranscriptActions] = createSignal<TranscriptActionsHandle | undefined>(undefined);
   const [findOpen, setFindOpen] = createSignal(false);
   const [transcriptOverlayOpen, setTranscriptOverlayOpen] = createSignal(false);
+  const [completionOpen, setCompletionOpen] = createSignal(false);
   createEffect(on(findOpen, (open) => { (open ? editorHandle()?.blur : editorHandle()?.focus)?.(); }));
 
 
@@ -298,6 +299,7 @@ export function ZetaApp(props: ZetaAppProps) {
     isOverlayOpen: () => overlayOpen(),
     isInfoOpen: () => infoView() !== undefined,
     isTerminalFocused: terminalFocused,
+    isCompletionOpen: () => completionOpen(),
     closeInfo: () => setInfoView(undefined),
     noteKey: (combo) => navigation.noteKey(combo),
     keymapConfig: props.keymapConfig,
@@ -401,6 +403,7 @@ export function ZetaApp(props: ZetaAppProps) {
             findOpen={findOpen}
             terminalFocused={terminal.focused}
             onInterrupt={() => retrieval.interrupt()}
+            onCompletionStateChange={setCompletionOpen}
             dimensions={dimensions}
             catalog={catalog}
             sharedFollowUps={sharedFollowUps}
