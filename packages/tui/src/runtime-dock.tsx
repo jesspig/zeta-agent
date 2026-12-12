@@ -29,7 +29,7 @@ interface RuntimeDockProps {
   readonly paletteOpen: () => boolean;
   readonly overlayOpen: () => boolean;
   readonly helpOpen: () => boolean;
-  readonly infoView: () => "status" | "debug" | undefined;
+  readonly infoView: () => "status" | "debug" | "usage" | undefined;
   readonly dialogOpen: () => boolean;
   readonly findOpen: () => boolean;
   readonly terminalFocused: () => boolean;

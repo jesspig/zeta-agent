@@ -63,7 +63,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
-  const [infoView, setInfoView] = createSignal<"status" | "debug" | undefined>(undefined);
+  const [infoView, setInfoView] = createSignal<"status" | "debug" | "usage" | undefined>(undefined);
   const [terminalSession, setTerminalSession] = createSignal<TerminalSession | undefined>(undefined);
   const isHome = () => route() === "home";
   const dialogStack = createDialogStack();
@@ -344,6 +344,7 @@ export function ZetaApp(props: ZetaAppProps) {
       commands: kernel.commands.all().length,
       mode: kernel.modes.current(),
       leader: leader === null ? "禁用" : typeof leader === "string" ? leader : leader.name,
+      telemetry: props.telemetry,
     });
   };
   // 对话框打开时压入模态作用域、暂停托管输入并压入 dialog 命名模式（基础键位层失效）；
@@ -456,7 +457,7 @@ export function ZetaApp(props: ZetaAppProps) {
           stack={dialogStack}
           navigation={navigation}
           overlays={overlayRouter}
-          state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort(), info: infoView() === undefined ? undefined : { title: infoView() === "status" ? "服务状态" : "调试信息", lines: infoLines() } }}
+          state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort(), info: infoView() === undefined ? undefined : { title: infoView() === "status" ? "服务状态" : infoView() === "usage" ? "用量" : "调试信息", lines: infoLines() } }}
           app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
           editorKeys={EDITOR_HELP_KEYS}
           paletteCommands={paletteCommands()}

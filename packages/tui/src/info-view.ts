@@ -4,7 +4,7 @@
 import type { InfoLine } from "./components/info-dialog";
 
 interface InfoViewDeps {
-  readonly view: "status" | "debug";
+  readonly view: "status" | "debug" | "usage";
   readonly model?: string | undefined;
   readonly provider?: string | undefined;
   readonly cwd?: string | undefined;
@@ -19,6 +19,7 @@ interface InfoViewDeps {
   readonly commands: number;
   readonly mode: string;
   readonly leader: string;
+  readonly telemetry?: import("./telemetry-types").AgentUsageTelemetry | undefined;
 }
 
 export function buildInfoLines(deps: InfoViewDeps): readonly InfoLine[] {
@@ -32,6 +33,28 @@ export function buildInfoLines(deps: InfoViewDeps): readonly InfoLine[] {
     { label: "打开标签：", value: String(deps.tabCount) },
   ];
   if (deps.view === "status") return base;
+  if (deps.view === "usage") {
+    const used = deps.telemetry?.usedTokens;
+    const limit = deps.telemetry?.contextLimit;
+    const usage: InfoLine[] = [
+      { label: "已用 tokens：", value: used === undefined ? "未提供" : String(used) },
+      { label: "上下文上限：", value: limit === undefined ? "未提供" : String(limit) },
+    ];
+    if (used !== undefined && limit !== undefined && limit > 0) {
+      usage.push({ label: "上下文占用：", value: `${Math.round((used / limit) * 100)}%` });
+    }
+    const pricing = deps.telemetry?.pricing;
+    if (pricing === undefined) {
+      usage.push({ label: "定价：", value: "未提供" });
+    } else {
+      usage.push({ label: "输入价：", value: `${pricing.inputPerMillion}/M` });
+      usage.push({ label: "输出价：", value: `${pricing.outputPerMillion}/M` });
+      if (pricing.cacheReadPerMillion !== undefined) usage.push({ label: "缓存读价：", value: `${pricing.cacheReadPerMillion}/M` });
+      if (pricing.cacheWritePerMillion !== undefined) usage.push({ label: "缓存写价：", value: `${pricing.cacheWritePerMillion}/M` });
+    }
+    usage.push({ label: "额度：", value: "宿主未提供" });
+    return [...base, ...usage];
+  }
   return [
     ...base,
     { label: "终端尺寸：", value: `${deps.width}×${deps.height}` },

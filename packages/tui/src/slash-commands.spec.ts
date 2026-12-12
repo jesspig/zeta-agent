@@ -136,7 +136,7 @@ describe("可用性与补全行", () => {
     expect(isSlashAvailable(entry("variants"), { variants: true })).toBe(false);
     expect(isSlashAvailable(entry("find"), { find: true })).toBe(true);
     expect(isSlashAvailable(entry("help"), {})).toBe(true);
-    expect(isSlashAvailable(entry("usage"), {})).toBe(false);
+    expect(isSlashAvailable(entry("agents"), {})).toBe(false);
   });
 
   test("只有可用条目进入补全，正式名与别名各一行且按名排序", () => {
@@ -164,7 +164,7 @@ describe("可用性与补全行", () => {
     const rows = availableSlashRows({ session: true });
     const model = rows.find((row) => row.name === "model");
     expect(model?.argumentHint).toBe("[model]");
-    expect(availableSlashCommands({}).some((command) => command.name === "usage")).toBe(false);
+    expect(availableSlashCommands({}).some((command) => command.name === "agents")).toBe(false);
   });
 
   test("插件命令的别名展开且去重", () => {
