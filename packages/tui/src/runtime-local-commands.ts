@@ -115,3 +115,7 @@ export function runLocalSlashCommand(input: string, host: LocalSlashHost): boole
   }
   return false;
 }
+
+export function resolveSlashCapabilities(session: boolean, connected: boolean) {
+  return { session, connected, find: true, terminal: true };
+}

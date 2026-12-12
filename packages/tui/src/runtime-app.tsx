@@ -5,6 +5,7 @@ import { FooterBridge } from "./components/footer-bridge";
 import type { Command } from "./command-palette";
 import { RuntimeOverlays } from "./runtime-overlays";
 import { createDialogStack } from "./components/dialog-stack";
+import { createOverlayRouter } from "./overlay-routing";
 import { TabBar } from "./components/tab-bar";
 import { Sidebar } from "./components/sidebar";
 import { RightPanel } from "./components/right-panel";
@@ -19,7 +20,7 @@ import { ViewportLayout } from "./components/layout-view";
 import { createCommandRegistry, createReactiveKeymap, resolveKittyCombo } from "./keymap";
 import { createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
 import { availableSlashRows, expandSlashCommands } from "./slash-commands";
-import { runLocalSlashCommand } from "./runtime-local-commands";
+import { resolveSlashCapabilities, runLocalSlashCommand } from "./runtime-local-commands";
 import { dispatchTranscriptAction, TRANSCRIPT_SESSION_BINDINGS, type TranscriptActionsHandle } from "./transcript-commands";
 import { messageLine, EDITOR_HELP_KEYS, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
@@ -53,10 +54,14 @@ export function ZetaApp(props: ZetaAppProps) {
   let degradedNotified = false;
   const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
+  const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
+  const isHome = () => route() === "home";
   const dialogStack = createDialogStack();
+  const overlayRouter = createOverlayRouter({ route: () => route() });
+  createEffect(() => overlayRouter.syncRoute());
   const dialogOpen = (): boolean =>
-    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen();
-  onCleanup(() => dialogStack.dispose());
+    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || overlayRouter.blocking();
+  onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
   const BoundSlot = slotHost.BoundSlot;
@@ -65,8 +70,6 @@ export function ZetaApp(props: ZetaAppProps) {
   });
   onCleanup(() => slotHost.dispose());
   const [status, setStatus] = createSignal<"idle" | "streaming" | "tool">("idle");
-  const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
-  const isHome = () => route() === "home";
   const draftKey = () => (isHome() ? "home" : `session-${sessionEpoch()}`);
   const dimensions = useTerminalDimensions();
   const homeCentered = () => isHome() && dimensions().height >= 18;
@@ -90,12 +93,7 @@ export function ZetaApp(props: ZetaAppProps) {
     });
   }
 
-  const slashCapabilities = () => ({
-    session: !isHome(),
-    connected: props.connection?.url !== undefined,
-    find: true,
-    terminal: true,
-  });
+  const slashCapabilities = () => resolveSlashCapabilities(!isHome(), props.connection?.url !== undefined);
 
   const catalog = createMemo<readonly SlashCommand[]>(() => {
     const rows = [...availableSlashRows(slashCapabilities())];
@@ -474,6 +472,7 @@ export function ZetaApp(props: ZetaAppProps) {
         <RuntimeOverlays
           stack={dialogStack}
           navigation={navigation}
+          overlays={overlayRouter}
           state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort() }}
           app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
           editorKeys={EDITOR_HELP_KEYS}
