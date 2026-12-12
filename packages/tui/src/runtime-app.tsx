@@ -285,6 +285,7 @@ export function ZetaApp(props: ZetaAppProps) {
     isHelpOpen: () => helpOpen(),
     isOverlayOpen: () => overlayOpen(),
     noteKey: (combo) => navigation.noteKey(combo),
+    keymapConfig: props.keymapConfig,
   });
   onCleanup(() => runtimeKeymap.dispose());
   // 对话框打开时压入模态作用域并暂停托管输入；关闭后恢复原焦点。

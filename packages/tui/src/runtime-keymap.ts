@@ -11,8 +11,14 @@ import { createEffect, onCleanup } from "solid-js";
 import type { CliRenderer } from "@opentui/core";
 import { createEmptySeamKeymap } from "./keymap-seam";
 import { createKeymapKernel, type KeymapKernel } from "./keymap-kernel";
-import { DEFAULT_LEADER_KEY, DEFAULT_LEADER_TIMEOUT_MS, formatKeyStroke } from "./keymap-keys";
-import { primaryModifier } from "./keymap-config";
+import { formatKeyStroke } from "./keymap-keys";
+import {
+  DEFAULT_KEYMAP_CONFIG,
+  mergeKeymapConfig,
+  platformDefaultBindings,
+  resolveKeymapConfig,
+  type KeymapConfig,
+} from "./keymap-config";
 import type { CommandDescriptor } from "./keymap-commands";
 import type { BindingDefinition, LayerDefinition } from "./keymap-layers";
 import type { KeyBinding, TuiCommand } from "./keymap";
@@ -42,6 +48,8 @@ interface RuntimeKeymapHost {
   readonly isHelpOpen: () => boolean;
   readonly isOverlayOpen: () => boolean;
   readonly noteKey: (combo: string) => void;
+  /** 键位配置：leader、超时、覆盖、禁用与多键序列；启动期严格校验。 */
+  readonly keymapConfig?: KeymapConfig;
 }
 
 interface RuntimeKeymap {
@@ -120,34 +128,27 @@ function mergeCommands(commands: readonly TuiCommand[], extras: readonly Command
 export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
   const keymap = createEmptySeamKeymap(host.renderer);
   const platform = keymap.getHostMetadata().platform;
+  const commands = mergeCommands(host.commands, runtimeCommands(host));
+  const commandIds = new Set(commands.map((command) => command.id));
+  // 默认配置叠加平台默认；本运行时未注册的命令不产生空绑定。
+  const defaults = mergeKeymapConfig(DEFAULT_KEYMAP_CONFIG, { bindings: platformDefaultBindings(platform) });
+  const knownDefaults = Object.fromEntries(
+    Object.entries(defaults.bindings ?? {}).filter(([id]) => commandIds.has(id)),
+  );
+  const userConfig = host.keymapConfig ?? {};
+  // 用户配置在启动期严格校验：未知键名、非法值与未知命令都失败关闭。
+  resolveKeymapConfig(userConfig, { platform, knownCommands: commandIds });
   const kernel = createKeymapKernel({
     keymap,
     platform,
-    config: { leader: DEFAULT_LEADER_KEY, leaderTimeoutMs: DEFAULT_LEADER_TIMEOUT_MS },
+    config: mergeKeymapConfig({ ...defaults, bindings: knownDefaults }, userConfig),
   });
   const disposers: Array<() => void> = [];
 
-  disposers.push(kernel.registerCommands(mergeCommands(host.commands, runtimeCommands(host))));
+  disposers.push(kernel.registerCommands(commands));
 
-  const appBindings: BindingDefinition[] = [
-    { key: "ctrl+d", cmd: "app.exit" },
-    { key: "leader+q", cmd: "app.exit" },
-    { key: "escape", cmd: "app.abort" },
-    { key: "ctrl+g", cmd: "app.confirm" },
-    { key: "ctrl+l", cmd: "model.list" },
-    { key: "leader+m", cmd: "model.list" },
-    { key: "leader+n", cmd: "session.new" },
-    { key: "leader+t", cmd: "theme.switch" },
-    { key: "leader+h", cmd: "help.show" },
-    { key: "f1", cmd: "help.show" },
-    { key: `${primaryModifier(platform)}+p`, cmd: "palette.show" },
-  ];
-  disposers.push(kernel.registerLayer({
-    id: "runtime:app",
-    mode: "base",
-    priority: 1,
-    bindings: appBindings,
-  }));
+  // 默认与用户覆盖经同一配置层注册：改键、禁用与多键序列都由配置驱动。
+  kernel.applyConfig();
 
   disposers.push(kernel.registerLayer({
     id: "runtime:navigation",
