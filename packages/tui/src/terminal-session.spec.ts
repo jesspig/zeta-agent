@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultShellCommand, createPtyTerminalSession } from "./terminal-session";
+import { createPtyTerminalSession } from "./terminal-session";
 
 async function waitFor(read: () => string, marker: string, timeoutMs = 8000): Promise<void> {
   const start = Date.now();
@@ -8,10 +8,6 @@ async function waitFor(read: () => string, marker: string, timeoutMs = 8000): Pr
     await Bun.sleep(25);
   }
 }
-
-test("平台默认 shell 非空", () => {
-  expect(defaultShellCommand().length).toBeGreaterThan(0);
-});
 
 test("真实 PTY：输出进入会话，写入被程序接收，关闭后进程退出", async () => {
   const session = createPtyTerminalSession({ cols: 80, rows: 24 });

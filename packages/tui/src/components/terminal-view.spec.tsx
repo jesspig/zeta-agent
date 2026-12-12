@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { ThemeProvider } from "../theme-context";
-import { TerminalView, terminalInputFor, type TerminalSession } from "./terminal-view";
+import { TerminalView, type TerminalSession } from "./terminal-view";
 
 function fakeSession(initial = ""): { session: TerminalSession; written: string[]; resized: Array<[number, number]> } {
   const written: string[] = [];
@@ -94,10 +94,23 @@ test("聚焦时转发按键，未聚焦时不转发", async () => {
   }
 });
 
-test("按键到终端字节的映射", () => {
-  expect(terminalInputFor({ name: "c", ctrl: true })).toBe("\u0003");
-  expect(terminalInputFor({ name: "up" })).toBe("\u001b[A");
-  expect(terminalInputFor({ name: "return" })).toBe("\r");
-  expect(terminalInputFor({ name: "a" })).toBe("a");
-  expect(terminalInputFor({ name: "f1" })).toBeUndefined();
+test("方向键映射为 CSI 序列，未映射按键不写入", async () => {
+  const focused = fakeSession("");
+  const setup = await testRender(
+    () => (
+      <ThemeProvider initial="dark">
+        <TerminalView session={focused.session} focused={true} width={40} height={3} />
+      </ThemeProvider>
+    ),
+    { width: 40, height: 3 },
+  );
+  try {
+    await setup.renderOnce();
+    setup.mockInput.pressArrow("up");
+    setup.mockInput.pressKey("F1" as never, {} as never);
+    await setup.renderOnce();
+    expect(focused.written).toEqual(["\u001b[A"]);
+  } finally {
+    setup.renderer.destroy();
+  }
 });

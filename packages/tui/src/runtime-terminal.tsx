@@ -10,14 +10,16 @@ import type { EditorHandle } from "./components/editor-state";
 import { TerminalView, type TerminalSession } from "./components/terminal-view";
 import { createPtyTerminalSession, type PtyTerminalSession } from "./terminal-session";
 
-export interface RuntimeTerminalOptions {
+interface RuntimeTerminalOptions {
   readonly injected?: TerminalSession;
   readonly panel: () => { readonly kind: string; readonly focus: string };
   readonly editorHandle: () => EditorHandle | undefined;
   readonly input: FocusController;
+  /** 终端是否持有按键焦点（面板打开且焦点在右栏）。 */
+  readonly focused: () => boolean;
 }
 
-export interface RuntimeTerminal {
+interface RuntimeTerminal {
   readonly session: Accessor<TerminalSession | undefined>;
   readonly focused: () => boolean;
 }
@@ -42,8 +44,7 @@ export function createRuntimeTerminal(options: RuntimeTerminalOptions): RuntimeT
     }
     setSession(undefined);
   }));
-  const focused = (): boolean => options.panel().kind === "terminal" && options.panel().focus === "right";
-  createEffect(on(focused, (active) => {
+  createEffect(on(options.focused, (active) => {
     if (!active) {
       options.editorHandle()?.focus?.();
       return;
@@ -51,10 +52,10 @@ export function createRuntimeTerminal(options: RuntimeTerminalOptions): RuntimeT
     onCleanup(options.input.pause());
     options.editorHandle()?.blur?.();
   }));
-  return { session, focused };
+  return { session, focused: options.focused };
 }
 
-export interface TerminalPanelProps {
+interface TerminalPanelProps {
   readonly session?: TerminalSession;
   readonly focused: boolean;
   readonly width: number;

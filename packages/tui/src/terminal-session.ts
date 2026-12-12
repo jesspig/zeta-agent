@@ -35,7 +35,7 @@ type SpawnFn = (
   },
 ) => SpawnLike;
 
-export interface PtyTerminalOptions {
+interface PtyTerminalOptions {
   readonly command?: readonly string[];
   readonly cwd?: string;
   readonly cols?: number;
@@ -50,7 +50,7 @@ export interface PtyTerminalSession extends TerminalSession {
 }
 
 /** 平台默认 shell：Windows 用 ComSpec，其余用 $SHELL 或 /bin/sh。 */
-export function defaultShellCommand(): readonly string[] {
+function defaultShellCommand(): readonly string[] {
   if (process.platform === "win32") return [process.env.ComSpec ?? "cmd.exe"];
   return [process.env.SHELL ?? "/bin/sh"];
 }
