@@ -114,3 +114,23 @@ test("方向键映射为 CSI 序列，未映射按键不写入", async () => {
     setup.renderer.destroy();
   }
 });
+test("滚轮回看：向上滚动显示更早的行，向下回到底部", async () => {
+  const { session } = fakeSession(Array.from({ length: 10 }, (_, index) => `行-${index}`).join("\n"));
+  const setup = await testRender(
+    () => (
+      <ThemeProvider initial="dark">
+        <TerminalView session={session} width={20} height={3} />
+      </ThemeProvider>
+    ),
+    { width: 20, height: 3 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("行-9"));
+    await setup.mockMouse.scroll(5, 1, "up");
+    await setup.waitForFrame((frame) => frame.includes("行-5") && !frame.includes("行-9"));
+    await setup.mockMouse.scroll(5, 1, "down");
+    await setup.waitForFrame((frame) => frame.includes("行-9"));
+  } finally {
+    setup.renderer.destroy();
+  }
+});
