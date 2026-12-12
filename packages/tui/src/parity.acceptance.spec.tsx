@@ -219,6 +219,16 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-04-03", ac: "AC-04", title: "leader 序列打开帮助时末键不落入草稿",
+    steps: () => [
+      { type: "type", text: "draft" },
+      { type: "frame", contains: "draft" },
+      { type: "keys", keys: ["ctrl-x", "h"] },
+      { type: "frame", contains: "快捷键" },
+      { type: "frame", notContains: "drafth" },
+    ],
+  },
+  {
     id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
     steps: () => [
       { type: "resize", width: 44, height: 20 },
