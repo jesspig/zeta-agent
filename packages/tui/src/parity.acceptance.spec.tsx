@@ -20,6 +20,8 @@ async function runSteps(setup: Setup, steps: readonly Step[]): Promise<void> {
         else if (key === "escape") setup.mockInput.pressEscape()
         else if (key === "ctrl-c") setup.mockInput.pressCtrlC()
         else if (key === "ctrl-f") await setup.mockInput.pressKeys(["\x06"], 30)
+        else if (key === "ctrl-p") setup.mockInput.pressKey("p" as never, { ctrl: true } as never)
+        else if (key === "ctrl-g") setup.mockInput.pressKey("g" as never, { ctrl: true } as never)
         else if (key === "ctrl-x") await setup.mockInput.pressKeys(["\x18"], 30)
         else if (key === "tab") setup.mockInput.pressTab()
         else if (key === "down" || key === "up" || key === "left" || key === "right") setup.mockInput.pressArrow(key)
@@ -171,6 +173,49 @@ const CASES: readonly {
       { type: "frame", contains: "查找: hello" },
       { type: "keys", keys: ["escape"] },
       { type: "frame", notContains: "查找:" },
+    ],
+  },
+  {
+    id: "AC-05-02", ac: "AC-05", title: "/connect 打开连接对话框，Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/connect" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "连接 API" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "连接 API" },
+    ],
+  },
+  {
+    id: "AC-05-03", ac: "AC-05", title: "ctrl+p 打开命令面板，Esc 关闭",
+    steps: () => [
+      { type: "keys", keys: ["ctrl-p"] },
+      { type: "frame", contains: "命令面板" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "命令面板" },
+    ],
+  },
+  {
+    id: "AC-05-04", ac: "AC-05", title: "ctrl+g 打开确认框，Esc 关闭",
+    steps: () => [
+      { type: "keys", keys: ["ctrl-g"] },
+      { type: "frame", contains: "确定退出" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "确定退出" },
+    ],
+  },
+  {
+    id: "AC-04-02", ac: "AC-04", title: "暂存草稿后取回",
+    steps: () => [
+      { type: "type", text: "草稿abc" },
+      { type: "frame", contains: "草稿abc" },
+      { type: "keys", keys: ["ctrl-p"] },
+      { type: "frame", contains: "命令面板" },
+      { type: "type", text: "stash" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", notContains: "草稿abc" },
+      { type: "type", text: "/stash-pop" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "草稿abc" },
     ],
   },
   {
