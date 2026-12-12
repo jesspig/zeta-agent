@@ -81,6 +81,8 @@ interface TranscriptProps {
   /** 把动作句柄交给应用根，供会话级键位分发；卸载时以 undefined 撤销。 */
   readonly onReady?: (handle: TranscriptActionsHandle | undefined) => void;
   readonly onFindStateChange?: (open: boolean) => void;
+  /** 转录内的菜单/时间线等覆盖层开关；打开时应暂停输入区。 */
+  readonly onOverlayStateChange?: (open: boolean) => void;
 }
 
 const WHEEL_LINES = 3;
@@ -328,6 +330,11 @@ export function Transcript(props: TranscriptProps) {
     notify,
     onRestorePrompt: props.onRestorePrompt,
     onFork: props.onFork,
+  });
+
+  createEffect(() => {
+    props.onOverlayStateChange?.(actions.timelineOpen() || actions.menuIndex() !== undefined);
+    onCleanup(() => props.onOverlayStateChange?.(false));
   });
 
   const handleReady: TranscriptActionsHandle = {
