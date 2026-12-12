@@ -76,6 +76,12 @@ export function ZetaApp(props: ZetaAppProps) {
   const [editorText, setEditorText] = createSignal("");
   const [timelineLength, setTimelineLength] = createSignal(0);
   const [transcriptActions, setTranscriptActions] = createSignal<TranscriptActionsHandle | undefined>(undefined);
+  const [findOpen, setFindOpen] = createSignal(false);
+  createEffect(on(findOpen, (open) => {
+    if (open) editorHandle()?.blur?.();
+    else editorHandle()?.focus?.();
+  }));
+
 
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
@@ -349,6 +355,7 @@ export function ZetaApp(props: ZetaAppProps) {
                     cwd={props.cwd}
                     resources={props.resources}
                     onReady={(handle) => setTranscriptActions(handle)}
+                    onFindStateChange={setFindOpen}
                     onRestorePrompt={(text) => editorHandle()?.setValue(text)}
                     resetKey={resetKey()}
                     notices={lines()
@@ -394,7 +401,7 @@ export function ZetaApp(props: ZetaAppProps) {
                           .filter((part) => part !== undefined && part.length > 0)
                           .join(" · ") || undefined
                       }
-                      suspended={dialogOpen()}
+                      suspended={dialogOpen() || findOpen()}
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}

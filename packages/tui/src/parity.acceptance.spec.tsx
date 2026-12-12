@@ -116,7 +116,7 @@ const CASES: readonly {
     ],
   },
   {
-    id: "AC-07-02", ac: "AC-07", title: "/find 打开查找栏",
+    id: "AC-07-02", ac: "AC-07", title: "/find 打开并关闭查找栏",
     steps: ({ emit }) => [
       { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
       { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
@@ -124,6 +124,8 @@ const CASES: readonly {
       { type: "type", text: "/find" },
       { type: "keys", keys: ["enter"] },
       { type: "frame", contains: "查找:" },
+      { type: "keys", keys: ["escape"] },
+      { type: "frame", notContains: "查找:" },
     ],
   },
   {

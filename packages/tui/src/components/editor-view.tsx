@@ -342,6 +342,8 @@ export function ZetaEditor(props: ZetaEditorProps) {
   props.onHandle?.({
     value: () => area?.plainText ?? text(),
     setValue: (value) => setAreaText(value),
+    focus: () => area?.focus(),
+    blur: () => area?.blur?.(),
     onKey: () => false,
     addImageAttachment,
     snapshotAttachments: () => attachments(),

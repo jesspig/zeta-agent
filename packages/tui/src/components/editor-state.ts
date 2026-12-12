@@ -9,6 +9,7 @@ export interface TextAreaLike {
   setText(text: string): void;
   insertText(text: string): void;
   focus(): void;
+  blur?(): void;
   logicalCursor: { readonly row: number; readonly col: number };
   moveCursorLeft?(options?: { select?: boolean }): boolean;
   moveCursorRight?(options?: { select?: boolean }): boolean;
@@ -38,6 +39,8 @@ export interface TextAreaLike {
 export interface EditorHandle {
   value(): string;
   setValue(value: string): void;
+  focus?(): void;
+  blur?(): void;
   onKey(key: KeyEvent): boolean;
   addImageAttachment?(mimeType: string, bytes: Uint8Array): boolean | void;
   snapshotAttachments?(): readonly import("../attachments").ImageAttachment[];
