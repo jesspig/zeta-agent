@@ -193,3 +193,16 @@ test("接入 source 后 ctrl+f 打开查找，Esc 关闭且保留草稿", async 
     setup.renderer.destroy();
   }
 });
+
+test("接入 source 后 /timeline 打开时间线，Esc 关闭", async () => {
+  const setup = await mount({ withSource: true });
+  try {
+    setup.mockInput.typeText("/timeline");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame((frame) => frame.includes("会话时间线"));
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.waitForFrame((frame) => !frame.includes("会话时间线"));
+  } finally {
+    setup.renderer.destroy();
+  }
+});

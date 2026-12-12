@@ -65,7 +65,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const overlayRouter = createOverlayRouter({ route: () => route() });
   createEffect(() => overlayRouter.syncRoute());
   const dialogOpen = (): boolean =>
-    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || infoView() !== undefined || overlayRouter.blocking();
+    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || infoView() !== undefined || transcriptOverlayOpen() || overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
   // 终端焦点：只有明确失焦时才发送桌面通知，未知时按规格抑制。
@@ -109,6 +109,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [timelineLength, setTimelineLength] = createSignal(0);
   const [transcriptActions, setTranscriptActions] = createSignal<TranscriptActionsHandle | undefined>(undefined);
   const [findOpen, setFindOpen] = createSignal(false);
+  const [transcriptOverlayOpen, setTranscriptOverlayOpen] = createSignal(false);
   createEffect(on(findOpen, (open) => { (open ? editorHandle()?.blur : editorHandle()?.focus)?.(); }));
 
 
@@ -453,6 +454,7 @@ export function ZetaApp(props: ZetaAppProps) {
                     resources={props.resources}
                     onReady={(handle) => setTranscriptActions(handle)}
                     onFindStateChange={setFindOpen}
+                    onOverlayStateChange={setTranscriptOverlayOpen}
                     onRestorePrompt={(text) => editorHandle()?.setValue(text)}
                     resetKey={resetKey()}
                     notices={lines()
