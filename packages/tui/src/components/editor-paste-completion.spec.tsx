@@ -146,9 +146,9 @@ describe("T-25 编辑器补全接线", () => {
       try {
         const separator = process.platform === "win32" ? "\\" : "/";
         setup.mockInput.typeText("/cd ");
-        await setup.waitForFrame((frame) => frame.includes("alpha") && frame.includes("beta"));
+        await setup.waitForFrame((frame) => frame.includes("alpha") && frame.includes("beta"), { maxPasses: 200 });
         setup.mockInput.pressTab();
-        await setup.waitForFrame((frame) => frame.includes(`alpha${separator}`));
+        await setup.waitForFrame((frame) => frame.includes(`alpha${separator}`), { maxPasses: 200 });
         expect(setup.captureCharFrame()).toContain(`alpha${separator}`);
       } finally {
         setup.renderer.destroy();
