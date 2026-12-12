@@ -80,3 +80,29 @@ test("关闭终端面板后视图消失，输入区恢复", async () => {
     setup.renderer.destroy();
   }
 });
+test("全屏切换：点击 [全屏] 显示 [并排]，再点返回", async () => {
+  const session = fakeSession("shell-ready");
+  const setup = await testRender(
+    () => <ZetaApp title="zeta" messages={[]} terminalSession={session} onPush={() => {}} onExit={() => {}} />,
+    { width: 120, height: 30, exitOnCtrlC: false },
+  );
+  try {
+    await setup.renderOnce();
+    setup.mockInput.typeText("/terminal");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame((frame) => frame.includes("shell-ready"));
+    const clickLabel = async (label: string): Promise<void> => {
+      const rows = setup.captureCharFrame().split("\n");
+      // 只点面板头那一行，避免命中页脚提示。
+      const rowIndex = rows.findIndex((row) => row.includes(label) && row.includes("终端"));
+      const row = rows[rowIndex] ?? "";
+      await setup.mockMouse.click(displayWidth(row.slice(0, row.indexOf(label))) + 1, rowIndex);
+    };
+    await clickLabel("[全屏]");
+    await setup.waitForFrame((frame) => frame.includes("[并排]"));
+    await clickLabel("[并排]");
+    await setup.waitForFrame((frame) => frame.includes("[全屏]"));
+  } finally {
+    setup.renderer.destroy();
+  }
+});
