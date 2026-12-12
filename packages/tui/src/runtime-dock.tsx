@@ -32,6 +32,7 @@ interface RuntimeDockProps {
   readonly infoView: () => "status" | "debug" | undefined;
   readonly dialogOpen: () => boolean;
   readonly findOpen: () => boolean;
+  readonly terminalFocused: () => boolean;
   readonly dimensions: () => { readonly width: number; readonly height: number };
   readonly catalog: () => readonly SlashCommand[];
   readonly sharedFollowUps: FollowUpQueue;
@@ -59,7 +60,7 @@ export function RuntimeDock(props: RuntimeDockProps) {
   const app = props.app;
   const {
     BoundSlot, isHome, approvalPending, selectorOpen, paletteOpen, overlayOpen, helpOpen,
-    infoView, dialogOpen, findOpen, dimensions, catalog, sharedFollowUps, notify, drafts,
+    infoView, dialogOpen, findOpen, terminalFocused, dimensions, catalog, sharedFollowUps, notify, drafts,
     status, modelLabel, effort, managedInput, effectiveModel, setEditorText, submit, setRoute, toasts,
     setEditorHandle, bumpEditorMount, pendingRestore, clearPendingRestore, draftKey,
     footerHints, onAttachmentDegraded,
@@ -117,7 +118,7 @@ export function RuntimeDock(props: RuntimeDockProps) {
   
                 }
   
-                suspended={dialogOpen() || findOpen()}
+                suspended={dialogOpen() || findOpen() || terminalFocused()}
   
                 managedInput={managedInput}
   

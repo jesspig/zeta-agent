@@ -32,6 +32,9 @@ import { useTheme } from "./theme-context";
 import { createRuntimeFeedback } from "./runtime-feedback";
 import { createRuntimeLocalHost } from "./runtime-local-host";
 import { RuntimeDock } from "./runtime-dock";
+import { RuntimeTranscript } from "./runtime-transcript";
+import { createRuntimeTerminal, TerminalPanel } from "./runtime-terminal";
+import type { TerminalSession } from "./components/terminal-view";
 import { runSelectorOption } from "./runtime-selector-actions";
 import { toastFromError } from "./toast";
 import { buildInfoLines } from "./info-view";
@@ -61,6 +64,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
   const [infoView, setInfoView] = createSignal<"status" | "debug" | undefined>(undefined);
+  const [terminalSession, setTerminalSession] = createSignal<TerminalSession | undefined>(undefined);
   const isHome = () => route() === "home";
   const dialogStack = createDialogStack();
   const overlayRouter = createOverlayRouter({ route: () => route() });
@@ -306,6 +310,13 @@ export function ZetaApp(props: ZetaAppProps) {
     keymapConfig: props.keymapConfig,
   });
   onCleanup(() => runtimeKeymap.dispose());
+  // 终端面板：会话生命周期、焦点隔离与视图都在 runtime-terminal。
+  const terminal = createRuntimeTerminal({
+    injected: props.terminalSession,
+    panel: () => navigation.panelState(),
+    editorHandle: () => editorHandle(),
+    input: runtimeKeymap.kernel.focus,
+  });
   // 信息视图内容来自运行时真实状态：没有数据源的字段不列。
   const infoLines = (): readonly InfoLine[] => {
     const view = infoView();
@@ -337,7 +348,6 @@ export function ZetaApp(props: ZetaAppProps) {
     onCleanup(runtimeKeymap.kernel.pushModal({ id: "dialog" }));
     onCleanup(runtimeKeymap.kernel.pushMode("dialog"));
   }));
-
   return (
     <>
       { }
@@ -369,42 +379,18 @@ export function ZetaApp(props: ZetaAppProps) {
       </Show>
       <ViewportLayout
         transcript={
-          <box flexDirection="column" flexGrow={1}>
-            { }
-            <BoundSlot name="tool" mode="replace">
-              <text> </text>
-            </BoundSlot>
-            <BoundSlot name="message" mode="replace">
-              <Show when={!isHome()} fallback={<HomeHero title={props.title} notices={homeNotices()} />}>
-              <Show
-                when={props.source}
-                fallback={<ZetaFrame title={props.title} lines={lines().map(messageLine)} />}
-              >
-                {(sourceAccessor: () => EventSource) => (
-                  <Transcript
-                    source={sourceAccessor()}
-                    cwd={props.cwd}
-                    resources={props.resources}
-                    onReady={(handle) => setTranscriptActions(handle)}
-                    onFindStateChange={setFindOpen}
-                    onOverlayStateChange={setTranscriptOverlayOpen}
-                    onRestorePrompt={(text) => editorHandle()?.setValue(text)}
-                    resetKey={resetKey()}
-                    notices={lines()
-                      .filter((message) => message.role === "notice" && message.homePhase !== true)
-                      .map((message, index) => ({
-                        kind: "notice" as const,
-                        id: `n${index}-${String(message.content)}`,
-                        tone: "muted" as const,
-                        text: String(message.content),
-                        atIndex: message.atEntryIndex,
-                      }))}
-                  />
-                )}
-              </Show>
-              </Show>
-            </BoundSlot>
-          </box>
+          <RuntimeTranscript
+            BoundSlot={BoundSlot}
+            app={props}
+            isHome={isHome}
+            homeNotices={homeNotices}
+            lines={lines}
+            resetKey={resetKey}
+            editorHandle={() => editorHandle()}
+            setTranscriptActions={setTranscriptActions}
+            setFindOpen={setFindOpen}
+            setTranscriptOverlayOpen={setTranscriptOverlayOpen}
+          />
         }
         dock={
           <RuntimeDock
@@ -419,6 +405,7 @@ export function ZetaApp(props: ZetaAppProps) {
             infoView={infoView}
             dialogOpen={dialogOpen}
             findOpen={findOpen}
+            terminalFocused={terminal.focused}
             dimensions={dimensions}
             catalog={catalog}
             sharedFollowUps={sharedFollowUps}
@@ -445,7 +432,17 @@ export function ZetaApp(props: ZetaAppProps) {
       />
         </box>
         <Sidebar {...navigation.sidebarProps()} />
-        <RightPanel {...navigation.rightPanelProps()} />
+        <RightPanel
+          {...navigation.rightPanelProps()}
+          terminal={
+            <TerminalPanel
+              session={terminal.session()}
+              focused={terminal.focused()}
+              width={Math.max(10, navigation.panelState().width - 2)}
+              height={Math.max(3, dimensions().height - 3)}
+            />
+          }
+        />
       </box>
       </box>
       <BoundSlot name="overlay" mode="replace" />

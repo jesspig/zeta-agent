@@ -137,5 +137,7 @@ export interface ZetaAppProps {
   readonly keyBindings?: readonly import("./keymap").KeyBinding[];
   readonly keymapConfig?: import("./keymap-config").KeymapConfig;
   readonly notifications?: Partial<import("./notify").NotifySettings>;
+  /** 宿主注入的终端会话；缺省时终端面板自行创建 PTY。 */
+  readonly terminalSession?: import("./components/terminal-view").TerminalSession;
   readonly approvalUi?: ApprovalUiChannel;
 }
