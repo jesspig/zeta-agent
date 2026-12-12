@@ -24,6 +24,8 @@ interface LocalSlashHost {
   openStatus(): void;
   openDebug(): void;
   openSessions(): void;
+  /** 打开技能选择器；没有可用技能时返回 false。 */
+  openSkills(): boolean;
   stashCurrent(): void;
   popStash(): void;
   openStashList(): void;
@@ -82,6 +84,9 @@ export function runLocalSlashCommand(input: string, host: LocalSlashHost): boole
       return true;
     case "sessions":
       host.openSessions();
+      return true;
+    case "skills":
+      if (!host.openSkills()) host.notify("没有可用技能");
       return true;
     case "status":
       host.openStatus();

@@ -154,6 +154,15 @@ export function ZetaApp(props: ZetaAppProps) {
       navigation.tabBarProps().onActivate?.(option.value);
       return;
     }
+    if (openedKind === "skills") {
+      setSelectorOpen(undefined);
+      // 选择器打开时编辑器已卸载：把技能提及写进待恢复草稿，由重挂载时应用。
+      const snapshot = drafts.store.load(draftKey());
+      const current = snapshot?.text ?? editorText();
+      const next = (current.length === 0 || current.endsWith(" ") ? current : current + " ") + "@" + option.value + " ";
+      setPendingRestore({ text: next, attachments: snapshot?.attachments ?? [] });
+      return;
+    }
     if (option.value === "__connect__") {
       setSelectorOpen("connect");
       return;
@@ -260,6 +269,11 @@ export function ZetaApp(props: ZetaAppProps) {
       openStatus: () => setInfoView("status"),
       openDebug: () => setInfoView("debug"),
       openSessions: () => setSelectorOpen("sessions"),
+      openSkills: () => {
+        if ((props.resources?.skills ?? []).length === 0) return false;
+        setSelectorOpen("skills");
+        return true;
+      },
       stashCurrent: () => drafts.stashCurrent(),
       popStash: () => drafts.popStash(),
       openStashList: () => drafts.openStashList(),
@@ -555,7 +569,9 @@ export function ZetaApp(props: ZetaAppProps) {
                 ? drafts.queueOptions()
                 : kind === "sessions"
                   ? navigation.tabState().tabs.map((tab) => ({ value: tab.id, label: tab.title }))
-                  : undefined
+                  : kind === "skills"
+                    ? (props.resources?.skills ?? []).map((name) => ({ value: name, label: name }))
+                    : undefined
           }
           actions={{
             selectOption: handleSelectOption,

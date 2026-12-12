@@ -219,6 +219,16 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-03-09", ac: "AC-03", title: "/skills 选择技能并插入提及",
+    steps: () => [
+      { type: "type", text: "/skills" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "技能" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "@alpha-skill" },
+    ],
+  },
+  {
     id: "AC-03-08", ac: "AC-03", title: "/sessions 打开会话列表并 Esc 关闭",
     steps: ({ emit }) => [
       { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
@@ -262,6 +272,7 @@ for (const item of CASES) {
           title="zeta"
           messages={[]}
           source={events.source}
+          resources={{ skills: ["alpha-skill", "beta-skill"] }}
           onPush={() => {}}
           onSubmit={(text) => { submitted.push(text) }}
           onExit={() => {}}
