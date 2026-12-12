@@ -200,6 +200,8 @@ export function createNavigationController(deps: NavigationControllerDeps): Navi
       tabs.update(id, { renaming: true });
       setTabMenu(undefined);
     },
+    onRenameCommit: (id, title) => tabs.rename(id, title),
+    onRenameCancel: (id) => tabs.update(id, { renaming: false }),
     onCopyId: (id) => deps.copyText?.(id),
     onReopen: (id) => {
       const tab = tabs.reopen(id);

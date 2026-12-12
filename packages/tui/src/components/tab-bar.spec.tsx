@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createSignal } from "solid-js";
 import { testRender } from "@opentui/solid";
 import { TabBar, TabContextMenu, visibleTabRange } from "./tab-bar";
 import type { TabInfo, TabState } from "../tabs";
@@ -14,6 +15,52 @@ const state: TabState = {
 };
 
 describe("T-34 标签栏视图", () => {
+  test("重命名态可内联编辑：输入后回车提交，Esc 取消", async () => {
+    const [tabs, setTabs] = createSignal<TabState>({
+      tabs: [{ id: "a", title: "旧名", renaming: true }],
+      activeId: "a",
+      recentClosed: [],
+    });
+    const commits: Array<[string, string]> = [];
+    const cancels: string[] = [];
+    const finishRename = (): void => {
+      setTabs((current) => ({ ...current, tabs: current.tabs.map((tab) => (tab.id === "a" ? { ...tab, renaming: false } : tab)) }));
+    };
+    const setup = await testRender(
+      () => (
+        <TabBar
+          state={tabs()}
+          width={40}
+          onRenameCommit={(id, title) => {
+            commits.push([id, title]);
+            setTabs((current) => ({ ...current, tabs: current.tabs.map((tab) => (tab.id === id ? { ...tab, title } : tab)) }));
+            finishRename();
+          }}
+          onRenameCancel={(id) => {
+            cancels.push(id);
+            finishRename();
+          }}
+        />
+      ),
+      { width: 40, height: 3 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("旧名"));
+      setup.mockInput.typeText("z");
+      await setup.waitForFrame((frame) => frame.includes("旧名z"));
+      setup.mockInput.pressEnter();
+      await setup.waitForFrame((frame) => frame.includes("旧名z") && !frame.includes("▏"));
+      expect(commits).toEqual([["a", "旧名z"]]);
+      setTabs((current) => ({ ...current, tabs: current.tabs.map((tab) => (tab.id === "a" ? { ...tab, renaming: true } : tab)) }));
+      await setup.waitForFrame((frame) => frame.includes("▏"));
+      await setup.mockInput.pressKeys(["\u001b"], 30);
+      await setup.waitForFrame(() => cancels.length === 1);
+      expect(cancels).toEqual(["a"]);
+    } finally {
+      setup.renderer.destroy();
+    }
+  });
+
   test("横向标签显示标题、未读/忙碌指示与新建按钮", async () => {
     const setup = await testRender(
       () => <TabBar state={state} width={60} indicatorStyle="status" />,
