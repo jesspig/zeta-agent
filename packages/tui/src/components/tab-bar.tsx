@@ -1,5 +1,5 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
-import { useTerminalDimensions } from "@opentui/solid";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import { truncateToWidth } from "../display-width";
 import { createDoubleClickTracker } from "../mouse";
 import {
@@ -28,6 +28,8 @@ export interface TabBarProps {
   readonly onReorder?: (id: string, toIndex: number) => void;
   readonly onContextMenu?: (menu: TabMenuState | undefined) => void;
   readonly onRename?: (id: string) => void;
+  readonly onRenameCommit?: (id: string, title: string) => void;
+  readonly onRenameCancel?: (id: string) => void;
   readonly onCopyId?: (id: string) => void;
   readonly onReopen?: (id: string) => void;
   readonly onResize?: (width: number) => void;
@@ -67,6 +69,41 @@ export function TabBar(props: TabBarProps) {
   const width = () => props.width ?? (measured() > 0 ? measured() : dimensions().width);
   const count = () => props.state.tabs.length;
   const activeIndex = () => props.state.tabs.findIndex((tab) => tab.id === props.state.activeId);
+
+  // 内联重命名：菜单把标签标记为 renaming 后，由标签栏接管按键编辑标题。
+  const renamingTab = () => props.state.tabs.find((tab) => tab.renaming === true);
+  const [renameDraft, setRenameDraft] = createSignal("");
+  createEffect(() => {
+    const tab = renamingTab();
+    setRenameDraft(tab?.title ?? "");
+  });
+  useKeyboard((key) => {
+    const tab = renamingTab();
+    if (tab === undefined || key.eventType === "release") return;
+    if (key.name === "return" || key.name === "enter") {
+      key.preventDefault();
+      key.stopPropagation();
+      props.onRenameCommit?.(tab.id, renameDraft());
+      return;
+    }
+    if (key.name === "escape") {
+      key.preventDefault();
+      key.stopPropagation();
+      props.onRenameCancel?.(tab.id);
+      return;
+    }
+    if (key.name === "backspace") {
+      key.preventDefault();
+      key.stopPropagation();
+      setRenameDraft((value) => value.slice(0, -1));
+      return;
+    }
+    if (key.name.length === 1 && key.ctrl !== true && key.meta !== true) {
+      key.preventDefault();
+      key.stopPropagation();
+      setRenameDraft((value) => value + key.name);
+    }
+  });
 
   const availableWidth = () => Math.max(1, vertical() ? width() : width() - 2);
   const tabWidth = createMemo(() => {
@@ -182,9 +219,16 @@ export function TabBar(props: TabBarProps) {
               >
                 <box flexDirection="row" height={1}>
                   <text fg={active() ? theme.color("accent") : theme.color("text")}>{indicator()}</text>
-                  <text fg={active() ? theme.color("accent") : theme.color("text")}>
-                    {compact() ? "" : truncateToWidth(" " + tab.title, titleWidth())}
-                  </text>
+                  <Show
+                    when={tab.renaming === true}
+                    fallback={
+                      <text fg={active() ? theme.color("accent") : theme.color("text")}>
+                        {compact() ? "" : truncateToWidth(" " + tab.title, titleWidth())}
+                      </text>
+                    }
+                  >
+                    <text fg={theme.color("accent")}>{truncateToWidth(" " + renameDraft() + "▏", titleWidth())}</text>
+                  </Show>
                   <Show when={!compact() && (active() || hovered() === tab.id)}>{closeMarker(tab)}</Show>
                 </box>
                 <Show when={vertical() && !compact() && detail().length > 0}>
