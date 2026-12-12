@@ -81,6 +81,7 @@ export interface RuntimeTuiOptions {
   readonly backend?: RendererBackend;
   readonly protocol?: RuntimeProtocol;
   readonly keyBindings?: readonly KeyBinding[];
+  readonly keymapConfig?: import("./keymap-config").KeymapConfig;
   readonly approvalUi?: ApprovalUiChannel;
   readonly debugHud?: { readonly contextLimit?: number };
 }
