@@ -34,6 +34,8 @@ import { createReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
 import { createNotifyCenter, DEFAULT_NOTIFY_SETTINGS, type NotifyBackend, type NotifySettings } from "./notify";
+import { createToastController, toastFromError } from "./toast";
+import { ToastView } from "./components/toast";
 
 export function ZetaApp(props: ZetaAppProps) {
   const theme = useTheme();
@@ -87,6 +89,12 @@ export function ZetaApp(props: ZetaAppProps) {
     focused: () => terminalFocused(),
     backend: notifyBackend,
   });
+  // 短暂提示：控制器负责排队、悬停暂停与自动消失，视图只读快照。
+  const toasts = createToastController();
+  const [toastSnapshot, setToastSnapshot] = createSignal(toasts.snapshot());
+  onCleanup(toasts.subscribe(() => setToastSnapshot(toasts.snapshot())));
+  onCleanup(() => toasts.dispose());
+  const [toastHovered, setToastHovered] = createSignal(false);
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
   const BoundSlot = slotHost.BoundSlot;
   createEffect(() => {
@@ -498,7 +506,10 @@ export function ZetaApp(props: ZetaAppProps) {
                         setRoute("session");
                         if (props.onShellResult !== undefined) props.onShellResult(command, result);
                         else notify(`${result.ok ? "✓" : "✗"} ${command}${result.output.length > 0 ? `\n${result.output}` : ""}`); }}
-                      onSubmitError={props.onSubmitError}
+                      onSubmitError={(error) => {
+                        toasts.push(toastFromError(error));
+                        props.onSubmitError?.(error);
+                      }}
                       onHandle={(h) => {
                         setEditorHandle(h);
                         setEditorMountSeq((s) => s + 1);
@@ -590,6 +601,13 @@ export function ZetaApp(props: ZetaAppProps) {
             closeInfo: () => setInfoView(undefined),
           }}
         />
+      <ToastView
+        snapshot={toastSnapshot()}
+        terminalWidth={dimensions().width}
+        hovered={toastHovered()}
+        onHover={(entering) => { setToastHovered(entering); toasts.hover(entering); }}
+        onClick={() => toasts.click()}
+      />
     </>
   );
 }
