@@ -1,4 +1,4 @@
-import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
+import { useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
 import { FooterBridge } from "./components/footer-bridge";
@@ -17,11 +17,11 @@ import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } f
 import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
-import { createCommandRegistry, createReactiveKeymap, resolveKittyCombo } from "./keymap";
-import { createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { createKeymapRuntime } from "./runtime-keymap";
 import { availableSlashRows, expandSlashCommands } from "./slash-commands";
 import { resolveSlashCapabilities, runLocalSlashCommand } from "./runtime-local-commands";
-import { dispatchTranscriptAction, TRANSCRIPT_SESSION_BINDINGS, type TranscriptActionsHandle } from "./transcript-commands";
+import { dispatchTranscriptAction, type TranscriptActionsHandle } from "./transcript-commands";
 import { messageLine, EDITOR_HELP_KEYS, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
@@ -253,21 +253,6 @@ export function ZetaApp(props: ZetaAppProps) {
     togglePalette: () => setPaletteOpen((open) => !open),
     onExit: () => props.onExit(),
   });
-  const keymap = createReactiveKeymap();
-  createEffect(() => {
-    const bindings = [...(props.keyBindings ?? [])];
-    for (const binding of TRANSCRIPT_SESSION_BINDINGS) {
-      if (!bindings.some((existing) => existing.combo === binding.combo && existing.layer === binding.layer)) {
-        bindings.push(binding);
-      }
-    }
-    for (const binding of navigation.feature.bindings) {
-      if (!bindings.some((existing) => existing.combo === binding.combo && existing.layer === binding.layer)) {
-        bindings.push(binding);
-      }
-    }
-    keymap.setBindings(bindings);
-  });
   const zetaDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,
@@ -276,32 +261,31 @@ export function ZetaApp(props: ZetaAppProps) {
     openThemeSelector: () => setSelectorOpen("theme"),
     openHelp: () => setHelpOpen(true),
   };
-  const legacyCommands = createZetaCommands(zetaDeps);
-  const commands = createCommandRegistry([...legacyCommands.list(), ...navigation.feature.tuiCommands]);
-  const rootCommands = {
-    list: () => commands.list(),
-    get: (id: string) => commands.get(id),
-    dispatch: (id: string): boolean =>
-      commands.dispatch(id) || dispatchTranscriptAction(id, transcriptActions()),
-  };
-
-  useKeyboard(createRootKeyHandler({
-    keymap, commands: rootCommands,
+  const runtimeKeymap = createKeymapRuntime({
+    renderer,
+    commands: [...createZetaCommands(zetaDeps).list(), ...navigation.feature.tuiCommands],
+    keyBindings: () => props.keyBindings ?? [],
+    navigation,
     editorText: () => editorText(),
+    editor: () => editorHandle(),
+    transcript: () => transcriptActions(),
     onExit: () => props.onExit(),
-    toggleOverlay: () => setOverlayOpen((o) => !o),
-    togglePalette: () => setPaletteOpen((o) => !o),
-    toggleModelSelector: () => setSelectorOpen((k) => (k === "model" ? undefined : "model")),
+    toggleOverlay: () => setOverlayOpen((open) => !open),
+    togglePalette: () => setPaletteOpen((open) => !open),
+    toggleModelSelector: () => setSelectorOpen((kind) => (kind === "model" ? undefined : "model")),
+    openThemeSelector: () => setSelectorOpen("theme"),
     closeHelp: () => setHelpOpen(false),
     closeOverlay: () => setOverlayOpen(false),
     isHelpOpen: () => helpOpen(),
     isOverlayOpen: () => overlayOpen(),
-  }));
-
-  useKeyboard((key) => {
-    if (key.eventType === "release") return;
-    navigation.noteKey(resolveKittyCombo(key));
+    noteKey: (combo) => navigation.noteKey(combo),
   });
+  onCleanup(() => runtimeKeymap.dispose());
+  // 对话框打开时压入模态作用域并暂停托管输入；关闭后恢复原焦点。
+  createEffect(on(dialogOpen, (open) => {
+    if (!open) return;
+    onCleanup(runtimeKeymap.kernel.pushModal({ id: "dialog" }));
+  }));
 
   return (
     <>
@@ -398,6 +382,7 @@ export function ZetaApp(props: ZetaAppProps) {
                           .join(" · ") || undefined
                       }
                       suspended={dialogOpen() || findOpen()}
+                      managedInput={runtimeKeymap.kernel.focus}
                       onChange={setEditorText}
                       onEscape={() => props.onAbort?.()}
                       onSubmitWithMode={(text, mode) => submit(text, mode)}
