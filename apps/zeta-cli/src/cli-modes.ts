@@ -183,6 +183,7 @@ export async function runTui(args: CliArgs, bundle: AgentBundle, version: string
       renderTui({
         ...buildTuiOptions(agent, version, handleCommand, {
           cwd: process.cwd(),
+          compactionEvents: bundle.compactionEvents,
           model: bundle.model,
           models: bundle.models,
           onModelChange: (model) => bundle.setModel(model),

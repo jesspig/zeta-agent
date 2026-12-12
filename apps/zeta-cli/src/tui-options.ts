@@ -1,5 +1,5 @@
 import type { RuntimeTuiOptions, SubmitMode } from "@zeta-agent/tui";
-import type { Agent } from "@zeta-agent/agent";
+import type { Agent, CompactionEvent } from "@zeta-agent/agent";
 import { createFileSearch } from "./file-search";
 import { createShellCommand } from "./shell-command";
 
@@ -24,7 +24,10 @@ type TuiHostOptions = Pick<
   | "onSubmitError"
   | "telemetry"
   | "debugHud"
->;
+> & {
+  /** 压缩进度事件来源；宿主转发给界面。 */
+  readonly compactionEvents?: { subscribe(listener: (event: CompactionEvent) => void): () => void };
+};
 
 export function buildTuiOptions(
   agent: Agent,
@@ -34,7 +37,34 @@ export function buildTuiOptions(
 ): RuntimeTuiOptions {
   return {
     title: `zeta v${version}`,
-    source: { subscribe: (listener) => agent.subscribe(listener) },
+    source: {
+      subscribe: (listener) => {
+        const offAgent = agent.subscribe(listener);
+        let current: string | undefined;
+        let seq = 0;
+        const offCompaction = host.compactionEvents?.subscribe((event) => {
+          if (event.type === "compaction_started") {
+            seq += 1;
+            current = `c${seq}`;
+            listener({ type: "compaction", id: current, phase: "running" });
+            return;
+          }
+          if (current === undefined) return;
+          if (event.type === "compaction_completed") {
+            listener({ type: "compaction", id: current, phase: "done", summary: `tokens ${event.preTokenCount} → ${event.postTokenCount}` });
+          } else if (event.type === "compaction_failed") {
+            listener({ type: "compaction", id: current, phase: "failed", error: event.reason });
+          } else {
+            listener({ type: "compaction", id: current, phase: "cancelled" });
+          }
+          current = undefined;
+        });
+        return () => {
+          offAgent();
+          offCompaction?.();
+        };
+      },
+    },
     commands: (text) => handleCommand(text),
     onCommand: host.onCommand,
     onAbort: host.onAbort,

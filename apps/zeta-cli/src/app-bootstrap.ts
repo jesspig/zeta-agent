@@ -4,6 +4,7 @@ import {
   createOpenAiStreamFn,
   type Agent,
   type AgentStreamFn,
+  type CompactionEvent,
   type DefaultRuntime,
 } from "@zeta-agent/agent";
 import { hostTarget, type DeployHandle } from "@zeta-agent/deploy";
@@ -76,6 +77,8 @@ export interface AgentBundle {
   readonly connection: Connection | undefined;
   readonly missing: readonly string[];
   readonly initialModel: string | undefined;
+  /** 压缩进度事件；宿主转发给界面。 */
+  readonly compactionEvents: { subscribe(listener: (event: CompactionEvent) => void): () => void };
   setModel(model: string): void;
   connect(baseUrl: string, apiKey: string): void;
 }
@@ -100,12 +103,16 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
     (persistentControl ? join(resolveDataDir(), "session.jsonl") : undefined);
   const workspaceStorePath = process.env.ZETA_WORKSPACE_PATH ??
     (persistentControl ? join(resolveDataDir(), "workspace") : undefined);
+  const compactionListeners = new Set<(event: CompactionEvent) => void>();
   const runtime = await createDefaultRuntime({
     streamFn,
     allowedDirectories: [process.cwd()],
     profile: args.profile,
     embeddedResources: embeddedResources(),
     hotReloadDirs: args.watchDirs,
+    compactionEmit: (event) => {
+      for (const listener of [...compactionListeners]) listener(event);
+    },
     ...(sessionStorePath === undefined ? {} : { sessionStorePath }),
     ...(workspaceStorePath === undefined ? {} : { workspaceStorePath }),
     ...(sessionStorePath === undefined ? {} : {
@@ -130,6 +137,14 @@ export async function makeRuntime(args: CliArgs): Promise<AgentBundle> {
     },
     missing: resolution.kind === "fallback" ? resolution.missing : [],
     initialModel: resolution.kind === "configured" ? modelName : undefined,
+    compactionEvents: {
+      subscribe(listener) {
+        compactionListeners.add(listener);
+        return () => {
+          compactionListeners.delete(listener);
+        };
+      },
+    },
     setModel(next: string) {
       modelName = next;
     },
