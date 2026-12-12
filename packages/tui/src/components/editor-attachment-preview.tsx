@@ -16,6 +16,12 @@ export function EditorAttachmentPreview(props: {
   const slots = () => previewSlots(props.attachments);
   const label = (attachment: ImageAttachment, index: number) =>
     `图${index + 1} ${attachment.name}`;
+  const count = () => props.attachments.length;
+  const current = () => Math.min(Math.max(0, props.selected ?? 0), Math.max(0, count() - 1));
+  const step = (delta: number): void => {
+    if (count() === 0) return;
+    props.onSelect?.((current() + delta + count()) % count());
+  };
   const chip = (attachment: ImageAttachment, index: number) => (
     <box onMouseUp={() => props.onSelect?.(index)}>
       <text fg={props.selected === index ? theme.color("accent") : theme.color("muted")}>
@@ -39,6 +45,16 @@ export function EditorAttachmentPreview(props: {
         }
       >
         <For each={props.attachments}>{(attachment, index) => chip(attachment, index())}</For>
+        <Show when={count() > 1}>
+          <box flexDirection="row" gap={2}>
+            <box onMouseUp={() => step(-1)}>
+              <text fg={theme.color("muted")}>‹ 上一张</text>
+            </box>
+            <box onMouseUp={() => step(1)}>
+              <text fg={theme.color("muted")}>下一张 ›</text>
+            </box>
+          </box>
+        </Show>
       </Show>
     </box>
   );
