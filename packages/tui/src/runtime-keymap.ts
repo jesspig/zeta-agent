@@ -50,6 +50,7 @@ interface RuntimeKeymapHost {
   readonly isInfoOpen: () => boolean;
   readonly closeInfo: () => void;
   readonly isTerminalFocused: () => boolean;
+  readonly isCompletionOpen: () => boolean;
   readonly noteKey: (combo: string) => void;
   /** 键位配置：leader、超时、覆盖、禁用与多键序列；启动期严格校验。 */
   readonly keymapConfig?: KeymapConfig;
@@ -99,6 +100,8 @@ function runtimeCommands(host: RuntimeKeymapHost): CommandDescriptor[] {
     {
       id: "palette.show",
       title: "命令面板",
+      // 候选菜单打开时 ctrl+p/ctrl+n 属于候选导航。
+      enabled: () => !host.isCompletionOpen(),
       run: () => { host.togglePalette(); return true; },
     },
     ...TRANSCRIPT_SESSION_BINDINGS.map((binding): CommandDescriptor => ({

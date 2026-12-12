@@ -34,6 +34,7 @@ interface RuntimeDockProps {
   readonly findOpen: () => boolean;
   readonly terminalFocused: () => boolean;
   readonly onInterrupt: () => void;
+  readonly onCompletionStateChange: (open: boolean) => void;
   readonly dimensions: () => { readonly width: number; readonly height: number };
   readonly catalog: () => readonly SlashCommand[];
   readonly sharedFollowUps: FollowUpQueue;
@@ -63,6 +64,7 @@ export function RuntimeDock(props: RuntimeDockProps) {
     BoundSlot, isHome, approvalPending, selectorOpen, paletteOpen, overlayOpen, helpOpen,
     infoView, dialogOpen, findOpen, terminalFocused, dimensions, catalog, sharedFollowUps, notify, drafts,
     status, modelLabel, effort, managedInput, effectiveModel, setEditorText, submit, setRoute, toasts, onInterrupt,
+    onCompletionStateChange,
     setEditorHandle, bumpEditorMount, pendingRestore, clearPendingRestore, draftKey,
     footerHints, onAttachmentDegraded,
   } = props;
@@ -128,6 +130,8 @@ export function RuntimeDock(props: RuntimeDockProps) {
                 onEscape={() => app.onAbort?.()}
   
                 onSubmitWithMode={(text, mode) => submit(text, mode)}
+
+                onCompletionStateChange={onCompletionStateChange}
   
                 onSubmitParts={app.onSubmitParts}
   

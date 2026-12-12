@@ -124,7 +124,7 @@ export function createEditorInput(deps: EditorInputDeps): EditorInput {
         deps.deleteRecent?.();
         return;
       }
-      if (key.name === "up") {
+      if (key.name === "up" || (key.ctrl === true && key.name.toLowerCase() === "p")) {
         consume(key);
         deps.setSelected((index) => {
           const size = deps.menuItems().length;
@@ -132,7 +132,7 @@ export function createEditorInput(deps: EditorInputDeps): EditorInput {
         });
         return;
       }
-      if (key.name === "down") {
+      if (key.name === "down" || (key.ctrl === true && key.name.toLowerCase() === "n")) {
         consume(key);
         deps.setSelected((index) => {
           const size = deps.menuItems().length;

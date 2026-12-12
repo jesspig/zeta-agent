@@ -296,3 +296,23 @@ test("中断取回：模型已产出内容时只停止不回填", async () => {
     setup.renderer.destroy();
   }
 });
+
+test("补全菜单打开时 ctrl+p/ctrl+n 移动候选而不打开命令面板", async () => {
+  const setup = await mount();
+  try {
+    const initial = setup.captureCharFrame();
+    setup.mockInput.typeText("/");
+    await setup.waitForFrame((frame) => frame !== initial);
+    const before = setup.captureCharFrame();
+    setup.mockInput.pressKey("p" as never, { ctrl: true } as never);
+    await setup.renderOnce();
+    const moved = setup.captureCharFrame();
+    expect(moved).not.toContain("搜索命令");
+    expect(moved).not.toBe(before);
+    setup.mockInput.pressKey("n" as never, { ctrl: true } as never);
+    await setup.renderOnce();
+    expect(setup.captureCharFrame()).not.toBe(moved);
+  } finally {
+    setup.renderer.destroy();
+  }
+});

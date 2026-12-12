@@ -49,6 +49,8 @@ interface ZetaEditorProps {
   readonly onNotify?: (text: string) => void;
   readonly onExit?: () => void;
   readonly onInterrupt?: () => void;
+  /** 候选菜单开关变化；运行时据此让出全局键位。 */
+  readonly onCompletionStateChange?: (open: boolean) => void;
   readonly onBackground?: () => void;
   readonly onOpenQueue?: () => void;
   readonly onExternalEditor?: (text: string) => Promise<string | null> | string | null;
@@ -155,6 +157,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
     separator: props.separator,
   });
   const menuOpen = () => completion.state().open;
+  createEffect(() => props.onCompletionStateChange?.(menuOpen()));
   const menuItems = () => completion.state().items;
   const selected = () => completion.state().selected;
   const rememberDirectory = (path: string): void => {
