@@ -54,6 +54,8 @@ export type SlashAction =
   | "terminal"
   | "cd"
   | "rename"
+  | "status"
+  | "debug"
   | "host"
   | "unavailable";
 
@@ -102,12 +104,12 @@ export const SLASH_COMMAND_TABLE: readonly SlashCommandEntry[] = Object.freeze([
   { name: "connect", aliases: ["login", "auth"], description: "连接集成并配置访问凭据", group: "集成", action: "connect" },
   { name: "highlights", description: "查看版本亮点", group: "外观", action: "unavailable", requires: "highlights", unsupported: "版本亮点数据未接入运行时" },
   { name: "settings", description: "打开设置", group: "系统", action: "settings" },
-  { name: "status", description: "查看服务状态", group: "系统", action: "unavailable", unsupported: "状态信息视图未接入运行时" },
+  { name: "status", description: "查看服务状态", group: "系统", action: "status" },
   { name: "update", description: "检查并安装更新", group: "系统", action: "unavailable", requires: "updater", unsupported: "更新器未接入运行时" },
   { name: "pair", aliases: ["web"], description: "配对其它设备", group: "集成", action: "unavailable", unsupported: "设备配对流程未接入运行时" },
   { name: "restart", description: "重启客户端", group: "系统", action: "unavailable", requires: "restart", unsupported: "客户端重启能力未接入运行时" },
   { name: "reload", description: "重载配置", group: "系统", action: "unavailable", unsupported: "配置重载接口未接入运行时" },
-  { name: "debug", description: "查看调试信息", group: "系统", action: "unavailable", unsupported: "调试信息视图未接入运行时" },
+  { name: "debug", description: "查看调试信息", group: "系统", action: "debug" },
   { name: "themes", aliases: ["theme"], argumentHint: "[system|dark|light]", description: "选择配色主题", group: "外观", action: "themes", acceptsArgument: true, extension: true },
   { name: "help", description: "显示帮助与快捷键", group: "系统", action: "help" },
   { name: "exit", aliases: ["quit", "q"], description: "退出应用", group: "系统", action: "exit" },

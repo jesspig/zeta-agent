@@ -5,6 +5,7 @@ import { TabContextMenu, type TabContextMenuProps } from "./components/tab-bar";
 import { WhichKey, type WhichKeyProps } from "./components/hint-bar";
 import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
 import { HelpOverlay } from "./components/help-overlay";
+import { InfoDialog, type InfoLine } from "./components/info-dialog";
 import { DialogStackProvider, type DialogEntry, type DialogStack } from "./components/dialog-stack";
 import {
   MigrationOverlay,
@@ -32,6 +33,7 @@ interface RuntimeOverlaysProps {
     readonly palette: boolean;
     readonly model?: string;
     readonly effort?: string;
+    readonly info?: { readonly title: string; readonly lines: readonly InfoLine[] };
   };
   readonly app: {
     readonly models?: readonly string[];
@@ -54,6 +56,7 @@ interface RuntimeOverlaysProps {
     readonly closeHelp: () => void;
     readonly runPalette: (command: Command) => void;
     readonly cancelPalette: () => void;
+    readonly closeInfo: () => void;
   };
 }
 
@@ -138,6 +141,7 @@ export function RuntimeOverlays(props: RuntimeOverlaysProps) {
     if (props.state.confirm) return "confirm";
     if (props.state.help) return "help";
     if (props.state.palette) return "palette";
+    if (props.state.info !== undefined) return "info";
     const modal = props.overlays.topModal();
     return modal === undefined ? undefined : "overlay:" + modal.kind;
   };
@@ -151,6 +155,8 @@ export function RuntimeOverlays(props: RuntimeOverlaysProps) {
       if (props.state.help) props.actions.closeHelp();
     } else if (id === "palette") {
       if (props.state.palette) props.actions.cancelPalette();
+    } else if (id === "info") {
+      if (props.state.info !== undefined) props.actions.closeInfo();
     } else if (id.startsWith("overlay:")) {
       props.overlays.exitKind(id.slice("overlay:".length) as OverlayKind);
     }
@@ -203,6 +209,10 @@ export function RuntimeOverlays(props: RuntimeOverlaysProps) {
     }
     if (id === "help") {
       return <HelpOverlay sections={props.navigation.helpSections()} editorKeys={props.editorKeys} onClose={props.actions.closeHelp} />;
+    }
+    const info = props.state.info;
+    if (id === "info" && info !== undefined) {
+      return <InfoDialog title={info.title} lines={info.lines} onClose={props.actions.closeInfo} />;
     }
     return (
       <CommandPaletteView

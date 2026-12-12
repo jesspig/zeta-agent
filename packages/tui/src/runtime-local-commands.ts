@@ -21,6 +21,8 @@ interface LocalSlashHost {
   knownModels(): readonly string[];
   openSettings(): void;
   openConnect(): void;
+  openStatus(): void;
+  openDebug(): void;
   stashCurrent(): void;
   popStash(): void;
   openStashList(): void;
@@ -76,6 +78,12 @@ export function runLocalSlashCommand(input: string, host: LocalSlashHost): boole
       return true;
     case "connect":
       host.openConnect();
+      return true;
+    case "status":
+      host.openStatus();
+      return true;
+    case "debug":
+      host.openDebug();
       return true;
     case "stash":
       host.stashCurrent();
