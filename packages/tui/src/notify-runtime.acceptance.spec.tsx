@@ -126,3 +126,20 @@ test("权限请求触发提醒", async () => {
     setup.renderer.destroy();
   }
 });
+test("运行失败时发送失败通知并弹出错误提示", async () => {
+  const events = source();
+  const setup = await mount({ source: events.source, notifications: { desktop: true } });
+  const output = captureStdout();
+  try {
+    await setup.renderOnce();
+    (setup.renderer as unknown as { emit: (name: string) => void }).emit(CliRenderEvents.BLUR);
+    events.emit({ type: "agent_start" });
+    await setup.renderOnce();
+    events.emit({ type: "run_error", error: { code: "RUN", message: "运行失败探针" } });
+    await setup.waitForFrame((frame) => frame.includes("运行失败探针"));
+    expect(output.writes.some((chunk) => chunk.includes("\u001b]9;") && chunk.includes("会话失败"))).toBe(true);
+  } finally {
+    output.restore();
+    setup.renderer.destroy();
+  }
+});

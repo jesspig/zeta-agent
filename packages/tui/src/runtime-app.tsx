@@ -112,8 +112,11 @@ export function ZetaApp(props: ZetaAppProps) {
   createEffect(on(findOpen, (open) => { (open ? editorHandle()?.blur : editorHandle()?.focus)?.(); }));
 
 
+  // 最近一次运行错误：完成提醒据此区分成功与失败；由根层在结算后清除。
+  let agentSignals: ReturnType<typeof createAgentSignals> | undefined;
   if (props.source !== undefined) {
     const signals = createAgentSignals(props.source);
+    agentSignals = signals;
     onMount(() => {
       const off = signals.status.subscribe((value) => setStatus(value));
       const offTimeline = signals.timeline.subscribe((value) => {
@@ -327,6 +330,13 @@ export function ZetaApp(props: ZetaAppProps) {
     if (prev === undefined || prev === "idle" || now !== "idle") return;
     const tabs = navigation.tabState();
     const title = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.title ?? props.title;
+    const error = agentSignals?.runError();
+    agentSignals?.runError.set(null);
+    if (error !== null && error !== undefined) {
+      notifier.handle({ type: "session", status: "failed", title, error });
+      toasts.push(toastFromError(error, { title: "会话失败" }));
+      return;
+    }
     notifier.handle({ type: "session", status: "success", title });
   }));
   const zetaDeps: ZetaCommandDeps = {

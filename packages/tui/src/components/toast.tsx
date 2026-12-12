@@ -46,6 +46,7 @@ export function ToastView(props: ToastViewProps) {
           flexDirection="column"
           borderStyle="rounded"
           borderColor={accent()}
+          backgroundColor={theme.color("bgRaised")}
           paddingLeft={1}
           paddingRight={1}
           onMouseOver={() => props.onHover?.(true)}
