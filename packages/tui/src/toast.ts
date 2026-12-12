@@ -73,12 +73,18 @@ export function toastMaxWidth(terminalWidth: number): number {
 
 /** 错误对象转提示：显示可读消息，类型为错误。 */
 export function toastFromError(error: unknown, options: Omit<ToastInput, "message" | "kind"> = {}): ToastInput {
+  const objectMessage =
+    typeof error === "object" && error !== null && typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message
+      : "";
   const message =
     error instanceof Error && error.message.length > 0
       ? error.message
       : typeof error === "string" && error.length > 0
         ? error
-        : "发生未知错误";
+        : objectMessage.length > 0
+          ? objectMessage
+          : "发生未知错误";
   return { ...options, kind: "error", message };
 }
 
