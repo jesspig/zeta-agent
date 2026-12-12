@@ -140,3 +140,58 @@ describe("T-34 标签栏视图", () => {
     }
   });
 });
+
+  test("右键菜单项可点击并触发动作", async () => {
+    const runs: string[] = [];
+    const setup = await testRender(
+      () => (
+        <TabContextMenu
+          menu={{ targetId: "b", source: "tab" }}
+          target={{ id: "b", title: "会话乙" }}
+          recent={[]}
+          onNew={() => runs.push("new")}
+          onDismiss={() => runs.push("dismiss")}
+        />
+      ),
+      { width: 40, height: 8 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("新建标签"));
+      const rows = setup.captureCharFrame().split("\n");
+      const rowIndex = rows.findIndex((row) => row.includes("新建标签"));
+      await setup.mockMouse.click(3, rowIndex);
+      await setup.renderOnce();
+      expect(runs).toEqual(["new"]);
+    } finally {
+      setup.renderer.destroy();
+    }
+  });
+
+  test("右键菜单支持键盘：下移回车执行，Esc 关闭", async () => {
+    const runs: string[] = [];
+    const setup = await testRender(
+      () => (
+        <TabContextMenu
+          menu={{ targetId: "b", source: "tab" }}
+          target={{ id: "b", title: "会话乙" }}
+          recent={[]}
+          onNew={() => runs.push("new")}
+          onRename={() => runs.push("rename")}
+          onDismiss={() => runs.push("dismiss")}
+        />
+      ),
+      { width: 40, height: 8 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("新建标签"));
+      setup.mockInput.pressArrow("down");
+      setup.mockInput.pressEnter();
+      await setup.renderOnce();
+      expect(runs).toEqual(["rename"]);
+      await setup.mockInput.pressKeys(["\u001b"], 30);
+      await setup.renderOnce();
+      expect(runs).toEqual(["rename", "dismiss"]);
+    } finally {
+      setup.renderer.destroy();
+    }
+  });

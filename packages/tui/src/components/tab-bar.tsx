@@ -293,40 +293,84 @@ export interface TabContextMenuProps {
 export function TabContextMenu(props: TabContextMenuProps) {
   const theme = useTheme();
   const tab = () => props.target;
-  const item = (label: string, action: () => void) => (
-    <box height={1} onMouseUp={action}>
-      <text fg={theme.color("text")}>{`  ${label}`}</text>
-    </box>
-  );
+  const isTabMenu = (): boolean => props.menu.source === "tab" && tab() !== undefined;
+  // 菜单项是唯一来源：渲染、鼠标与键盘都从这里取。
+  const items = (): readonly { readonly label: string; readonly run: () => void }[] => {
+    if (isTabMenu()) {
+      return [
+        { label: "新建标签", run: () => props.onNew?.() },
+        { label: "重命名", run: () => props.onRename?.(tab()?.id ?? "") },
+        { label: "复制会话标识", run: () => props.onCopyId?.(tab()?.id ?? "") },
+        { label: "关闭", run: () => props.onClose?.(tab()?.id ?? "") },
+      ];
+    }
+    return props.recent.slice(0, 8).map((entry) => ({ label: entry.tab.title, run: () => props.onReopen?.(entry.tab.id) }));
+  };
+  const [cursor, setCursor] = createSignal(0);
+  useKeyboard((key) => {
+    if (key.eventType === "release") return;
+    const list = items();
+    if (key.name === "escape") {
+      key.preventDefault();
+      key.stopPropagation();
+      props.onDismiss?.();
+      return;
+    }
+    if (key.name === "up" || key.name === "down") {
+      key.preventDefault();
+      key.stopPropagation();
+      if (list.length === 0) return;
+      const delta = key.name === "down" ? 1 : -1;
+      setCursor((value) => ((value + delta) % list.length + list.length) % list.length);
+      return;
+    }
+    if (key.name === "return" || key.name === "enter") {
+      key.preventDefault();
+      key.stopPropagation();
+      list[Math.min(cursor(), Math.max(0, list.length - 1))]?.run();
+    }
+  });
   return (
-    <box
-      flexDirection="column"
-      borderStyle="single"
-      borderColor={theme.color("border")}
-      width={28}
-      onMouseDown={(event) => {
-        event.stopPropagation();
-        props.onDismiss?.();
-      }}
-    >
-      <Show
-        when={props.menu.source === "tab" && tab() !== undefined}
-        fallback={
+    <>
+      <box
+        position="absolute"
+        left={0}
+        top={0}
+        width="100%"
+        height="100%"
+        onMouseDown={() => props.onDismiss?.()}
+      />
+      <box
+        flexDirection="column"
+        borderStyle="single"
+        borderColor={theme.color("border")}
+        width={28}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+          props.onDismiss?.();
+        }}
+      >
+        <Show when={!isTabMenu()}>
           <>
             <text fg={theme.color("mdHeading")}>最近关闭</text>
             <Show when={props.recent.length > 0} fallback={<text fg={theme.color("muted")}>  无记录</text>}>
-              <For each={props.recent.slice(0, 8)}>
-                {(entry) => item(entry.tab.title, () => props.onReopen?.(entry.tab.id))}
-              </For>
+              <text fg={theme.color("muted")}> </text>
             </Show>
           </>
-        }
-      >
-        {item("新建标签", () => props.onNew?.())}
-        {item("重命名", () => { if (tab() !== undefined) props.onRename?.(tab()?.id ?? ""); })}
-        {item("复制会话标识", () => { if (tab() !== undefined) props.onCopyId?.(tab()?.id ?? ""); })}
-        {item("关闭", () => { if (tab() !== undefined) props.onClose?.(tab()?.id ?? ""); })}
-      </Show>
-    </box>
+        </Show>
+        <For each={items()}>
+          {(entry, index) => (
+            <box
+              height={1}
+              onMouseDown={(event) => event.stopPropagation()}
+              onMouseUp={() => entry.run()}
+              onMouseOver={() => setCursor(index())}
+            >
+              <text fg={index() === cursor() ? theme.color("accent") : theme.color("text")}>{`  ${entry.label}`}</text>
+            </box>
+          )}
+        </For>
+      </box>
+    </>
   );
 }

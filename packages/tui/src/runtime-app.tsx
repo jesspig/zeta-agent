@@ -65,7 +65,14 @@ export function ZetaApp(props: ZetaAppProps) {
   const overlayRouter = createOverlayRouter({ route: () => route() });
   createEffect(() => overlayRouter.syncRoute());
   const dialogOpen = (): boolean =>
-    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || infoView() !== undefined || transcriptOverlayOpen() || overlayRouter.blocking();
+    selectorOpen() !== undefined ||
+    overlayOpen() ||
+    helpOpen() ||
+    paletteOpen() ||
+    infoView() !== undefined ||
+    transcriptOverlayOpen() ||
+    navigation.tabMenu() !== undefined ||
+    overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
   // 终端焦点：只有明确失焦时才发送桌面通知，未知时按规格抑制。
