@@ -66,3 +66,25 @@ describe("T-35 侧栏视图", () => {
     }
   });
 });
+
+  test("页脚只有路径可点开目录菜单", async () => {
+    let opened = 0;
+    const setup = await testRender(
+      () => <Sidebar layout={inline} content={content} onOpenDirectory={() => { opened += 1; }} />,
+      { width: 80, height: 20 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("develop"));
+      const rows = setup.captureCharFrame().split("\n");
+      const branchRow = rows.findIndex((row) => row.includes("develop"));
+      await setup.mockMouse.click(3, branchRow);
+      await setup.renderOnce();
+      expect(opened).toBe(0);
+      const cwdRow = rows.findIndex((row) => row.includes("/repo"));
+      await setup.mockMouse.click(3, cwdRow);
+      await setup.renderOnce();
+      expect(opened).toBe(1);
+    } finally {
+      setup.renderer.destroy();
+    }
+  });

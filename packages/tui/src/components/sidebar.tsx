@@ -51,7 +51,7 @@ export function Sidebar(props: SidebarProps) {
       <box flexGrow={1} />
       <For each={props.content.footer}>
         {(item) => (
-          <box height={1} onMouseUp={() => props.onOpenDirectory?.()}>
+          <box height={1} onMouseUp={item.id === "cwd" ? () => props.onOpenDirectory?.() : undefined}>
             <text fg={theme.color("dim")}>{truncateToWidth(item.label, width() - 2)}</text>
           </box>
         )}
