@@ -94,7 +94,7 @@ export const EDITOR_HELP_KEYS: readonly string[] = [
   "Ctrl+O       展开/折叠工具输出",
   "Ctrl+T       展开/折叠思考内容",
   "Ctrl+L       选择模型",
-  "Ctrl+P       下一个模型",
+  "Ctrl+P       命令面板",
   "Up/Down      浏览输入历史",
   "Tab          补全斜杠命令",
   "/            打开命令候选",
