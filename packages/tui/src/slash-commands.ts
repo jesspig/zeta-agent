@@ -252,3 +252,18 @@ export function renderSlashCommandTable(entries: readonly SlashCommandEntry[] = 
   }
   return lines.join("\n");
 }
+
+/** 合并内置可用命令与插件命令，按名去重并排序。 */
+export function buildSlashCatalog(
+  capabilities: SlashCapabilities,
+  pluginCommands: readonly SlashCommand[] = [],
+): readonly SlashCommand[] {
+  const rows = [...availableSlashRows(capabilities)];
+  const seen = new Set(rows.map((command) => command.name));
+  for (const command of expandSlashCommands(pluginCommands)) {
+    if (seen.has(command.name)) continue;
+    seen.add(command.name);
+    rows.push(command);
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}

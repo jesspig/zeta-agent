@@ -222,3 +222,77 @@ test("命令面板列出内核命令并可执行退出", async () => {
     setup.renderer.destroy();
   }
 });
+
+test("中断取回：未产出内容时提示词回到输入区", async () => {
+  const events = source();
+  const submitted: string[] = [];
+  let aborted = 0;
+  const setup = await testRender(
+    () => (
+      <ZetaApp
+        title="zeta"
+        messages={[]}
+        source={events.source}
+        onPush={() => {}}
+        onSubmit={(text) => { submitted.push(text); }}
+        onAbort={() => { aborted += 1; }}
+        onExit={() => {}}
+      />
+    ),
+    { width: 80, height: 24, exitOnCtrlC: false },
+  );
+  try {
+    await setup.renderOnce();
+    events.emit({ type: "agent_start" });
+    await setup.renderOnce();
+    setup.mockInput.typeText("提示词abc");
+    await setup.waitForFrame((frame) => frame.includes("提示词abc"));
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame(() => submitted.length === 1);
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.renderOnce();
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.waitForFrame((frame) => frame.includes("提示词abc"));
+    expect(aborted).toBe(1);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
+test("中断取回：模型已产出内容时只停止不回填", async () => {
+  const events = source();
+  const submitted: string[] = [];
+  const setup = await testRender(
+    () => (
+      <ZetaApp
+        title="zeta"
+        messages={[]}
+        source={events.source}
+        onPush={() => {}}
+        onSubmit={(text) => { submitted.push(text); }}
+        onAbort={() => {}}
+        onExit={() => {}}
+      />
+    ),
+    { width: 80, height: 24, exitOnCtrlC: false },
+  );
+  try {
+    await setup.renderOnce();
+    events.emit({ type: "agent_start" });
+    await setup.renderOnce();
+    setup.mockInput.typeText("提示词xyz");
+    await setup.waitForFrame((frame) => frame.includes("提示词xyz"));
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame(() => submitted.length === 1);
+    events.emit({ type: "message_start", message: { role: "assistant", content: "回答" } });
+    events.emit({ type: "message_end", message: { role: "assistant", content: "回答完成" } });
+    await setup.waitForFrame((frame) => frame.includes("回答完成"));
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.renderOnce();
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.renderOnce();
+    expect(setup.captureCharFrame()).not.toContain("提示词xyz");
+  } finally {
+    setup.renderer.destroy();
+  }
+});

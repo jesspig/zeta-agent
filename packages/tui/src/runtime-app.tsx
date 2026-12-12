@@ -16,7 +16,7 @@ import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
 import { createKeymapRuntime } from "./runtime-keymap";
-import { availableSlashRows, expandSlashCommands } from "./slash-commands";
+import { buildSlashCatalog } from "./slash-commands";
 import { resolveSlashCapabilities, runLocalSlashCommand } from "./runtime-local-commands";
 import { dispatchTranscriptAction, type TranscriptActionsHandle } from "./transcript-commands";
 import { messageLine, EDITOR_HELP_KEYS, HomeHero, ZetaFrame } from "./runtime-ui";
@@ -29,9 +29,10 @@ import type { SlashCommand } from "./slash";
 import { createReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
-import { createRuntimeFeedback } from "./runtime-feedback";
+import { createAttachmentDegradedNotice, createRuntimeFeedback } from "./runtime-feedback";
 import { createRuntimeLocalHost } from "./runtime-local-host";
 import { buildPaletteCommands } from "./runtime-palette";
+import { createInterruptRetrieval } from "./runtime-interrupt";
 import { RuntimeDock } from "./runtime-dock";
 import { RuntimeTranscript } from "./runtime-transcript";
 import { createRuntimeTerminal, TerminalPanel } from "./runtime-terminal";
@@ -60,7 +61,6 @@ export function ZetaApp(props: ZetaAppProps) {
   const [pendingRestore, setPendingRestore] = createSignal<DraftSnapshot | undefined>(undefined);
   let seqAtApproval = -1;
   const sharedFollowUps = createFollowUpQueue();
-  let degradedNotified = false;
   const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
@@ -122,16 +122,7 @@ export function ZetaApp(props: ZetaAppProps) {
 
   const slashCapabilities = () => resolveSlashCapabilities(!isHome(), props.connection?.url !== undefined);
 
-  const catalog = createMemo<readonly SlashCommand[]>(() => {
-    const rows = [...availableSlashRows(slashCapabilities())];
-    const seen = new Set(rows.map((command) => command.name));
-    for (const command of expandSlashCommands(props.commandCatalog ?? [])) {
-      if (seen.has(command.name)) continue;
-      seen.add(command.name);
-      rows.push(command);
-    }
-    return rows.sort((a, b) => a.name.localeCompare(b.name));
-  });
+  const catalog = createMemo(() => buildSlashCatalog(slashCapabilities(), props.commandCatalog));
 
   const paletteCommands = (): readonly Command[] =>
     buildPaletteCommands({ catalog, hostCommands: props.commandList, kernel: runtimeKeymap.kernel });
@@ -166,20 +157,13 @@ export function ZetaApp(props: ZetaAppProps) {
     if (message.role !== "notice") setRoute("session");
   });
 
-  const onAttachmentDegraded = (count: number): void => {
-    if (props.onAttachmentDegraded !== undefined) props.onAttachmentDegraded(count);
-    else if (!degradedNotified) {
-      degradedNotified = true;
-      notify("当前通道不支持直接识图，图片已转为引用");
-    }
-  };
-
   const notify = (text: string): void => {
     setLines((current) => [
       ...current,
       { role: "notice", content: text, atEntryIndex: timelineLength(), homePhase: route() === "home" },
     ]);
   };
+  const onAttachmentDegraded = createAttachmentDegradedNotice({ onDegraded: props.onAttachmentDegraded, notify });
 
   const drafts = createDraftController({
     draftKey,
@@ -248,7 +232,10 @@ export function ZetaApp(props: ZetaAppProps) {
     }
     if (props.onSubmit === undefined) return false;
     const accepted = (await props.onSubmit(value, mode)) !== false;
-    if (accepted) setRoute("session");
+    if (accepted) {
+      setRoute("session");
+      if (mode !== "follow-up") retrieval.record(value, timelineLength());
+    }
     return accepted;
   };
 
@@ -275,6 +262,13 @@ export function ZetaApp(props: ZetaAppProps) {
     notifier.handle({ type: "session", status: "success", title });
   }));
   // 终端聚焦时，输入类按键（含 ctrl+c）属于终端程序。
+  const retrieval = createInterruptRetrieval({
+    abort: () => props.onAbort?.(),
+    editorText: () => editorText(),
+    queuedFollowUps: () => sharedFollowUps.size(),
+    timelineLength: () => timelineLength(),
+    restorePrompt: (prompt) => { editorHandle()?.setValue(prompt); },
+  });
   const terminalFocused = (): boolean =>
     navigation.panelState().kind === "terminal" && navigation.panelState().focus === "right";
   const zetaDeps: ZetaCommandDeps = {
@@ -406,6 +400,7 @@ export function ZetaApp(props: ZetaAppProps) {
             dialogOpen={dialogOpen}
             findOpen={findOpen}
             terminalFocused={terminal.focused}
+            onInterrupt={() => retrieval.interrupt()}
             dimensions={dimensions}
             catalog={catalog}
             sharedFollowUps={sharedFollowUps}

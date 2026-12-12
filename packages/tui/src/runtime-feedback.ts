@@ -51,3 +51,19 @@ export function createRuntimeFeedback(options: RuntimeFeedbackOptions): RuntimeF
   const [toastHovered, setToastHovered] = createSignal(false);
   return { notifier, toasts, toastSnapshot, toastHovered, setToastHovered };
 }
+/** 附件降级提示：宿主有处理器时转交，否则只提示一次。 */
+export function createAttachmentDegradedNotice(options: {
+  readonly onDegraded?: (count: number) => void;
+  readonly notify: (text: string) => void;
+}): (count: number) => void {
+  let notified = false;
+  return (count) => {
+    if (options.onDegraded !== undefined) {
+      options.onDegraded(count);
+      return;
+    }
+    if (notified) return;
+    notified = true;
+    options.notify("当前通道不支持直接识图，图片已转为引用");
+  };
+}
