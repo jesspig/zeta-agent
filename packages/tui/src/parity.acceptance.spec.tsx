@@ -116,6 +116,17 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-07-02", ac: "AC-07", title: "/find 打开查找栏",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
+      { type: "frame", contains: "会话已建立" },
+      { type: "type", text: "/find" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "查找:" },
+    ],
+  },
+  {
     id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
     steps: () => [
       { type: "resize", width: 44, height: 20 },
