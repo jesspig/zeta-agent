@@ -3,7 +3,7 @@ import { ModelPicker } from "./model-picker";
 import { SelectDialog, SettingsSelector, ThemeSelector, type SelectOption } from "./selectors/selectors";
 import type { RuntimeModelOption } from "../runtime-types";
 
-export type SelectorKind = "model" | "theme" | "settings" | "connect" | "stash" | "queue";
+export type SelectorKind = "model" | "theme" | "settings" | "connect" | "stash" | "queue" | "sessions";
 
 export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
   model: "选择模型",
@@ -12,6 +12,7 @@ export const SELECTOR_TITLES: Readonly<Record<SelectorKind, string>> = {
   connect: "连接 API",
   stash: "暂存草稿",
   queue: "排队提示词",
+  sessions: "会话列表",
 };
 
 function buildSelectorOptions(
@@ -96,7 +97,7 @@ export function SelectorOverlay(props: SelectorOverlayProps) {
   }
   const built = buildSelectorOptions(props.kind, props.modelOptions, props.modelIds);
   const options =
-    props.kind === "stash" || props.kind === "queue"
+    props.kind === "stash" || props.kind === "queue" || props.kind === "sessions"
       ? (props.customOptions ?? [])
       : built.length > 0
         ? built
@@ -105,5 +106,6 @@ export function SelectorOverlay(props: SelectorOverlayProps) {
   if (props.kind === "theme") return <ThemeSelector {...shared} title={props.titles.theme} />;
   if (props.kind === "stash") return <SelectDialog {...shared} title={props.titles.stash} />;
   if (props.kind === "queue") return <SelectDialog {...shared} title={props.titles.queue} />;
+  if (props.kind === "sessions") return <SelectDialog {...shared} title={props.titles.sessions} />;
   return <SettingsSelector {...shared} title={props.titles.settings} />;
 }

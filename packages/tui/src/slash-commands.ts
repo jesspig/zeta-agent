@@ -54,6 +54,7 @@ export type SlashAction =
   | "terminal"
   | "cd"
   | "rename"
+  | "sessions"
   | "status"
   | "debug"
   | "host"
@@ -91,7 +92,7 @@ const CAPABILITY_LABEL: Readonly<Record<SlashCapability, string>> = {
 };
 
 export const SLASH_COMMAND_TABLE: readonly SlashCommandEntry[] = Object.freeze([
-  { name: "sessions", aliases: ["resume", "continue"], description: "打开会话列表并切换会话", group: "会话", action: "unavailable", requires: "session", unsupported: "会话列表对话框未接入运行时" },
+  { name: "sessions", aliases: ["resume", "continue"], description: "打开会话列表并切换会话", group: "会话", action: "sessions", requires: "session" },
   { name: "new", description: "回到首页并新建会话", group: "会话", action: "new" },
   { name: "clear", description: "关闭当前会话标签并回首页", group: "会话", action: "clear" },
   { name: "open", aliases: ["projects", "project"], description: "在会话与项目间切换", group: "会话", action: "unavailable", unsupported: "会话或项目选择器未接入运行时" },
