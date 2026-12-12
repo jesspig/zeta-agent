@@ -1,0 +1,51 @@
+import { expect, test } from "bun:test";
+import { testRender } from "@opentui/solid";
+import { ZetaApp } from "./runtime";
+import type { TerminalSession } from "./components/terminal-view";
+
+/**
+ * 终端面板验收（AC-11 / T-35）：宿主注入终端会话，/terminal 打开右栏，
+ * 聚焦终端后按键转发给会话，输入区不再接收。
+ */
+interface FakeSession extends TerminalSession {
+  readonly written: string[];
+  readonly resized: Array<[number, number]>;
+  readonly closed: () => number;
+}
+
+function fakeSession(outputText: string): FakeSession {
+  const written: string[] = [];
+  const resized: Array<[number, number]> = [];
+  let closed = 0;
+  return {
+    written,
+    resized,
+    closed: () => closed,
+    output: () => outputText,
+    write: (data) => { written.push(data); },
+    resize: (cols, rows) => { resized.push([cols, rows]); },
+    close: () => { closed += 1; },
+  };
+}
+
+test("/terminal 打开终端面板，聚焦后按键转发给会话且不进入输入区", async () => {
+  const session = fakeSession("shell-ready");
+  const setup = await testRender(
+    () => <ZetaApp title="zeta" messages={[]} terminalSession={session} onPush={() => {}} onExit={() => {}} />,
+    { width: 100, height: 24, exitOnCtrlC: false },
+  );
+  try {
+    await setup.renderOnce();
+    setup.mockInput.typeText("/terminal");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame((frame) => frame.includes("shell-ready"));
+    await setup.mockMouse.click(85, 3);
+    await setup.renderOnce();
+    await setup.mockInput.typeText("ls");
+    await setup.renderOnce();
+    expect(session.written).toEqual(["l", "s"]);
+    expect(setup.captureCharFrame()).not.toContain("ls");
+  } finally {
+    setup.renderer.destroy();
+  }
+});

@@ -72,6 +72,7 @@ export function createZetaAppElement(options: RuntimeTuiOptions, deps: ZetaAppDe
           keyBindings={deps.keyBindings()}
           keymapConfig={options.keymapConfig}
           notifications={options.notifications}
+          terminalSession={options.terminalSession}
           approvalUi={deps.approvalUi}
           onExit={deps.onExit}
         />
