@@ -61,3 +61,33 @@ test("展开视图：逐行列出全部附件，点击行定位", async () => {
     setup.renderer.destroy();
   }
 });
+test("展开视图：上一张/下一张按选中项循环切换", async () => {
+  const selected: number[] = [];
+  const setup = await testRender(
+    () => (
+      <ThemeProvider initial="dark">
+        <EditorAttachmentPreview
+          attachments={attachments}
+          expanded={true}
+          selected={2}
+          onSelect={(index) => selected.push(index)}
+        />
+      </ThemeProvider>
+    ),
+    { width: 100, height: 10 },
+  );
+  try {
+    await setup.waitForFrame((frame) => frame.includes("下一张"));
+    const rows = setup.captureCharFrame().split("\n");
+    const rowIndex = rows.findIndex((row) => row.includes("上一张"));
+    const row = rows[rowIndex] ?? "";
+    await setup.mockMouse.click(displayWidth(row.slice(0, row.indexOf("上一张"))) + 1, rowIndex);
+    await setup.renderOnce();
+    expect(selected).toEqual([1]);
+    await setup.mockMouse.click(displayWidth(row.slice(0, row.indexOf("下一张"))) + 1, rowIndex);
+    await setup.renderOnce();
+    expect(selected).toEqual([1, 3]);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
