@@ -17,7 +17,7 @@ export interface TerminalSession {
   close(): void;
 }
 
-export interface TerminalViewProps {
+interface TerminalViewProps {
   readonly session: TerminalSession;
   readonly focused?: boolean;
   readonly width: number;
@@ -32,7 +32,7 @@ interface TerminalKey {
 }
 
 /** 按键到终端字节：方向键用 CSI 序列，Ctrl+字母取 ASCII 控制码。 */
-export function terminalInputFor(key: TerminalKey): string | undefined {
+function terminalInputFor(key: TerminalKey): string | undefined {
   if (key.ctrl === true && key.name.length === 1) {
     const code = key.name.toUpperCase().charCodeAt(0);
     if (code >= 64 && code <= 95) return String.fromCharCode(code - 64);

@@ -49,6 +49,7 @@ interface RuntimeKeymapHost {
   readonly isOverlayOpen: () => boolean;
   readonly isInfoOpen: () => boolean;
   readonly closeInfo: () => void;
+  readonly isTerminalFocused: () => boolean;
   readonly noteKey: (combo: string) => void;
   /** 键位配置：leader、超时、覆盖、禁用与多键序列；启动期严格校验。 */
   readonly keymapConfig?: KeymapConfig;
@@ -213,10 +214,12 @@ export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
     bindings: [{ key: "return", cmd: "app.confirm-exit" }],
   }));
 
+  // 终端聚焦时 ctrl+c 转发给终端程序，不走应用的退出确认。
   disposers.push(kernel.registerLayer({
     id: "runtime:ctrl-c",
     global: true,
     priority: 100,
+    enabled: () => !host.isTerminalFocused(),
     bindings: [{ key: "ctrl+c", cmd: "app.ctrl-c" }],
   }));
 

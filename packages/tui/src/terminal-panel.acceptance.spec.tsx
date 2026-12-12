@@ -30,8 +30,9 @@ function fakeSession(outputText: string): FakeSession {
 
 test("/terminal 打开终端面板，聚焦后按键转发给会话且不进入输入区", async () => {
   const session = fakeSession("shell-ready");
+  let exited = 0;
   const setup = await testRender(
-    () => <ZetaApp title="zeta" messages={[]} terminalSession={session} onPush={() => {}} onExit={() => {}} />,
+    () => <ZetaApp title="zeta" messages={[]} terminalSession={session} onPush={() => {}} onExit={() => { exited += 1; }} />,
     { width: 100, height: 24, exitOnCtrlC: false },
   );
   try {
@@ -45,6 +46,11 @@ test("/terminal 打开终端面板，聚焦后按键转发给会话且不进入�
     await setup.renderOnce();
     expect(session.written).toEqual(["l", "s"]);
     expect(setup.captureCharFrame()).not.toContain("ls");
+    // 终端聚焦时 ctrl+c 属于终端程序，不触发应用退出。
+    setup.mockInput.pressCtrlC();
+    await setup.renderOnce();
+    expect(session.written).toEqual(["l", "s", "\u0003"]);
+    expect(exited).toBe(0);
   } finally {
     setup.renderer.destroy();
   }

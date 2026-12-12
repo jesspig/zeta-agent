@@ -12,7 +12,7 @@ import type { EditorHandle } from "./components/editor-state";
 import type { ReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 
-export interface RuntimeTranscriptProps {
+interface RuntimeTranscriptProps {
   readonly BoundSlot: ReactiveSlotHost<ZetaNativeSlots>["BoundSlot"];
   readonly app: ZetaAppProps;
   readonly isHome: () => boolean;

@@ -279,6 +279,9 @@ export function ZetaApp(props: ZetaAppProps) {
     }
     notifier.handle({ type: "session", status: "success", title });
   }));
+  // 终端聚焦时，输入类按键（含 ctrl+c）属于终端程序。
+  const terminalFocused = (): boolean =>
+    navigation.panelState().kind === "terminal" && navigation.panelState().focus === "right";
   const zetaDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,
@@ -305,6 +308,7 @@ export function ZetaApp(props: ZetaAppProps) {
     isHelpOpen: () => helpOpen(),
     isOverlayOpen: () => overlayOpen(),
     isInfoOpen: () => infoView() !== undefined,
+    isTerminalFocused: terminalFocused,
     closeInfo: () => setInfoView(undefined),
     noteKey: (combo) => navigation.noteKey(combo),
     keymapConfig: props.keymapConfig,
@@ -316,6 +320,7 @@ export function ZetaApp(props: ZetaAppProps) {
     panel: () => navigation.panelState(),
     editorHandle: () => editorHandle(),
     input: runtimeKeymap.kernel.focus,
+    focused: terminalFocused,
   });
   // 信息视图内容来自运行时真实状态：没有数据源的字段不列。
   const infoLines = (): readonly InfoLine[] => {
