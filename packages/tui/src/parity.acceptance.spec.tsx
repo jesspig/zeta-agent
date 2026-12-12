@@ -1,0 +1,133 @@
+import { expect, test } from "bun:test"
+import { testRender } from "@opentui/solid"
+import { ZetaApp } from "./runtime"
+import { createSignal, type EventSource } from "./signal"
+
+type Setup = Awaited<ReturnType<typeof testRender>>
+type Step =
+  | { readonly type: "type"; readonly text: string }
+  | { readonly type: "keys"; readonly keys: string[] }
+  | { readonly type: "frame"; readonly contains?: string; readonly notContains?: string }
+  | { readonly type: "resize"; readonly width: number; readonly height: number }
+  | { readonly type: "expect"; readonly run: () => void }
+
+async function runSteps(setup: Setup, steps: readonly Step[]): Promise<void> {
+  for (const step of steps) {
+    if (step.type === "type") setup.mockInput.typeText(step.text)
+    else if (step.type === "keys") {
+      for (const key of step.keys) {
+        if (key === "enter") setup.mockInput.pressEnter()
+        else if (key === "escape") setup.mockInput.pressEscape()
+        else if (key === "ctrl-c") setup.mockInput.pressCtrlC()
+        else if (key === "ctrl-f") await setup.mockInput.pressKeys(["\x06"], 30)
+        else if (key === "ctrl-x") await setup.mockInput.pressKeys(["\x18"], 30)
+        else if (key === "tab") setup.mockInput.pressTab()
+        else if (key === "down" || key === "up" || key === "left" || key === "right") setup.mockInput.pressArrow(key)
+        else await setup.mockInput.pressKeys([key], 30)
+      }
+    }
+    else if (step.type === "resize") { setup.resize(step.width, step.height); await setup.renderOnce() }
+    else if (step.type === "expect") step.run()
+    else {
+      await setup.waitForFrame(
+        (frame) =>
+          (step.contains === undefined || frame.includes(step.contains)) &&
+          (step.notContains === undefined || !frame.includes(step.notContains)),
+        { maxPasses: 200 },
+      )
+    }
+  }
+}
+
+function source(): { source: EventSource; emit: (event: unknown) => void } {
+  const signal = createSignal<unknown>(null)
+  return {
+    source: {
+      subscribe(listener) {
+        return signal.subscribe((event) => {
+          if (event !== null) listener(event as never)
+        })
+      },
+    },
+    emit: (event) => signal.set(event),
+  }
+}
+
+const CASES: readonly {
+  readonly id: string
+  readonly ac: string
+  readonly title: string
+  readonly steps: (ctx: { submitted: string[]; emit: (event: unknown) => void }) => readonly Step[]
+}[] = [
+  {
+    id: "AC-04-01", ac: "AC-04", title: "输入文本并回车提交给宿主",
+    steps: ({ submitted }) => [
+      { type: "type", text: "你好" },
+      { type: "keys", keys: ["enter"] },
+      { type: "expect", run: () => expect(submitted).toEqual(["你好"]) },
+    ],
+  },
+  {
+    id: "AC-03-01", ac: "AC-03", title: "/help 打开帮助，Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/help" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "快捷键" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "快捷键" },
+    ],
+  },
+  {
+    id: "AC-03-02", ac: "AC-03", title: "/models 打开模型选择，Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/models" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "模型" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "选择模型" },
+    ],
+  },
+  {
+    id: "AC-07-01", ac: "AC-07", title: "流式消息进入转录并保留最终内容",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "流式" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "流式消息完成" } }) },
+      { type: "frame", contains: "流式消息完成" },
+    ],
+  },
+  {
+    id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
+    steps: () => [
+      { type: "resize", width: 44, height: 20 },
+      { type: "frame", contains: "zeta" },
+      { type: "resize", width: 120, height: 40 },
+      { type: "frame", contains: "zeta" },
+    ],
+  },
+]
+
+for (const item of CASES) {
+  test(item.id + " " + item.title, async () => {
+    const submitted: string[] = []
+    const events = source()
+    const setup = await testRender(
+      () => (
+        <ZetaApp
+          title="zeta"
+          messages={[]}
+          source={events.source}
+          onPush={() => {}}
+          onSubmit={(text) => { submitted.push(text) }}
+          onExit={() => {}}
+        />
+      ),
+      { width: 80, height: 24 },
+    )
+    try {
+      await setup.renderOnce()
+      await runSteps(setup, item.steps({ submitted, emit: events.emit }))
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+}
