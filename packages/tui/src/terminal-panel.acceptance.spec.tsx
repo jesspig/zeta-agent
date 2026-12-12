@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { ZetaApp } from "./runtime";
 import type { TerminalSession } from "./components/terminal-view";
+import { displayWidth } from "./display-width";
 
 /**
  * 终端面板验收（AC-11 / T-35）：宿主注入终端会话，/terminal 打开右栏，
@@ -51,6 +52,30 @@ test("/terminal 打开终端面板，聚焦后按键转发给会话且不进入�
     await setup.renderOnce();
     expect(session.written).toEqual(["l", "s", "\u0003"]);
     expect(exited).toBe(0);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+test("关闭终端面板后视图消失，输入区恢复", async () => {
+  const session = fakeSession("shell-ready");
+  const setup = await testRender(
+    () => <ZetaApp title="zeta" messages={[]} terminalSession={session} onPush={() => {}} onExit={() => {}} />,
+    { width: 100, height: 24, exitOnCtrlC: false },
+  );
+  try {
+    await setup.renderOnce();
+    setup.mockInput.typeText("/terminal");
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame((frame) => frame.includes("shell-ready"));
+    const rows = setup.captureCharFrame().split("\n");
+    const headerRow = rows.findIndex((row) => row.includes("终端") && row.includes("×"));
+    expect(headerRow).toBeGreaterThanOrEqual(0);
+    const header = rows[headerRow] ?? "";
+    const closeColumn = displayWidth(header.slice(0, header.indexOf("×")));
+    await setup.mockMouse.click(closeColumn, headerRow);
+    await setup.waitForFrame((frame) => !frame.includes("shell-ready"));
+    await setup.mockInput.typeText("ok");
+    await setup.waitForFrame((frame) => frame.includes("ok"));
   } finally {
     setup.renderer.destroy();
   }
