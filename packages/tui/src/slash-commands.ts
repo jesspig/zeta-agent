@@ -55,6 +55,7 @@ export type SlashAction =
   | "cd"
   | "rename"
   | "sessions"
+  | "skills"
   | "status"
   | "debug"
   | "host"
@@ -129,7 +130,7 @@ export const SLASH_COMMAND_TABLE: readonly SlashCommandEntry[] = Object.freeze([
   { name: "stats", description: "查看使用统计", group: "系统", action: "unavailable", unsupported: "使用统计页未接入运行时" },
   { name: "btw", argumentHint: "[question]", description: "就当前会话旁问一个问题", group: "会话", action: "unavailable", acceptsArgument: true, requires: "session", unsupported: "旁问接口未接入运行时" },
   { name: "worktrees", description: "管理并行工作目录", group: "系统", action: "unavailable", unsupported: "工作区管理对话框未接入运行时" },
-  { name: "skills", description: "选择技能并插入芯片", group: "系统", action: "unavailable", unsupported: "技能选择器未接入运行时" },
+  { name: "skills", description: "选择技能并插入芯片", group: "系统", action: "skills" },
   { name: "cd", argumentHint: "<directory>", description: "切换工作目录", group: "系统", action: "cd", acceptsArgument: true, argumentRequired: true, argumentMissingMessage: "需要目录", unsupported: "当前宿主未提供目录切换接口" },
   { name: "editor", description: "用外部编辑器编辑当前输入", group: "系统", action: "unavailable", requires: "editor", unsupported: "外部编辑器未接入运行时" },
   { name: "stash", description: "暂存当前草稿", group: "草稿", action: "stash", extension: true },
