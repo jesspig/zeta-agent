@@ -136,5 +136,6 @@ export interface ZetaAppProps {
   readonly telemetry?: AgentUsageTelemetry;
   readonly keyBindings?: readonly import("./keymap").KeyBinding[];
   readonly keymapConfig?: import("./keymap-config").KeymapConfig;
+  readonly notifications?: Partial<import("./notify").NotifySettings>;
   readonly approvalUi?: ApprovalUiChannel;
 }
