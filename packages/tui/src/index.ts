@@ -11,6 +11,8 @@ export * from "./components/hint-bar";
 export * from "./signal";
 export * from "./timeline";
 export * from "./slash";
+export * from "./slash-commands";
+export * from "./mouse";
 export * from "./candidates";
 export * from "./attachments";
 export * from "./draft-store";

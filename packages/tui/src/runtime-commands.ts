@@ -6,25 +6,6 @@ import {
   type CommandRegistry,
   type ReactiveKeymap,
 } from "./keymap";
-import type { SlashCommand } from "./slash";
-
-export const BUILTIN_SLASH_COMMANDS: readonly SlashCommand[] = Object.freeze([
-  { name: "help", description: "显示帮助与快捷键" },
-  { name: "clear", description: "清空当前会话视图" },
-  { name: "new", description: "新建会话" },
-  { name: "model", description: "选择模型", argumentHint: "[model]" },
-  { name: "theme", description: "切换主题", argumentHint: "[system|dark|light]" },
-  { name: "settings", description: "打开设置" },
-  { name: "connect", description: "设置 API 并拉取模型列表" },
-  { name: "stash", description: "暂存当前草稿" },
-  { name: "stash-pop", description: "取回最近暂存" },
-  { name: "stash-list", description: "列出暂存草稿" },
-  { name: "queue", description: "查看排队提示词" },
-  { name: "queue-drop", description: "撤销最早排队项" },
-  { name: "compact", description: "压缩会话上下文" },
-  { name: "export", description: "导出会话" },
-  { name: "quit", description: "退出" },
-]);
 
 interface RootKeyHandlerDeps {
   readonly keymap: ReactiveKeymap;

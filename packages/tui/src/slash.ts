@@ -4,6 +4,8 @@ export interface SlashCommand {
   readonly name: string;
   readonly description?: string;
   readonly argumentHint?: string;
+  /** 等价别名；补全列表为每个别名单独成行。 */
+  readonly aliases?: readonly string[];
 }
 
 export interface SlashQuery {
