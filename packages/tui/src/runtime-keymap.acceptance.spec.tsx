@@ -206,3 +206,19 @@ test("接入 source 后 /timeline 打开时间线，Esc 关闭", async () => {
     setup.renderer.destroy();
   }
 });
+
+test("命令面板列出内核命令并可执行退出", async () => {
+  let exited = 0;
+  const setup = await mount({ onExit: () => { exited += 1; } });
+  try {
+    setup.mockInput.pressKey("p" as never, { ctrl: true } as never);
+    await setup.waitForFrame((frame) => frame.includes("命令面板"));
+    setup.mockInput.typeText("app.exit");
+    await setup.waitForFrame((frame) => frame.includes("app.exit"));
+    setup.mockInput.pressEnter();
+    await setup.waitForFrame(() => exited === 1);
+    expect(exited).toBe(1);
+  } finally {
+    setup.renderer.destroy();
+  }
+});
