@@ -13,52 +13,11 @@
 
 ## 组件图（两个框架 + 应用形态）
 
-```mermaid
-flowchart TB
-    subgraph APP["应用形态"]
-        CLI["CLI / print / json / RPC"]
-        TUI["TUI / Web / 桌面"]
-    end
-    subgraph FF["@zeta-agent/framework"]
-        FFI["facade API"]
-        FCC["components/: cordis · events · capabilities · observability · process · security（6 子包 + 聚合包）"]
-    end
-    subgraph AF["@zeta-agent/agent-framework"]
-        AFI["facade API"]
-        ACC["agent-framework 内: runtime · tools · session"]
-    end
-    CLI --> FFI
-    CLI --> AFI
-    TUI --> FFI
-    TUI --> AFI
-    AFI --> FFI
-    FCC --- FFI
-    ACC --- AFI
-```
+组件拼装图以 [framework-model §4](./framework-model.md#4-两个框架与应用形态组件拼装模型) 为准，本索引不重画。
 
 ## 部署图（workspace 包分布）
 
-```mermaid
-flowchart LR
-    subgraph W1["packages/*"]
-        FW["framework (facade)"]
-        AFW["agent-framework (facade)"]
-        AG["agent"]
-        TU["tui"]
-    end
-    subgraph W2["packages/components/*"]
-        C1["cordis · events · capabilities"]
-        C2["observability · process · security"]
-    end
-    subgraph W4["apps/*"]
-        CLI["zeta-cli"]
-    end
-    C1 & C2 --> FW
-    FW --> AFW
-    AFW --> AG
-    AFW --> TU
-    AG & TU & AFW & FW --> CLI
-```
+包分布以 [framework-model §5/§5.1](./framework-model.md#5-monorepo-目录草案) 与根 `package.json` 的 workspace glob 为准，本索引不重画部署图。
 
 ## 跨目录契约关系
 

@@ -14,43 +14,11 @@
 
 ## 时序图（一次 prompt 的完整链路）
 
-```mermaid
-sequenceDiagram
-    participant APP as 应用形态
-    participant AG as Agent (facade)
-    participant LP as loop 组件
-    participant EV as events 组件
-    participant TL as tools 组件
-    APP->>AG: prompt(messages)
-    AG->>LP: runLoop(input)
-    LP->>EV: agent/pre-step (waterfall)
-    EV-->>LP: enter(messages)
-    LP->>LP: streamAssistantResponse
-    LP->>EV: message_start/update/end (emit)
-    LP->>TL: tool/call*
-    TL->>TL: pre-execute → guard → execute → post-execute
-    TL-->>LP: tool_execution_end (完成顺序)
-    LP->>EV: agent/turn-stopping (serial)
-    LP-->>AG: AgentEvent 流
-    AG-->>APP: 事件 + 最终消息
-```
+完整链路以 [runtime §5.2](./runtime.md#52-runloop-顺序)（runLoop 顺序模型）与 §5.3 映射表（装配/调度模型）为准，本索引不重画时序图。
 
 ## 活动图（工具流水线）
 
-```mermaid
-flowchart TD
-    S[tool/call 落盘] --> P[presentCall]
-    P --> PRE[tools/pre-execute waterfall]
-    PRE --> G[单调 guard: ALLOW/DENY/ASK/PASSTHROUGH]
-    G -->|ALLOW| EX[tools/execute around: timeout/retry/metrics]
-    G -->|DENY/ASK| R[error result + reason，ASK 当前等同拒绝]
-    EX --> BODY[tool body + fs 意图事件]
-    BODY --> PC[projectContent]
-    PC --> POST[tools/post-execute waterfall]
-    POST --> FC[finalizeContent]
-    FC --> RES[tools/result 同步冻结]
-    RES --> LOG[tool/result 落盘]
-```
+工具流水线阶段以 [tools-and-policies §8](./tools-and-policies.md#8-工具流水线) 为准，权限裁决等级（ALLOW/DENY/ASK/PASSTHROUGH）见 §9 与 `permission-guard.ts`；本索引不重画活动图。
 
 ## 跨目录关系
 

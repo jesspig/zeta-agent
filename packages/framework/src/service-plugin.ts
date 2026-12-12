@@ -72,7 +72,7 @@ export interface ServicePlugin extends ServicePluginDefinition {
   install(api: ObservabilityInstallApi): Disposer;
 }
 
-export interface defineServicePluginOptions {
+export interface DefineServicePluginOptions {
   readonly redactors?: readonly { readonly match: RegExp | string; readonly replace: string }[];
   readonly spanFromEffect?: (meta: unknown) => void;
 }
@@ -81,7 +81,7 @@ const DEFAULT_REDACTORS: readonly { readonly match: RegExp | string; readonly re
   { match: /(?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*\S+/gi, replace: "$1=<redacted>" },
 ]);
 
-export function defineServicePlugin(options: defineServicePluginOptions = {}): ServicePlugin {
+export function defineServicePlugin(options: DefineServicePluginOptions = {}): ServicePlugin {
   const redactors = options.redactors ?? DEFAULT_REDACTORS;
   let installed = false;
   const definition: ServicePluginDefinition = {

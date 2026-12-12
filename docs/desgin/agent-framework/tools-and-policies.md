@@ -57,6 +57,7 @@ emit tool_execution_end（完成顺序）+ 按源码顺序落 toolResult
 
 - `beforeToolCall` 链是权限 gate：可 `block`（reason 反馈给模型，可 terminate）。
 - **单调 guard**：权限否决的契约是 `ToolGuard = (exec) => string | ToolGuardDenial | undefined`；`undefined` 保留 waterfall 决定，返回 reason **只能收紧权限**。类型上不提供 allow 结果：任意 listener 顺序下 deny 都不会变回 allow。`beforeToolCall` 的 block 属可协商 waterfall，guard 是不可翻回的否决。
+- **裁决等级**：`PermissionBehavior`（`ALLOW`/`DENY`/`ASK`/`PASSTHROUGH`）与取严逻辑（`PASSTHROUGH < ALLOW < ASK < DENY`，同级取后者 reason；`bypass` 可跳过非 bypass-immune 的 ASK）定义在 `packages/agent-framework/src/tools/permission-guard.ts`，框架不提供审批通道本身，ASK 的最终处置由上层权限插件决定。
 - `afterToolCall` 链做审计与结果改写（decision union：只能替换 `content` 或 `value` 之一）。
 - 具体策略（路径白名单、只读数据库、命令审批）由上层插件通过 `ctx.intercept` 的元数据实现；拦截可在运行时增删而**不触发工具 reload**。
 - 不可信代码隔离由外部沙箱提供；框架只提供 `execute` 边界，不承诺安全。

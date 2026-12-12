@@ -34,7 +34,7 @@
 
 ## 2 OpenTUI Solid 事实基础
 
-TUI 依赖的公开 API 契约（[engineering §3.3](../architecture/engineering.md#33-opentui-与-solidjs)）：
+TUI 依赖的公开 API 契约事实基础（版本以根 `package.json` 为准；工程侧索引见 [engineering §3.3](../architecture/engineering.md#33-opentui-与-solidjs)）：
 
 | 事实 | 说明 |
 | --- | --- |

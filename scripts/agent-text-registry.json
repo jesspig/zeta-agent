@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "note": "面向代理的非结构化文本逐条处置台账：enforced=已由检查/类型/测试编码（路径必须存在）；corrected=原文与实现不符，已修正文或代码并编码；retained=保留文本并给出理由；reference=文件级处置（多为按需读取的规格，理由/取舍不可编码）。新增 AGENTS 章节或文档须同步登记，否则 check-agent-conventions 失败。",
+  "entries": [
+    {
+      "id": "cleanroom-separation",
+      "agentsSection": "原创（Cleanroom）约束",
+      "disposition": "retained",
+      "retainedReason": "分析/开发分离与规格纯度是人员与来源问题，不可机证；保留文本作为流程判断依据"
+    },
+    {
+      "id": "cleanroom-names-prose",
+      "agentsSection": "原创（Cleanroom）约束",
+      "disposition": "retained",
+      "retainedReason": "被禁名称词表本身不能公开写入仓库（写入即引入被禁名称），无权威词表可编码；靠评审发现，依赖名层面已由 forbiddenPackages 编码（见 cleanroom-deps）"
+    },
+    {
+      "id": "cleanroom-deps",
+      "agentsSection": "原创（Cleanroom）约束",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "quality-gates.config.json",
+        "scripts/gate-supply-chain.mjs"
+      ]
+    },
+    {
+      "id": "legacy-traces",
+      "agentsSection": "原创（Cleanroom）约束",
+      "disposition": "retained",
+      "retainedReason": "存量与新增痕迹的区分、是否启动统一清理需语义判断与单独裁决"
+    },
+    {
+      "id": "repo-shape-facts",
+      "agentsSection": "仓库形态与事实源",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/guard-architecture.mjs",
+        "scripts/check-agent-conventions.mjs",
+        "package.json",
+        "scripts/check-testing-namespace.mjs"
+      ]
+    },
+    {
+      "id": "root-index-main",
+      "agentsSection": "仓库形态与事实源",
+      "disposition": "corrected",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "原称根 index.ts 仅 re-export 与实现不符（导入 main 再导出并带 main guard）；规则改为仅导出 main 且来源固定 apps/zeta-cli/src/index"
+    },
+    {
+      "id": "docs-truth-and-links",
+      "agentsSection": "仓库形态与事实源",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check_docs_links.mjs",
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "链接/锚点、desgin 拼写、索引可达由检查编码；文档与代码冲突时如何裁决与留痕保留一句文本"
+    },
+    {
+      "id": "historical-reports",
+      "agentsSection": "仓库形态与事实源",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-current-ci.mjs",
+        "scripts/ci-evidence.mjs",
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "headSha 绑定 + 历史证据分类 + tracked 文档 40/40 禁令由检查编码"
+    },
+    {
+      "id": "tsconfig-flags",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs",
+        "tsconfig.base.json",
+        "tsconfig.json"
+      ]
+    },
+    {
+      "id": "package-manifest-conventions",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "corrected",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "apps/zeta-cli 原缺 exports，已补 . 与 ./package.json；现规则（包名/private/version/exports/workspace:*/type=module）对全部包成立"
+    },
+    {
+      "id": "naming-conventions",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "导出类型 PascalCase、.ts 导出函数 camelCase（.tsx 组件豁免）、文件名逐段 kebab、测试后缀基线例外 5 文件、JSX 连字符内生标签禁止；原 defineServicePluginOptions 已改名为 DefineServicePluginOptions"
+    },
+    {
+      "id": "core-type-uniqueness",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/guard-architecture.mjs"
+      ]
+    },
+    {
+      "id": "coeffect-key-prefix",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "静态扫描 defineKey 字面量；运行时 defineKey 本身不强制前缀（已知缺口，静态门覆盖入库代码）"
+    },
+    {
+      "id": "package-boundaries",
+      "agentsSection": "包边界与导入（`scripts/guard-architecture.mjs` 强制）",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/guard-architecture.mjs",
+        "scripts/check-core-dependencies.mjs",
+        "scripts/check-architecture-roots.mjs"
+      ],
+      "note": "计数与白名单以 guard 为准（6 组件子包 + 聚合包）；core 无 I/O 仅编码 fetch 禁令，framework 内 node:fs 存量为已知缺口"
+    },
+    {
+      "id": "generated-and-lf",
+      "agentsSection": "包边界与导入（`scripts/guard-architecture.mjs` 强制）",
+      "disposition": "corrected",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs",
+        "scripts/guard-architecture.mjs",
+        "scripts/build-local.ts"
+      ],
+      "note": "*.generated.ts 实为已跟踪快照（guard 排除、清单 SHA-256 校验），不是不入库；reports/dist/.turbo 不得入库由 .gitignore + 跟踪检查编码；LF 由 .gitattributes 编码"
+    },
+    {
+      "id": "toolchain-and-commands",
+      "agentsSection": "命令与验证",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "package.json",
+        "scripts/quality-gates.mjs",
+        ".github/workflows/quality-gates.yml",
+        "scripts/check-agent-conventions.mjs",
+        "scripts/check-git-conventions.mjs"
+      ]
+    },
+    {
+      "id": "profiles-corrected",
+      "agentsSection": "命令与验证",
+      "disposition": "corrected",
+      "enforcedBy": [
+        "packages/agent/src/assembly/builtins.ts",
+        "scripts/check-capability-matrix.mjs"
+      ],
+      "note": "原称 profile 仅两值不成立：装配 profile 共 5 个，未知值抛 INVALID_PROFILE 失败关闭；后端 profile 为 local-safe/local-full 两值"
+    },
+    {
+      "id": "platform-evidence",
+      "agentsSection": "命令与验证",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/gate-platform.mjs",
+        "scripts/target-evidence.mjs"
+      ]
+    },
+    {
+      "id": "red-cases",
+      "agentsSection": "命令与验证",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/red-gates.mjs"
+      ],
+      "note": "RED 反例靠 *.case.mjs 命名排除于 bun test，退出码语义在 red-gates/ledger 编码"
+    },
+    {
+      "id": "model-env-and-secrets",
+      "agentsSection": "命令与验证",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "apps/zeta-cli/src/config.ts",
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "模型配置缺失回退 echo 由 config 与 bootstrap 测试编码；明文密钥由高置信模式扫描 + 基线例外（测试夹具假密钥/TLS 夹具）编码"
+    },
+    {
+      "id": "testing-authenticity",
+      "agentsSection": "测试指南",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/gate-authenticity.mjs",
+        "quality-gates.config.json",
+        "scripts/check-agent-conventions.mjs"
+      ],
+      "note": "棘轮下限常量编码于 check-agent-conventions RATCHET_FLOORS，下调配置数字必须同步改常量；逐文件语义为聚合扫描的已知局限保留在测试指南一句文本"
+    },
+    {
+      "id": "zero-regression",
+      "agentsSection": "测试指南",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-zero-regression.mjs",
+        "scripts/test-baseline.json"
+      ]
+    },
+    {
+      "id": "capability-vocabulary",
+      "agentsSection": "测试指南",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "packages/components/capabilities/src/probe.ts",
+        "scripts/check-architecture-roots.mjs",
+        "scripts/gate-platform.mjs"
+      ]
+    },
+    {
+      "id": "git-branch-commit-format",
+      "agentsSection": "提交与 Pull Request",
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-git-conventions.mjs"
+      ],
+      "note": "分支命名、提交类型/scope/长度、正文 - 列表由检查编码（本地分支与 origin/develop 差异范围；CI 分离 HEAD 时跳过分支项）"
+    },
+    {
+      "id": "git-process-rules",
+      "agentsSection": "提交与 Pull Request",
+      "disposition": "retained",
+      "retainedReason": "暂存方式、禁 --force/--no-verify、写操作上报确认、push 后回读、PR 基线与合并方式是过程行为，事后不可机检；其中 CI 触发与 headSha 绑定部分已编码（见 toolchain 条目）"
+    },
+    {
+      "id": "doc-readme-desgin",
+      "agentsSection": "仓库形态与事实源",
+      "disposition": "reference",
+      "source": "docs/desgin/README.md",
+      "note": "索引+概念速查：重复的第二幅总览图已删除（只留完整文档树）；速查每行链规范出处；孤儿文档由索引可达检查编码"
+    },
+    {
+      "id": "doc-framework-model",
+      "disposition": "reference",
+      "source": "docs/desgin/architecture/framework-model.md",
+      "note": "保留文本（架构规格）；6/7 子包计数与 loader/process 清单矛盾已修正；§5.1 包表为快照，建议后续改为指向 package.json 清单"
+    },
+    {
+      "id": "doc-engineering",
+      "disposition": "reference",
+      "source": "docs/desgin/architecture/engineering.md",
+      "note": "保留 §9 拓扑与运行契约、§9.2 双阈值理由；§3.1/§3.2/§3.4 配置与版本、§3.3 OpenTUI 复制段、§7 包策略、§8 两段错误配置复制、§9.2 接口复制均已改指针（事实源 turbo.json/package.json/budget.ts，锁定值由 check-agent-conventions 编码）"
+    },
+    {
+      "id": "doc-fact-registry",
+      "disposition": "reference",
+      "source": "docs/desgin/architecture/fact-registry.md",
+      "note": "保留文本（被 check-fact-registry 消费的机器注册表本体）；检查已扩展覆盖 §2 来源级别与路径引用、§6 全部行，失效的汇合性判据行已删除、自演化行已改指真实锚点；§1 来源分级是判断文本"
+    },
+    {
+      "id": "doc-arch-readme",
+      "disposition": "reference",
+      "source": "docs/desgin/architecture/README.md",
+      "note": "索引：两幅重复图已改为指向 framework-model §4/§5 的指针（§4/§5 为规范出处）"
+    },
+    {
+      "id": "doc-framework-overview",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/overview.md",
+      "note": "边界与 HMR 定位段保留；§1 组件清单已修正（process 入列、loader 为框架子路径）；§2 目录树与 exports JSONC 复制已删除改指针（package.json + check-facade-exports）"
+    },
+    {
+      "id": "doc-core-semantics",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/core-semantics.md",
+      "note": "保留文本：核心语义规格与未验证义务（witness/交换律）只能文本表达；类型块建议改指 cordis types.ts 与 specs"
+    },
+    {
+      "id": "doc-components",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/components.md",
+      "note": "保留文本（组件契约 §8/§10）；API 表建议改指 objects types，UML 与散文重复可删"
+    },
+    {
+      "id": "doc-api-and-testing",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/api-and-testing.md",
+      "note": "保留取舍理由；profile 两值措辞与 watcher 漏列已修正，§11.1/§14 仍建议后续改指 builtins/矩阵"
+    },
+    {
+      "id": "doc-observability",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/observability.md",
+      "note": "保留文本：原则、证据落盘与 Thm80 理由；类型块建议改指 types"
+    },
+    {
+      "id": "doc-framework-readme",
+      "disposition": "reference",
+      "source": "docs/desgin/framework/README.md",
+      "note": "索引：类图已改指 core-semantics §3 与 cordis types.ts（唯一声明）；状态机图原本即为指针，保留"
+    },
+    {
+      "id": "doc-runtime",
+      "disposition": "reference",
+      "source": "docs/desgin/agent-framework/runtime.md",
+      "note": "保留文本（运行时规格）；§3.2/§3.3/§3.4 类型复制块已改指本包类型导出，装配契约、派发契约与 §5 散文保留；§5.3 两处回链已改指规范章节"
+    },
+    {
+      "id": "doc-tools-policies",
+      "disposition": "reference",
+      "source": "docs/desgin/agent-framework/tools-and-policies.md",
+      "note": "保留文本：排序契约（priority/before/环→FAILED）的唯一规范出处；ASK 裁决等级已落 §9 并指 permission-guard.ts（原仅见于索引活动图）"
+    },
+    {
+      "id": "doc-state-and-events",
+      "disposition": "reference",
+      "source": "docs/desgin/agent-framework/state-and-events.md",
+      "note": "保留文本：事件屏障语义、§13 invariant 与 §14 风险理由；§15 与正文重复建议删"
+    },
+    {
+      "id": "doc-agent-readme",
+      "disposition": "reference",
+      "source": "docs/desgin/agent/README.md",
+      "note": "索引：两幅重复图已改指 plugin-system 与 tui §3/§3.5"
+    },
+    {
+      "id": "doc-plugin-system",
+      "disposition": "reference",
+      "source": "docs/desgin/agent/plugin-system.md",
+      "note": "保留文本：§5.1 压缩哲学、§8 自演化护栏、§12 理由不可编码；§12.5 迁移叙事建议后续移历史"
+    },
+    {
+      "id": "doc-security",
+      "disposition": "reference",
+      "source": "docs/desgin/agent/security.md",
+      "note": "保留文本（威胁模型与信任边界论证）；接口块建议在 §10 验证行编码后改指 types"
+    },
+    {
+      "id": "doc-tui",
+      "disposition": "reference",
+      "source": "docs/desgin/agent/tui.md",
+      "note": "保留文本（seam 与 §13 交互契约含时序常量）；§2 与 engineering §3.3 重复，建议只留一处规范出处"
+    },
+    {
+      "id": "doc-capability-matrix",
+      "disposition": "reference",
+      "source": "docs/desgin/delivery/capability-matrix.md",
+      "note": "JSON 块保留（被 check-capability-matrix 消费）；散文能力表已删除改为口径指针（此前散文表与 JSON 不一致）"
+    },
+    {
+      "id": "doc-root-readme",
+      "disposition": "reference",
+      "source": "README.md",
+      "note": "项目门面保留文本；章节结构由 check-readme-closeout 编码，能力口径指 capability-matrix"
+    },
+    {
+      "id": "doc-state-transitions",
+      "disposition": "reference",
+      "source": "packages/components/cordis/docs/state-transitions.md",
+      "note": "状态迁移表与 fiber.spec 对应；表格同步无检查，暂保留（体量小）"
+    },
+    {
+      "id": "doc-evidence-format",
+      "disposition": "enforced",
+      "source": "scripts/evidence-v2-format.md",
+      "enforcedBy": [
+        "scripts/acceptance-report-engine.mjs",
+        "scripts/ci-evidence.mjs",
+        "scripts/release-check.mjs"
+      ]
+    },
+    {
+      "id": "runtime-system-prompt",
+      "disposition": "reference",
+      "source": "apps/zeta-cli/assets/prompts/system.md",
+      "note": "产品运行时提示词（非仓库开发指令），面向终端用户代理；越界拒绝由 confinement/security specs 编码，文本本身是行为引导"
+    },
+    {
+      "id": "runtime-builtins-skill",
+      "disposition": "reference",
+      "source": "apps/zeta-cli/assets/skills/builtins/SKILL.md",
+      "note": "产品技能索引：builtin id 存在于 local-safe 不等于进入模型 schema，启用由能力诊断决定（bootstrap/探针测试编码）"
+    }
+  ]
+}

@@ -47,32 +47,6 @@ flowchart TB
     ROOT --> A0 & F0 & AF0 & AG0 & D1
 ```
 
-## UML 概览：文档集关系
-
-```mermaid
-flowchart TB
-    subgraph A["architecture（设计决策）"]
-        A1["framework-model"]
-        A2["engineering"]
-        A3["fact-registry"]
-    end
-    subgraph F["framework（通用框架）"]
-        F1["overview · core-semantics"]
-        F2["components · api-and-testing · observability"]
-    end
-    subgraph AF["agent-framework（Agent 框架）"]
-        AF1["overview · runtime"]
-        AF2["tools-and-policies · state-and-events"]
-    end
-    subgraph AG["agent（应用形态）"]
-        AG1["plugin-system · tui · security"]
-    end
-    subgraph D["delivery（能力形态）"]
-        D1["capability-matrix"]
-    end
-    A --> F --> AF --> AG --> D
-```
-
 ## 核心概念速查
 
 | 概念 | 系统最终形态（契约） | 设计依据 |

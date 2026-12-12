@@ -69,9 +69,8 @@
 | P8 获取 vs 发射 | 一级 | `packages/components/security/src/egress.ts`、`emission.ts`、`egress.spec.ts`、`emission.spec.ts` |
 | P9 core 无 provider / 持久化 | 一级 | `scripts/check-core-dependencies.mjs`、`scripts/guard-architecture.mjs` |
 | P10 UI 插件槽位 | 二级 | `packages/tui/src/slots.ts`、`slots.spec.ts` |
-| 汇合性判据 | 一级 | `packages/components/loader/src/config.ts`、`config.spec.ts`、`reconcile.spec.ts` |
 | 对象运行时最小集 | 一级 | `packages/framework/src/objects/`、`objects.spec.ts`、`host.spec.ts`、`admission.spec.ts` |
-| 自演化护栏 | 一级 | agent 侧护栏专测与 deploy 侧 fitness 预算身份专测（策略白名单、资格门禁） |
+| 自演化护栏 | 一级 | `packages/agent/src/tenant/experience.ts`、`experience.spec.ts`、`packages/deploy/src/budget.ts`、`budget.spec.ts` |
 
 > 矩阵只声明设计契约的实现与验证锚点，不表达实现状态或测试结论。
 

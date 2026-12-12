@@ -1,0 +1,47 @@
+{
+  "note": "check-agent-conventions 的显式例外基线：只允许删减（文件改名合规后必须同步删除条目，检查器对失效条目报错）；新增例外须在同一提交说明理由",
+  "testSuffixExceptions": [
+    "packages/agent-framework/src/plugins/isolated-evaluator-eval-gate-tests.ts",
+    "packages/agent-framework/src/plugins/isolated-evaluator-isolation-tests.ts",
+    "packages/agent-framework/src/plugins/isolated-evaluator-limits-tests.ts",
+    "packages/agent-framework/src/plugins/isolated-evaluator-test-utils.ts",
+    "packages/agent-framework/src/plugins/isolated-evaluator-trusted-tests.ts"
+  ],
+  "secretExceptions": [
+    {
+      "path": "packages/components/observability/src/redactor-plugin.spec.ts",
+      "pattern": "openai-style-key",
+      "reason": "脱敏器测试夹具中的假密钥字符串，不是真实凭证"
+    },
+    {
+      "path": "packages/agent/src/providers/adapters.spec.ts",
+      "pattern": "openai-style-key",
+      "reason": "provider 适配器测试中的合成假密钥字符串"
+    },
+    {
+      "path": "packages/agent/src/providers/credential-boundary.spec.ts",
+      "pattern": "openai-style-key",
+      "reason": "凭证边界测试中的合成假密钥字符串"
+    },
+    {
+      "path": "packages/components/security/src/credentials.spec.ts",
+      "pattern": "openai-style-key",
+      "reason": "凭证测试中的合成假密钥字符串"
+    },
+    {
+      "path": "packages/tui/src/components/connect-dialog.spec.tsx",
+      "pattern": "openai-style-key",
+      "reason": "连接对话框测试中的合成假密钥字符串"
+    },
+    {
+      "path": "packages/deploy/src/__fixtures__/tls/client.key.pem",
+      "pattern": "private-key",
+      "reason": "daemon TLS 测试夹具密钥（packages/deploy/src/daemon.spec.ts 使用），非生产凭证"
+    },
+    {
+      "path": "packages/deploy/src/__fixtures__/tls/server.key.pem",
+      "pattern": "private-key",
+      "reason": "daemon TLS 测试夹具密钥（packages/deploy/src/daemon.spec.ts 使用），非生产凭证"
+    }
+  ]
+}

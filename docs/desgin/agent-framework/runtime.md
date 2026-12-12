@@ -42,98 +42,19 @@ export type AgentEvent =
 
 ### 3.2 状态
 
-```ts
-export interface AgentState {
-  readonly systemPrompt: string;                 // 由 transcript system 消息回放
-  model: Model<Api>;
-  thinkingLevel: ThinkingLevel;
-  tools: AgentTool<any>[];                       // 赋值 slice() 拷贝
-  messages: AgentMessage[];                      // 赋值 slice() 拷贝
-  readonly isStreaming: boolean;
-  readonly streamingMessage?: AgentMessage;
-  readonly pendingToolCalls: ReadonlySet<string>;
-  readonly errorMessage?: string;
-}
-```
+`AgentState` 的定义见 `packages/agent-framework/src/runtime/` 对应模块并由本包 `src/index.ts` 转出，不在此复制。其中 `tools`/`messages` 赋值均为 `slice()` 拷贝，`systemPrompt` 由 transcript system 消息回放。
 
 `CustomAgentMessages` 提供声明合并扩展；`AgentMessage = Message | CustomAgentMessages[keyof ...]`。
 
 ### 3.3 工具
 
-```ts
-export interface AgentTool<P extends object = object, D = any> extends Tool<P> {
-  label: string;
-  prepareArguments?: (args: unknown) => Static<P>;
-  outputSchema?: object;                         // 机器可读、不发模型
-  execute(id: string, params: Static<P>, signal?: AbortSignal, onUpdate?: (r: D) => void): Promise<AgentToolResult<D>>;
-  replay?: "never" | "safe";                     // 交给持久化插件的语义钩子
-  executionMode?: "sequential" | "parallel";
-  exposure?: "direct" | "model-only" | "codemode" | "deferred" | "hidden"; // 工具暴露级别
-  namespace?: string;
-  defaultActive?: boolean;
-}
-```
+`AgentTool` 接口定义见本包类型导出（`src/index.ts` 转出），不在此复制；要点：`outputSchema` 机器可读、不发模型，`replay` 为交给持久化插件的语义钩子，`executionMode`/`exposure` 分别为串行并行模式与工具暴露级别。
 
 `AgentToolResult` 的契约为 `content/details/structuredContent?/usage?/isError?/terminate?`。参数类型通过 `Static<P>` 推导，不绑定具体 schema 库。
 
 ### 3.4 Agent 类与插件
 
-```ts
-export class Agent {
-  readonly state: AgentState;
-  readonly plugins: AgentPluginManager;           // 有序插件管线
-  subscribe(listener: (event: AgentEvent, signal?: AbortSignal) => void | Promise<void>): () => void;
-  prompt(messages: AgentMessage[] | string, signal?: AbortSignal): Promise<AgentMessage[]>;
-  continue(signal?: AbortSignal): Promise<AgentMessage[]>;
-  steer(messages: AgentMessage[]): void;          // QueueMode
-  followUp(messages: AgentMessage[]): void;
-  abort(): void;
-  waitForIdle(): Promise<void>;
-  reset(): void;
-}
-
-export interface AgentPlugin {
-  readonly kind: "AgentPlugin";
-  readonly name: string;
-  readonly version?: string;
-  readonly contributions: readonly PluginContribution[]; // 声明式装配入口：core 只读此数组
-  install(): Disposer;                                  // 生命周期 disposer，无参数（不接收 api）
-}
-
-export interface BeforeToolCallOptions {
-  readonly priority?: number;              // 默认 100，数值升序
-  readonly before?: readonly string[];     // 必须先执行的条目名，参与拓扑排序与环检测
-}
-
-export interface AgentPluginApi {
-  registerTool(tool: AgentTool<any>): () => void;
-  onEvent(handler: (event: AgentEvent, signal?: AbortSignal) => void | Promise<void>): () => void;
-  addConverter(fn: Converter): () => void;
-  addContextTransform(fn: ContextTransform): () => void;
-  addBeforeToolCall(fn: BeforeHook, options?: BeforeToolCallOptions): () => void;
-  addAfterToolCall(fn: AfterHook): () => void;
-  addTurnBoundary(fn: FinishTurn): () => void;
-  addPrepareRequest(fn: PrepareRequest): () => void;
-  addPrepareNextTurn(fn: PrepareNextTurn): () => void;
-  provideSteering(source: QueueSource): () => void;
-  provideFollowUp(source: QueueSource): () => void;
-  provideStreamFn(fn: StreamFn): () => void;
-  declareToolLoadout(tools: AgentTool<any>[]): void; // 对齐 transcript 声明
-  useContext(): CoreContextLike | undefined;        // 注入的 ctx（若有）
-  readonly events: EventBus;                        // 插件间共享事件总线
-
-  // 安全与可观测能力契约
-  capabilities(): Capabilities;                     // 能力探测：关键层退化即 FAILED
-  onEffect(handler: (meta: EffectMeta) => void): () => void;  // effect 元树 → span
-  addRedactor(rule: RedactRule): () => void;         // 源头脱敏
-}
-
-export interface Capabilities {
-  isolation: LayerState; seccomp: LayerState; fsConfinement: LayerState;
-  auditSink: LayerState; egressDefaultDeny: LayerState;
-}
-type LayerState = 'active' | 'degraded' | 'unsupported' | 'disabled';
-```
+`Agent` 类、`AgentPlugin`、`BeforeToolCallOptions`、`AgentPluginApi`、`Capabilities` 的定义见本包类型导出（`packages/agent-framework/src/runtime/` 对应模块、`src/index.ts` 转出），不在此复制。要点：`AgentPlugin.contributions` 是声明式装配入口（core 只读此数组），`install()` 为无参数生命周期 disposer（不接收 api），`BeforeToolCallOptions` 的 `priority` 默认 100 数值升序、`before` 参与拓扑排序与环检测，`LayerState` 取值定义在 `packages/agent-framework/src/types.ts`。
 
 > **装配契约**：`AgentPlugin.install(): Disposer` **无参数**，只提供生命周期逆操作；装配时**只遍历 `plugin.contributions`**（tool/hook 等声明式贡献），从不调用 `install`。因此**声明式 `contributions` 是唯一装配路径**，`install()` 仅为生命周期 disposer 钩子；`AgentPluginApi` 是 `createAgent` 在装配时对外提供的 hook 表面，不由 `install` 接收。
 >
@@ -247,7 +168,7 @@ async function* agentIterator(input: AgentInput, api: AgentPluginApi): EffectIte
 
 ### 5.3 运行时 11 步与 inbox/step 机制映射表
 
-§5.2 的 11 步是**运行时顺序模型**；[目录时序图](./README.md#时序图一次-prompt-的完整链路) 的 `agent/pre-step`、`step/start`、`agent/turn-stopping`、`turn/end` 与 inbox 的 `nextTurn/nextStep` 双队列是**装配/调度模型**。两套模型的逐项对应关系如下：
+§5.2 的 11 步是**运行时顺序模型**；`agent/pre-step`、`step/start`、`agent/turn-stopping`、`turn/end` 与 inbox 的 `nextTurn/nextStep` 双队列是**装配/调度模型**。两套模型的逐项对应关系如下：
 
 | # | 运行时 11 步 | inbox / step 事件图对应机制 | loop 组件（`RUN_LOOP_STEPS` + `AgentEvent`） |
 | --- | --- | --- | --- |
@@ -256,7 +177,7 @@ async function* agentIterator(input: AgentInput, api: AgentPluginApi): EffectIte
 | 3 | `prepareRequest`（此处不轮询队列） | 请求构造阶段，inbox 不参与 | `prepareRequest`、`getState().messages` 组装请求 |
 | 4 | `streamAssistantResponse` | 流式事件映射到 `message_*` | `streamAssistant`、`message_start/message_update/message_end` |
 | 5 | `error/aborted` 硬退出：`finishTurn` → `turn_end` → `agent_end` | `agent/turn-stopping` 的硬退出分支；`turn/end` 不可被 continue 推翻 | `hardExitCheck`、`turn_end`、`agent_end`，直接 return |
-| 6 | 提取 toolCalls；`length` 一律失败，否则 `executeToolCalls` | [目录活动图](./README.md#活动图工具流水线) 的 `tools/pre-execute → guard → execute → post-execute` | `executeToolCalls`、`toolPipeline.executeBatch`、`tool_execution_start/update/end` |
+| 6 | 提取 toolCalls；`length` 一律失败，否则 `executeToolCalls` | [tools-and-policies §8](./tools-and-policies.md#8-工具流水线) 的 `tools/pre-execute → guard → execute → post-execute` | `executeToolCalls`、`toolPipeline.executeBatch`、`tool_execution_start/update/end` |
 | 7 | 构造 lastCompletedTurn → `finishTurn` → `turn_end` | toolResult 消息落盘；`agent/turn-stopping` 串行屏障 | `appendToolResultsAndFinishTurn`（完成通知与 transcript 顺序解耦）、`turn_end`、`lastTurn = turn` |
 | 8 | decision `end` → `agent_end` → return | `turn/end → 等下一条输入`（不轮询队列、不清队列） | `decisionEnd`、`emitAgentEnd`、return |
 | 9 | decision `continue` → 再轮询 steering | `agent/turn-stopping` 不拦截；续跑轮次由 inbox 决定 | `decisionContinue`、`explicitContinuation` 判定；下一轮 step1 再 `poll` |

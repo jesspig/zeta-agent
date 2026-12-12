@@ -18,7 +18,7 @@
 
 交付**两个框架 + 应用形态**（详见 [§4](#4-两个框架与应用形态组件拼装模型)）：
 
-1. **通用框架 `@zeta-agent/framework`（提供 effect/coeffect/fiber 语义与组件装载）：由 6 个内部组件子包拼装——`cordis`（effect/fiber/coeffect）、`events`、`capabilities`（含 scope/seam/registry/health 职责）、`loader`（含 hmr）、`observability`、`security`；对上层只暴露 facade。
+1. **通用框架 `@zeta-agent/framework`（提供 effect/coeffect/fiber 语义与组件装载）：由 6 个内部组件子包拼装——`cordis`（effect/fiber/coeffect）、`events`、`capabilities`（含 scope/seam/registry/health 职责）、`process`（进程启动与执行环境）、`observability`、`security`；loader/hmr 语义位于框架 `./loader` 子路径，不再是独立组件包（见 [§5.1](#51-组件子包清单与依赖图c-方案)）；对上层只暴露 facade。
 2. **Agent 框架 `@zeta-agent/agent-framework`（提供 agent loop 与工具流水线）：在聚合包内以源码模块提供 agent loop、inbox、工具流水线、事件协议、状态机、可替换 hook（`src/runtime`/`src/tools`/`src/session`）——**核心保持极简，工具/模型/策略全部外置**，对上层只暴露 facade。
 3. **应用形态层**：`@zeta-agent/agent`（插件装配出的极简 harness）、`@zeta-agent/tui`（OpenTUI 与 SolidJS，UI 片段作为插件贡献）、`apps/zeta-cli`（装配与入口）——都只调用两个框架的 facade，不深入组件。
 
@@ -81,20 +81,20 @@ flowchart TB
 
 ### 4.1 通用框架 `@zeta-agent/framework`
 
-**定位**：由 6 个内部组件子包拼装成的通用运行时框架。`cordis` 是其中提供 effect/coeffect/fiber 语义的**一个组件**，不是框架全部；其余组件为事件系统、能力登记、加载器、可观测与安全。
+**定位**：由 6 个内部组件子包拼装成的通用运行时框架。`cordis` 是其中提供 effect/coeffect/fiber 语义的**一个组件**，不是框架全部；其余组件为事件系统、能力登记、进程执行、可观测与安全。
 
 **内部组件子包**（6 个，对外不可见，见 [framework 概览](../framework/overview.md)）：
 - `cordis/`：`ctx.effect` / `get/set/isolate/intercept` / fiber 状态机
 - `events/`：五种派发模式 + `interface Events` 声明合并做静态约束（非 @mode 装饰器）
 - `capabilities/`：能力登记与范围路由（scope/seam/registry/health 职责并入）
-- `loader/`：配置分层、entry 对账、运行时热替换（hmr 职责并入）
+- `process/`：进程启动器与执行环境契约（launcher/env/types）
 - `observability/`：effect 元树→span、脱敏、HealthBoard
 - `security/`：能力探测、隔离/seccomp、egress 默认拒绝
 
 **对外 facade API**（应用与各框架使用的唯一入口）：
 `createContext()`、`defineKey()`、`defineComponent()`、`ctx.use()`、`ctx.provide()`、`ctx.on()`、`loader.load(profile)`、`ctx.hmr.watch()` 等。**应用不 import 内部组件**。
 
-> HMR 属于通用框架的 `loader` 组件，是运行时能力，不是开发期工具。
+> HMR/loader 语义收敛在通用框架的 `./loader` 子路径（见 [§5.1](#51-组件子包清单与依赖图c-方案)），是运行时能力，不是开发期工具。
 
 ### 4.2 Agent 框架 `@zeta-agent/agent-framework`
 
@@ -155,7 +155,7 @@ flowchart TB
 
 > 组织形态：facade 包 + 内部组件子包 + 分组目录；分组目录规避 Turborepo 的嵌套包限制。
 
-**通用框架组件（`packages/components/*`，实际 7 个子包）**：
+**通用框架组件（`packages/components/*`，实际 6 个组件子包，另有聚合包 `@zeta-agent/components`）**：
 
 | 包 | 职责 | 依赖的其他组件 |
 | --- | --- | --- |
@@ -183,11 +183,11 @@ flowchart TB
     subgraph FW["@zeta-agent/framework（facade 包）"]
         FFI["src/index.ts"]
     end
-    subgraph CC["packages/components/*（通用框架组件，实际 6 子包）"]
+    subgraph CC["packages/components/*（6 组件子包 + 聚合包）"]
         C1["cordis"]
         C2["events"]
         C3["capabilities（scope/seam/registry/health 并入）"]
-        C5["observability · security"]
+        C5["observability · security · process"]
     end
     subgraph AFW["@zeta-agent/agent-framework（facade 包）"]
         AFI["src/index.ts"]
