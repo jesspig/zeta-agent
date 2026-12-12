@@ -34,6 +34,7 @@ export type {
   AgentRunErrorCode,
 } from "./facade/types.stream";
 export { AGENT_ERROR_CODES } from "./facade/types.stream";
+export type { CompactionEvent } from "@zeta-agent/agent-framework";
 
 export type {
   AgentPlugin,

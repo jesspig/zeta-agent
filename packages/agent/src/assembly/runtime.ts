@@ -40,6 +40,7 @@ import type { SessionStore } from "../session/store";
 import {
   createFileWorkspaceStore,
   type CompactionBudget,
+  type CompactionEvent,
   type CompactionMode,
   type WorkspaceStore,
 } from "@zeta-agent/agent-framework";
@@ -82,6 +83,8 @@ export interface DefaultRuntimeOptions {
   readonly compactionBudget?: CompactionBudget;
   readonly compactionMode?: CompactionMode;
   readonly compactionMaxOutputBytes?: number;
+  /** 压缩进度回调；宿主据此把事件转发给界面。 */
+  readonly compactionEmit?: (event: CompactionEvent) => void | Promise<void>;
   readonly permissionGate?: AgentOptions["permissionGate"];
   readonly approvalChannel?: AgentOptions["approvalChannel"];
   readonly egressPolicy?: AgentOptions["egressPolicy"];
@@ -262,6 +265,7 @@ export async function createDefaultRuntime(options: DefaultRuntimeOptions = {}):
         ...(options.compactionMode === undefined ? {} : { mode: options.compactionMode }),
         ...(workspaceStore === undefined ? {} : { workspaceStore }),
         ...(options.compactionMaxOutputBytes === undefined ? {} : { maxOutputBytes: options.compactionMaxOutputBytes }),
+        ...(options.compactionEmit === undefined ? {} : { emit: options.compactionEmit }),
       }
     : undefined;
   const approval = createSharedApproval(options.approvalChannel);
