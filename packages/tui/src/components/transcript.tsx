@@ -12,6 +12,7 @@ import {
 } from "../timeline";
 import { useTheme } from "../theme-context";
 import { useOsc } from "../osc-context";
+import { createTranscriptToast } from "./transcript-toast";
 import {
   captureScrollAnchor,
   createVariableLayout,
@@ -86,7 +87,6 @@ interface TranscriptProps {
 }
 
 const WHEEL_LINES = 3;
-const TOAST_MS = 2000;
 
 export function Transcript(props: TranscriptProps) {
   const theme = useTheme();
@@ -102,20 +102,13 @@ export function Transcript(props: TranscriptProps) {
   const [detail, setDetail] = createSignal<DetailLevel>("medium");
   const [grouping, setGrouping] = createSignal(true);
   const [hoverLatest, setHoverLatest] = createSignal(false);
-  const [toast, setToast] = createSignal<string | undefined>(undefined);
+  const toast = createTranscriptToast();
+  const notify = toast.notify;
+  onCleanup(toast.dispose);
   const [scroll, setScroll] = createSignal<TranscriptScrollState>(
     createInitialScroll(createVariableLayout(0, () => 1), 1),
   );
 
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  const notify = (text: string): void => {
-    setToast(text);
-    if (toastTimer !== undefined) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => setToast(undefined), TOAST_MS);
-  };
-  onCleanup(() => {
-    if (toastTimer !== undefined) clearTimeout(toastTimer);
-  });
 
   const copyText = (text: string): boolean => {
     if (text.length === 0) {
@@ -470,9 +463,9 @@ export function Transcript(props: TranscriptProps) {
           <text fg={theme.color(hoverLatest() ? "info" : "muted")}>↓ 跳转最新</text>
         </box>
       </Show>
-      <Show when={toast()}>
+      <Show when={toast.text()}>
         <box flexShrink={0}>
-          <text fg={theme.color("muted")}>{toast()}</text>
+          <text fg={theme.color("muted")}>{toast.text()}</text>
         </box>
       </Show>
       <Show when={actions.timelineOpen()}>

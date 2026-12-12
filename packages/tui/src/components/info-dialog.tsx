@@ -14,7 +14,7 @@ export interface InfoLine {
   readonly value: string;
 }
 
-export interface InfoDialogProps {
+interface InfoDialogProps {
   readonly title: string;
   readonly lines: readonly InfoLine[];
   readonly onClose: () => void;

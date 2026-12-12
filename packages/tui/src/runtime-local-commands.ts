@@ -7,7 +7,7 @@
 import type { TuiThemeName } from "./runtime-types";
 import { decideSlashRun, parseSlashInput } from "./slash-commands";
 
-interface LocalSlashHost {
+export interface LocalSlashHost {
   notify(text: string): void;
   openHelp(): void;
   clearSession(): void;
