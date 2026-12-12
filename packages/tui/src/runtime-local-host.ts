@@ -56,9 +56,9 @@ export function createRuntimeLocalHost(options: RuntimeLocalHostOptions): LocalS
     openModelSelector: () => set.selector("model"),
     renameSession: (title) => {
       const trimmed = title.trim();
-      if (trimmed.length === 0) { options.notify("重命名需要标题"); return; }
-      if (!options.navigation.renameTab(trimmed)) options.notify("没有可重命名的会话");
-      else options.notify(`已重命名：${trimmed}`);
+      // 空标题由标签存储自动生成（B-09），不在这里提前拒绝。
+      if (!options.navigation.renameTab(trimmed)) { options.notify("没有可重命名的会话"); return; }
+      options.notify(trimmed.length === 0 ? "已自动生成标题" : `已重命名：${trimmed}`);
     },
     setModel: (model) => {
       set.activeModel(model);

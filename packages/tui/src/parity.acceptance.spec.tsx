@@ -238,6 +238,17 @@ const CASES: readonly {
   },
 
   {
+    id: "AC-03-10", ac: "AC-03", title: "/rename 空标题自动生成",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
+      { type: "frame", contains: "会话已建立" },
+      { type: "type", text: "/rename" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "已自动生成标题" },
+    ],
+  },
+  {
     id: "AC-07-04", ac: "AC-07", title: "/timeline 打开会话时间线并 Esc 关闭",
     steps: ({ emit }) => [
       { type: "type", text: "开局" },
