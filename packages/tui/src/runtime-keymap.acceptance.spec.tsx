@@ -176,3 +176,20 @@ test("命令面板 Esc 关闭", async () => {
     setup.renderer.destroy();
   }
 });
+
+test("接入 source 后 ctrl+f 打开查找，Esc 关闭且保留草稿", async () => {
+  const setup = await mount({ withSource: true });
+  try {
+    setup.mockInput.typeText("草稿abc");
+    await setup.waitForFrame((frame) => frame.includes("草稿abc"));
+    setup.mockInput.pressKey("f" as never, { ctrl: true } as never);
+    await setup.waitForFrame((frame) => frame.includes("查找:"));
+    setup.mockInput.typeText("hello");
+    await setup.waitForFrame((frame) => frame.includes("查找: hello"));
+    await setup.mockInput.pressKeys([ESCAPE], 30);
+    await setup.waitForFrame((frame) => !frame.includes("查找:"));
+    expect(setup.captureCharFrame()).toContain("草稿abc");
+  } finally {
+    setup.renderer.destroy();
+  }
+});
