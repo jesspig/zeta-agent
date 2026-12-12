@@ -2,6 +2,7 @@ import type { JSX } from "solid-js";
 import type { TimelineDisplayEntry } from "../timeline";
 import {
   AssistantMessage,
+  CompactionBlock,
   Notice,
   ToolBlock,
   ToolGroupBlock,
@@ -64,6 +65,7 @@ export function createEntryRenderer(deps: EntryRendererDeps): (entry: TimelineDi
       );
     }
     if (entry.kind === "notice") return <Notice entry={entry} />;
+    if (entry.kind === "compaction") return <CompactionBlock entry={entry} />;
     return (
       <AssistantMessage
         entry={entry}

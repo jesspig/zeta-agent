@@ -9,6 +9,7 @@ import { atLeastWidth, truncateRuns } from "../display-width";
 import { presentTool, type StyledLine, type StyledRun } from "../tool-view";
 import type {
   TimelineAssistantEntry,
+  TimelineCompactionEntry,
   TimelineDisplayEntry,
   TimelineGroupEntry,
   TimelineNoticeEntry,
@@ -328,6 +329,35 @@ export function ToolGroupBlock(props: {
           </For>
         </box>
       </Show>
+    </box>
+  );
+}
+
+export function CompactionBlock(props: { readonly entry: TimelineCompactionEntry }) {
+  const theme = useTheme();
+  const label = (): string => {
+    switch (props.entry.phase) {
+      case "queued":
+        return "等待压缩上下文";
+      case "running":
+        return "正在压缩上下文";
+      case "done":
+        return `已压缩上下文${props.entry.summary !== undefined && props.entry.summary.length > 0 ? "：" + props.entry.summary : ""}`;
+      case "failed":
+        return `压缩失败${props.entry.error !== undefined ? "：" + props.entry.error : ""}`;
+      case "cancelled":
+        return "压缩已取消";
+    }
+  };
+  const color = (): string =>
+    props.entry.phase === "failed"
+      ? theme.color("error")
+      : props.entry.phase === "done"
+        ? theme.color("success")
+        : theme.color("muted");
+  return (
+    <box flexDirection="column" paddingTop={1} paddingBottom={1}>
+      <text fg={color()}>{`── ${label()} ──`}</text>
     </box>
   );
 }

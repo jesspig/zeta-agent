@@ -57,11 +57,21 @@ export function mergeNotices(
   return out;
 }
 
+export interface TimelineCompactionEntry {
+  readonly kind: "compaction";
+  readonly id: string;
+  /** 排队占位、运行中、完成、失败或已取消。 */
+  readonly phase: "queued" | "running" | "done" | "failed" | "cancelled";
+  readonly summary?: string;
+  readonly error?: string;
+}
+
 export type TimelineEntry =
   | TimelineUserEntry
   | TimelineAssistantEntry
   | TimelineToolEntry
-  | TimelineNoticeEntry;
+  | TimelineNoticeEntry
+  | TimelineCompactionEntry;
 
 export interface TimelineToolGroupEntry {
   readonly kind: "tool-group";

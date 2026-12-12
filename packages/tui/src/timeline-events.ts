@@ -3,6 +3,7 @@ import {
   initialTimelineEntries,
   messageText,
   thinkingText,
+  type TimelineCompactionEntry,
   type TimelineEntry,
   type TimelineStatus,
   type TimelineToolEntry,
@@ -53,8 +54,33 @@ function runningToolIndex(entries: readonly TimelineEntry[], toolCallId: string)
   return -1;
 }
 
-export function applyTimelineEvent(state: TimelineState, event: AgentEvent): TimelineState {
+/** 宿主推送的压缩事件：代理层的压缩进度经此进入转录。 */
+interface CompactionHostEvent {
+  readonly type: "compaction";
+  readonly id: string;
+  readonly phase: "queued" | "running" | "done" | "failed" | "cancelled";
+  readonly summary?: string;
+  readonly error?: string;
+}
+
+export type TuiTimelineEvent = AgentEvent | CompactionHostEvent;
+
+export function applyTimelineEvent(state: TimelineState, event: TuiTimelineEvent): TimelineState {
   switch (event.type) {
+    case "compaction": {
+      const entry: TimelineCompactionEntry = {
+        kind: "compaction",
+        id: event.id,
+        phase: event.phase,
+        ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        ...(event.error !== undefined ? { error: event.error } : {}),
+      };
+      const existing = state.entries.some((item) => item.kind === "compaction" && item.id === event.id);
+      return {
+        ...state,
+        entries: existing ? replaceEntry(state.entries, event.id, () => entry) : [...state.entries, entry],
+      };
+    }
     case "agent_start":
       return { ...state, status: "streaming" };
 
