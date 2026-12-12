@@ -6,7 +6,7 @@
  * - 会话由宿主创建（真实 PTY 或测试替身），视图不直接启动进程。
  */
 import { For, createEffect, createMemo, createSignal } from "solid-js";
-import { useKeyboard } from "@opentui/solid";
+import { useKeyboard, usePaste } from "@opentui/solid";
 import { truncateToWidth } from "../display-width";
 import { useTheme } from "../theme-context";
 
@@ -80,6 +80,13 @@ export function TerminalView(props: TerminalViewProps) {
   );
   createEffect(() => {
     props.session.resize(props.width, props.height);
+  });
+  // 粘贴原样写入终端程序；焦点不在终端时不接管。
+  usePaste((event) => {
+    if (props.focused !== true) return;
+    const text = new TextDecoder().decode(event.bytes);
+    if (text.length === 0) return;
+    props.session.write(text);
   });
   useKeyboard((key) => {
     if (props.focused !== true || key.eventType === "release") return;

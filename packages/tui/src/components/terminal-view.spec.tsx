@@ -134,3 +134,22 @@ test("滚轮回看：向上滚动显示更早的行，向下回到底部", async
     setup.renderer.destroy();
   }
 });
+test("聚焦时粘贴写入终端", async () => {
+  const focused = fakeSession("");
+  const setup = await testRender(
+    () => (
+      <ThemeProvider initial="dark">
+        <TerminalView session={focused.session} focused={true} width={40} height={3} />
+      </ThemeProvider>
+    ),
+    { width: 40, height: 3 },
+  );
+  try {
+    await setup.renderOnce();
+    await setup.mockInput.pasteBracketedText("echo hi");
+    await setup.renderOnce();
+    expect(focused.written.join("")).toContain("echo hi");
+  } finally {
+    setup.renderer.destroy();
+  }
+});
