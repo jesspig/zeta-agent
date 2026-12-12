@@ -5,7 +5,7 @@
  * - 仅在聚焦时转发按键：字符、回车、退格、方向键、Tab 与 Ctrl+字母；
  * - 会话由宿主创建（真实 PTY 或测试替身），视图不直接启动进程。
  */
-import { For, createEffect, createMemo } from "solid-js";
+import { For, createEffect, createMemo, createSignal } from "solid-js";
 import { useKeyboard } from "@opentui/solid";
 import { truncateToWidth } from "../display-width";
 import { useTheme } from "../theme-context";
@@ -68,12 +68,16 @@ function terminalInputFor(key: TerminalKey): string | undefined {
 
 export function TerminalView(props: TerminalViewProps) {
   const theme = useTheme();
-  const rows = createMemo(() => {
-    const lines = props.session.output().split("\n");
-    return lines
-      .slice(Math.max(0, lines.length - props.height))
-      .map((line) => truncateToWidth(line, props.width));
-  });
+  // 回看偏移：0 表示跟随底部；程序未请求鼠标上报时滚轮滚动本地缓冲。
+  const [offset, setOffset] = createSignal(0);
+  const lines = createMemo(() => props.session.output().split("\n"));
+  const maxOffset = () => Math.max(0, lines().length - props.height);
+  const windowStart = () => Math.max(0, lines().length - props.height - Math.min(offset(), maxOffset()));
+  const rows = createMemo(() =>
+    lines()
+      .slice(windowStart(), windowStart() + props.height)
+      .map((line) => truncateToWidth(line, props.width)),
+  );
   createEffect(() => {
     props.session.resize(props.width, props.height);
   });
@@ -86,7 +90,16 @@ export function TerminalView(props: TerminalViewProps) {
     props.session.write(data);
   });
   return (
-    <box flexDirection="column" width="100%" height="100%">
+    <box
+      flexDirection="column"
+      width="100%"
+      height="100%"
+      onMouseScroll={(event) => {
+        const direction = event.scroll?.direction;
+        if (direction === "up") setOffset((value) => Math.min(maxOffset(), value + 3));
+        else if (direction === "down") setOffset((value) => Math.max(0, value - 3));
+      }}
+    >
       <For each={rows()}>{(row) => <text fg={theme.color("text")}>{row}</text>}</For>
     </box>
   );
