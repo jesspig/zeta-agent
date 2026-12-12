@@ -140,6 +140,40 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-03-06", ac: "AC-03", title: "/status 打开服务状态并 Esc 关闭",
+    steps: () => [
+      { type: "type", text: "/status" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "服务状态" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "服务状态" },
+    ],
+  },
+  {
+    id: "AC-03-07", ac: "AC-03", title: "/debug 打开调试信息并回车关闭",
+    steps: () => [
+      { type: "type", text: "/debug" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "调试信息" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", notContains: "调试信息" },
+    ],
+  },
+  {
+    id: "AC-07-03", ac: "AC-07", title: "ctrl+f 打开查找并输入查询",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
+      { type: "frame", contains: "会话已建立" },
+      { type: "keys", keys: ["ctrl-f"] },
+      { type: "frame", contains: "查找:" },
+      { type: "type", text: "hello" },
+      { type: "frame", contains: "查找: hello" },
+      { type: "keys", keys: ["escape"] },
+      { type: "frame", notContains: "查找:" },
+    ],
+  },
+  {
     id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
     steps: () => [
       { type: "resize", width: 44, height: 20 },

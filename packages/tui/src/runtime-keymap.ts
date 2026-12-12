@@ -47,6 +47,8 @@ interface RuntimeKeymapHost {
   readonly closeOverlay: () => void;
   readonly isHelpOpen: () => boolean;
   readonly isOverlayOpen: () => boolean;
+  readonly isInfoOpen: () => boolean;
+  readonly closeInfo: () => void;
   readonly noteKey: (combo: string) => void;
   /** 键位配置：leader、超时、覆盖、禁用与多键序列；启动期严格校验。 */
   readonly keymapConfig?: KeymapConfig;
@@ -72,6 +74,7 @@ function runtimeCommands(host: RuntimeKeymapHost): CommandDescriptor[] {
       run: () => {
         if (host.isHelpOpen()) { host.closeHelp(); return true; }
         if (host.isOverlayOpen()) { host.closeOverlay(); return true; }
+        if (host.isInfoOpen()) { host.closeInfo(); return true; }
         return false;
       },
     },

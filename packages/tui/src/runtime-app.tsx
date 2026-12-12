@@ -288,6 +288,8 @@ export function ZetaApp(props: ZetaAppProps) {
     closeOverlay: () => setOverlayOpen(false),
     isHelpOpen: () => helpOpen(),
     isOverlayOpen: () => overlayOpen(),
+    isInfoOpen: () => infoView() !== undefined,
+    closeInfo: () => setInfoView(undefined),
     noteKey: (combo) => navigation.noteKey(combo),
     keymapConfig: props.keymapConfig,
   });
