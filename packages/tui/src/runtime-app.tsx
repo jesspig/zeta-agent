@@ -17,12 +17,15 @@ import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
 import { ViewportLayout } from "./components/layout-view";
 import { createCommandRegistry, createReactiveKeymap, resolveKittyCombo } from "./keymap";
-import { BUILTIN_SLASH_COMMANDS, createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { createRootKeyHandler, createZetaCommands, type ZetaCommandDeps } from "./runtime-commands";
+import { availableSlashRows, expandSlashCommands } from "./slash-commands";
+import { runLocalSlashCommand } from "./runtime-local-commands";
 import { dispatchTranscriptAction, TRANSCRIPT_SESSION_BINDINGS, type TranscriptActionsHandle } from "./transcript-commands";
 import { messageLine, EDITOR_HELP_KEYS, HomeFooterRow, HomeHero, ZetaFrame } from "./runtime-ui";
 import type { ZetaAppProps } from "./runtime-ui";
 import type { RuntimeMessage, TuiThemeName } from "./runtime-types";
 import { createAgentSignals } from "./signal";
+import { platformDefaults } from "./platform";
 import type { EventSource } from "./signal";
 import type { SlashCommand } from "./slash";
 import { createReactiveSlotHost } from "./slots-reactive";
@@ -54,7 +57,8 @@ export function ZetaApp(props: ZetaAppProps) {
   const dialogOpen = (): boolean =>
     selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen();
   onCleanup(() => dialogStack.dispose());
-  const slotHost = createReactiveSlotHost<ZetaNativeSlots>(useRenderer());
+  const renderer = useRenderer();
+  const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
   const BoundSlot = slotHost.BoundSlot;
   createEffect(() => {
     slotHost.apply(props.plugins ?? []);
@@ -86,11 +90,22 @@ export function ZetaApp(props: ZetaAppProps) {
     });
   }
 
+  const slashCapabilities = () => ({
+    session: !isHome(),
+    connected: props.connection?.url !== undefined,
+    find: true,
+    terminal: true,
+  });
+
   const catalog = createMemo<readonly SlashCommand[]>(() => {
-    const builtin = BUILTIN_SLASH_COMMANDS;
-    const seen = new Set(builtin.map((command) => command.name));
-    const extra = (props.commandCatalog ?? []).filter((command) => !seen.has(command.name));
-    return [...builtin, ...extra];
+    const rows = [...availableSlashRows(slashCapabilities())];
+    const seen = new Set(rows.map((command) => command.name));
+    for (const command of expandSlashCommands(props.commandCatalog ?? [])) {
+      if (seen.has(command.name)) continue;
+      seen.add(command.name);
+      rows.push(command);
+    }
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
   });
 
   const paletteCommands = (): readonly Command[] => [
@@ -165,68 +180,51 @@ export function ZetaApp(props: ZetaAppProps) {
     }
   }));
 
-  const runLocalCommand = (input: string): boolean => {
-    const trimmed = input.trim();
-    const match = /^\/([A-Za-z0-9_-]+)(?::|\s+)?(.*)$/.exec(trimmed);
-    if (match === null) return false;
-    const name = match[1] ?? "";
-    const rest = (match[2] ?? "").trim();
-    switch (name) {
-      case "help":
-        setHelpOpen(true);
-        return true;
-      case "clear":
+  const runLocalCommand = (input: string): boolean =>
+    runLocalSlashCommand(input, {
+      notify,
+      openHelp: () => setHelpOpen(true),
+      clearSession: () => {
         setLines([]);
         setResetKey((value) => value + 1);
-        return true;
-      case "new":
+      },
+      newSession: () => {
         setLines([]);
         setResetKey((value) => value + 1);
         setSessionEpoch((value) => value + 1);
         if (props.onNewSession !== undefined) void props.onNewSession();
         notify("✓ New session started");
-        return true;
-      case "quit":
-      case "exit":
-        props.onExit();
-        return true;
-      case "theme":
-        if (rest === "dark" || rest === "light" || rest === "system") {
-          setThemeName(rest);
-          theme.setActive(rest);
-          notify(`theme: ${rest}`);
-        } else {
-          setSelectorOpen("theme");
-        }
-        return true;
-      case "model": {
+      },
+      exit: () => props.onExit(),
+      setTheme: (name) => {
+        setThemeName(name);
+        theme.setActive(name);
+      },
+      openThemeSelector: () => setSelectorOpen("theme"),
+      openModelSelector: () => setSelectorOpen("model"),
+      setModel: (model) => {
+        setActiveModel(model);
+        setPickedModel(model);
+        props.onModelChange?.(model);
+      },
+      knownModels: () => {
         const known = (props.modelList ?? []).map((option) => option.value);
-        const candidates = known.length > 0 ? known : (props.models ?? []);
-        if (rest.length > 0 && candidates.includes(rest)) {
-          setActiveModel(rest);
-          setPickedModel(rest);
-          props.onModelChange?.(rest);
-          notify(`model: ${rest}`);
-        } else {
-          setSelectorOpen("model");
-        }
+        return known.length > 0 ? known : (props.models ?? []);
+      },
+      openSettings: () => setSelectorOpen("settings"),
+      openConnect: () => setSelectorOpen("connect"),
+      stashCurrent: () => drafts.stashCurrent(),
+      popStash: () => drafts.popStash(),
+      openStashList: () => drafts.openStashList(),
+      openQueue: () => drafts.openQueue(),
+      dropFirstQueued: () => drafts.dropFirstQueued(),
+      runTranscript: (action, unavailable) => {
+        if (dispatchTranscriptAction(action, transcriptActions())) return true;
+        notify(unavailable);
         return true;
-      }
-      case "settings":
-        setSelectorOpen("settings");
-        return true;
-      case "connect":
-        setSelectorOpen("connect");
-        return true;
-      case "stash": drafts.stashCurrent(); return true;
-      case "stash-pop": drafts.popStash(); return true;
-      case "stash-list": drafts.openStashList(); return true;
-      case "queue": drafts.openQueue(); return true;
-      case "queue-drop": drafts.dropFirstQueued(); return true;
-      default:
-        return false;
-    }
-  };
+      },
+      openTerminal: () => navigation.runPaletteCommand({ id: "panel.terminal", title: "打开终端" }),
+    });
 
   const submit = async (text: string, mode?: SubmitMode): Promise<boolean> => {
     const value = text.trim();
@@ -311,7 +309,24 @@ export function ZetaApp(props: ZetaAppProps) {
       <BoundSlot name="header" mode="replace">
         <text> </text>
       </BoundSlot>
-      <box flexDirection="column" width="100%" flexGrow={1} minHeight={0}>
+      <box
+        flexDirection="column"
+        width="100%"
+        flexGrow={1}
+        minHeight={0}
+        onMouseUp={(event) => {
+          if (event.button !== 0 && event.button !== 2) return;
+          const mode = platformDefaults().copyMode;
+          if (mode === "selection" ? event.button !== 0 : event.button !== 2) return;
+          const selection = renderer.getSelection();
+          if (selection === null) return;
+          const text = selection.getSelectedText();
+          if (text.length === 0) return;
+          renderer.copyToClipboardOSC52(text);
+          renderer.clearSelection();
+          event.stopPropagation();
+        }}
+      >
       <box flexDirection="row" width="100%" flexGrow={homeCentered() ? undefined : 1} height={homeCentered() ? "62%" : undefined} minHeight={0}>
         <box flexGrow={1} minWidth={0} flexDirection="column">
       <Show when={navigation.panelState().presentation !== "fullscreen"}>

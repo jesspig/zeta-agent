@@ -1,6 +1,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { useTerminalDimensions } from "@opentui/solid";
 import { truncateToWidth } from "../display-width";
+import { createDoubleClickTracker } from "../mouse";
 import {
   horizontalTabWidth,
   indicatorFor,
@@ -61,7 +62,7 @@ export function TabBar(props: TabBarProps) {
   const [dragOver, setDragOver] = createSignal<number | undefined>(undefined);
   const [dragged, setDragged] = createSignal(false);
   const [measured, setMeasured] = createSignal(0);
-  const [lastSeparatorClick, setLastSeparatorClick] = createSignal<number | undefined>(undefined);
+  const separatorDoubleClick = createDoubleClickTracker();
   const vertical = () => (props.orientation ?? "horizontal") === "vertical";
   const width = () => props.width ?? (measured() > 0 ? measured() : dimensions().width);
   const count = () => props.state.tabs.length;
@@ -219,10 +220,7 @@ export function TabBar(props: TabBarProps) {
             width={1}
             flexGrow={1}
             onMouseDown={() => {
-              const now = Date.now();
-              const previous = lastSeparatorClick();
-              setLastSeparatorClick(now);
-              if (previous !== undefined && now - previous <= 300) props.onResize?.(42);
+              if (separatorDoubleClick.click()) props.onResize?.(42);
             }}
             onMouseMove={(event) => {
               if (event.isDragging === true) props.onResize?.(event.x);
