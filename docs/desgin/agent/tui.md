@@ -314,6 +314,8 @@ print/json/rpc 模式（[framework-model/engineering §9](../architecture/engine
 | 原生工具调用 | provider 解析 `tool_calls`/`tool_use`/`functionCall` 形式；facade 自动续跑消费结果 |
 | 推理流 | provider 解析 `reasoning_content`/`reasoning`/`thinking_delta`/`thought` 增量，写入 `message.thinking` |
 | 运行时插件槽位 | 插件经受控 seam 替换 footer 等槽位，失败保留旧 UI |
+| 反馈与时序 | 短暂提示单条排他、默认 5000ms、悬停保留剩余；通知默认关闭且只在失焦发送；中断二次确认 5000ms；启动加载延迟 500ms 出现且至少保留 3000ms；关闭动画显示静态省略号 |
+| 平台差异 | 三平台同一套默认键位，修饰键按平台命名；Windows 禁用挂起并默认手动复制；CJK 宽度三平台一致；鼠标上报默认开启、可关闭 |
 | CLI 共用 options | source/commands/mode 契约由 CLI 与 TUI 共用 |
 
 **最终边界**：

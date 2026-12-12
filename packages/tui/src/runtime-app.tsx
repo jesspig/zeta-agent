@@ -1,17 +1,16 @@
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
-import { ConfirmOverlay } from "./components/overlay";
 import { FooterBridge } from "./components/footer-bridge";
-import { CommandPaletteView, type Command } from "./command-palette";
-import { TabBar, TabContextMenu, type TabContextMenuProps } from "./components/tab-bar";
+import type { Command } from "./command-palette";
+import { RuntimeOverlays } from "./runtime-overlays";
+import { TabBar } from "./components/tab-bar";
 import { Sidebar } from "./components/sidebar";
 import { RightPanel } from "./components/right-panel";
-import { HelpOverlay } from "./components/help-overlay";
-import { FooterHints, WhichKey, type WhichKeyProps } from "./components/hint-bar";
-import { createNavigationController } from "./navigation-controller";
+import { FooterHints } from "./components/hint-bar";
+import { createRuntimeNavigation } from "./runtime-navigation";
 import type { SelectOption } from "./components/selectors/selectors";
-import { SelectorOverlay, SELECTOR_TITLES, type SelectorKind } from "./components/selector-overlay";
+import type { SelectorKind } from "./components/selector-overlay";
 import { ZetaEditor, createFollowUpQueue, type EditorHandle, type SubmitMode } from "./components/editor";
 import { createDraftController, type DraftSnapshot } from "./draft-store";
 import { Transcript } from "./components/transcript";
@@ -243,24 +242,13 @@ export function ZetaApp(props: ZetaAppProps) {
     return accepted;
   };
 
-  const navigation = createNavigationController({
-    width: () => dimensions().width,
-    height: () => dimensions().height,
-    isHome,
-    sessionKey: () => `session-${sessionEpoch()}`,
-    sessionTitle: () => `会话 ${sessionEpoch() + 1}`,
-    cwd: () => props.cwd,
+  const navigation = createRuntimeNavigation({
+    dimensions, isHome, sessionEpoch, cwd: () => props.cwd,
     connectionOpen: () => props.connection?.url !== undefined,
     exitEnabled: () => editorText().trim().length === 0,
+    submit, setSelectorOpen, setHelpOpen, setRoute,
+    togglePalette: () => setPaletteOpen((open) => !open),
     onExit: () => props.onExit(),
-    onNewSession: () => { void submit("/new"); },
-    onOpenModel: () => setSelectorOpen("model"),
-    onOpenTheme: () => setSelectorOpen("theme"),
-    onOpenHelp: () => setHelpOpen(true),
-    onOpenPalette: () => setPaletteOpen((open) => !open),
-    onHome: () => setRoute("home"),
-    onSession: () => setRoute("session"),
-    copyText: (text) => { process.stdout.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`); },
   });
   const keymap = createReactiveKeymap();
   createEffect(() => {
@@ -461,60 +449,27 @@ export function ZetaApp(props: ZetaAppProps) {
       </box>
       </box>
       <BoundSlot name="overlay" mode="replace">
-        <Show when={selectorOpen() !== undefined}>
-          {() => {
-            const kind = selectorOpen() as SelectorKind;
-            return (
-              <SelectorOverlay
-                kind={kind}
-                titles={SELECTOR_TITLES}
-                modelIds={props.models}
-                customOptions={
-                  kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined
-                }
-                modelOptions={props.modelList ?? []}
-                currentModel={effectiveModel()}
-                effort={props.reasoningEffort ?? effort()}
-                connection={props.connection}
-                onSelectOption={handleSelectOption}
-                onSelectModel={(value) => { setActiveModel(value); setPickedModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); }}
-                onEffort={(next) => { setEffort(next); props.onEffortChange?.(next); }}
-                onConnectSubmit={(url, key) => { setSelectorOpen(undefined); props.onConnect?.(url, key); }}
-                onOpenConnect={() => setSelectorOpen("connect")}
-                onCancel={() => setSelectorOpen(undefined)}
-              />
-            );
+        <RuntimeOverlays
+          navigation={navigation}
+          state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort() }}
+          app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
+          editorKeys={EDITOR_HELP_KEYS}
+          paletteCommands={paletteCommands()}
+          customOptions={(kind) => kind === "stash" ? drafts.stashOptions() : kind === "queue" ? drafts.queueOptions() : undefined}
+          actions={{
+            selectOption: handleSelectOption,
+            selectModel: (value) => { setActiveModel(value); setPickedModel(value); setSelectorOpen(undefined); props.onModelChange?.(value); },
+            effort: (next) => { setEffort(next); props.onEffortChange?.(next); },
+            connectSubmit: (url, key) => { setSelectorOpen(undefined); props.onConnect?.(url, key); },
+            openConnect: () => setSelectorOpen("connect"),
+            cancelSelector: () => setSelectorOpen(undefined),
+            confirmExit: () => { setOverlayOpen(false); props.onExit(); },
+            cancelConfirm: () => setOverlayOpen(false),
+            closeHelp: () => setHelpOpen(false),
+            runPalette: (command) => { setPaletteOpen(false); if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`); },
+            cancelPalette: () => setPaletteOpen(false),
           }}
-        </Show>
-        <Show when={overlayOpen()}>
-          <ConfirmOverlay
-            message="确定退出？"
-            onConfirm={() => {
-              setOverlayOpen(false);
-              props.onExit();
-            }}
-            onCancel={() => setOverlayOpen(false)}
-          />
-        </Show>
-        <Show when={helpOpen()}>
-          <HelpOverlay sections={navigation.helpSections()} editorKeys={EDITOR_HELP_KEYS} onClose={() => setHelpOpen(false)} />
-        </Show>
-        <Show when={navigation.tabMenuProps()}>
-          {(menu: () => TabContextMenuProps) => <TabContextMenu {...menu()} />}
-        </Show>
-        <Show when={navigation.whichKeyProps()}>
-          {(pending: () => WhichKeyProps) => <WhichKey {...pending()} />}
-        </Show>
-        <Show when={paletteOpen()}>
-          <CommandPaletteView
-            commands={navigation.paletteCommands(paletteCommands())}
-            onRun={(command: Command) => {
-              setPaletteOpen(false);
-              if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`);
-            }}
-            onCancel={() => setPaletteOpen(false)}
-          />
-        </Show>
+        />
       </BoundSlot>
     </>
   );
