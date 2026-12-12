@@ -144,6 +144,7 @@ export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
   const kernel = createKeymapKernel({
     keymap,
     platform,
+    globalCommands: true,
     config: mergeKeymapConfig({ ...defaults, bindings: knownDefaults }, userConfig),
   });
   const disposers: Array<() => void> = [];
@@ -193,10 +194,20 @@ export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
   });
   disposers.push(() => { userLayer?.(); userLayer = undefined; });
 
+  // 模态对话框期间：基础层失效，对话框层只保留关闭优先级；
+  // 列表类对话框在命令被拒后继续收到按键自行处理。
+  disposers.push(kernel.registerLayer({
+    id: "runtime:dialog",
+    mode: "dialog",
+    priority: 200,
+    bindings: [{ key: "escape", cmd: "app.abort" }],
+  }));
+
   // 确认框打开时，回车表示确认并退出（旧根处理器语义）。
+  // 这两个层在任何模式下都生效，与引入命名模式前的行为一致。
   disposers.push(kernel.registerLayer({
     id: "runtime:confirm",
-    mode: "base",
+    global: true,
     priority: 100,
     enabled: () => host.isOverlayOpen(),
     bindings: [{ key: "return", cmd: "app.confirm-exit" }],
@@ -204,7 +215,7 @@ export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
 
   disposers.push(kernel.registerLayer({
     id: "runtime:ctrl-c",
-    mode: "base",
+    global: true,
     priority: 100,
     bindings: [{ key: "ctrl+c", cmd: "app.ctrl-c" }],
   }));

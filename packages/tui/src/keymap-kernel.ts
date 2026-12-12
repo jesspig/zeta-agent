@@ -28,6 +28,8 @@ export interface KeymapKernelOptions {
   readonly keymap: KeymapLike;
   readonly config?: KeymapConfig;
   readonly platform?: HostPlatform;
+  /** 命令定义在所有模式下可达；绑定仍由层门控。 */
+  readonly globalCommands?: boolean;
 }
 
 export interface KeymapKernel {
@@ -69,7 +71,7 @@ export function createKeymapKernel(options: KeymapKernelOptions): KeymapKernel {
     scopes: focus.scopes,
     leaderEnabled: () => sequences.leader !== null,
   });
-  const commands = createKeymapCommandRegistry({ keymap, layers });
+  const commands = createKeymapCommandRegistry({ keymap, layers, global: options.globalCommands === true });
   let configLayer: Disposable | undefined;
   let disposed = false;
 
@@ -102,6 +104,7 @@ export function createKeymapKernel(options: KeymapKernelOptions): KeymapKernel {
       configLayer = layers.registerLayer({
         id: "config:bindings",
         mode: "base",
+        global: options.globalCommands === true,
         priority: 0,
         bindings,
       });
