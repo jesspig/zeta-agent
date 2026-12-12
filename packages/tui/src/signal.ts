@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentMessage } from "@zeta-agent/agent";
 import { applyTimelineEvent, createTimelineState, thinkingText, type TimelineState } from "./timeline";
+import type { TuiTimelineEvent } from "./timeline-events";
 
 export interface ToolResultMessage extends AgentMessage {
   readonly toolCallId?: string;
@@ -29,7 +30,7 @@ export function createSignal<T>(initial: T): Signal<T> {
 }
 
 export interface EventSource {
-  subscribe(listener: (event: AgentEvent) => void): () => void;
+  subscribe(listener: (event: TuiTimelineEvent) => void): () => void;
 }
 
 export type AgentStatus = "idle" | "streaming" | "tool";
@@ -159,6 +160,8 @@ export function createAgentSignals(source: EventSource, initialTimeline?: Timeli
         status.set(nextPending.size > 0 ? "tool" : "streaming");
         break;
       }
+      case "compaction":
+        break;
       default: {
         const exhaustive: never = event;
         void exhaustive;

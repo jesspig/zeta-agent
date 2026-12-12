@@ -19,6 +19,8 @@ export function entrySearchText(entry: TimelineDisplayEntry): string {
       return `${entry.name} ${safeStringify(entry.args)} ${safeStringify(entry.result ?? "")}`;
     case "notice":
       return entry.text;
+    case "compaction":
+      return `${entry.summary ?? ""}\n${entry.error ?? ""}`;
     case "tool-group":
       return `${entry.label}\n${entry.tools.map((tool) => entrySearchText(tool)).join("\n")}`;
     case "group":
@@ -73,12 +75,13 @@ export function normalizeFindQuery(query: string): string {
 }
 
 /**
- * 条目参与查找的文本：用户提示文本与助手文本部分；思考、工具、通知与分组不参与。
+ * 条目参与查找的文本：用户提示文本、助手文本部分与压缩摘要；思考、工具、通知与分组不参与。
  * 返回 undefined 表示该条目不可搜索。
  */
 export function findableText(entry: TimelineDisplayEntry): string | undefined {
   if (entry.kind === "user") return entry.text;
   if (entry.kind === "assistant") return entry.text;
+  if (entry.kind === "compaction") return entry.summary;
   return undefined;
 }
 

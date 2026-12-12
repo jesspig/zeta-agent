@@ -17,6 +17,7 @@ export function messageCopyText(entry: TimelineDisplayEntry): string | undefined
   if (entry.kind === "user") return entry.text;
   if (entry.kind === "assistant") return entry.text;
   if (entry.kind === "notice") return entry.text;
+  if (entry.kind === "compaction") return entry.summary;
   return undefined;
 }
 
@@ -89,6 +90,8 @@ function markdownEntry(entry: TimelineDisplayEntry, options: ExportOptions): str
       return entry.children.flatMap((child) => markdownEntry(child, options));
     case "notice":
       return [`> ${entry.text}`, ""];
+    case "compaction":
+      return entry.summary !== undefined ? [`> 压缩：${entry.summary}`, ""] : [];
   }
 }
 

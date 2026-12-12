@@ -105,3 +105,17 @@ describe("对话时间线归约", () => {
     expect(entry.text).toBe("正文");
   });
 });
+
+test("压缩事件：排队占位、运行、完成与失败可区分", () => {
+  let state = createTimelineState();
+  state = applyTimelineEvent(state, { type: "compaction", id: "c1", phase: "queued" });
+  expect(state.entries).toHaveLength(1);
+  state = applyTimelineEvent(state, { type: "compaction", id: "c1", phase: "running" });
+  expect(state.entries).toHaveLength(1);
+  state = applyTimelineEvent(state, { type: "compaction", id: "c1", phase: "done", summary: "摘要甲" });
+  expect(state.entries).toHaveLength(1);
+  expect(state.entries[0]).toMatchObject({ kind: "compaction", phase: "done", summary: "摘要甲" });
+  state = applyTimelineEvent(state, { type: "compaction", id: "c2", phase: "failed", error: "超限" });
+  expect(state.entries).toHaveLength(2);
+  expect(state.entries[1]).toMatchObject({ kind: "compaction", phase: "failed", error: "超限" });
+});
