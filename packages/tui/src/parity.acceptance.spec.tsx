@@ -129,6 +129,17 @@ const CASES: readonly {
     ],
   },
   {
+    id: "AC-03-05", ac: "AC-03", title: "/rename 修改当前标签标题",
+    steps: ({ emit }) => [
+      { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
+      { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
+      { type: "frame", contains: "会话已建立" },
+      { type: "type", text: "/rename 重命名探针" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "重命名探针" },
+    ],
+  },
+  {
     id: "AC-21-01", ac: "AC-21", title: "窄屏与宽屏切换后内容仍可见",
     steps: () => [
       { type: "resize", width: 44, height: 20 },

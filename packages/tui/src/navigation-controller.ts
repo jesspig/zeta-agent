@@ -51,6 +51,8 @@ export interface NavigationController {
   tabMenu: Accessor<TabMenuState | undefined>;
   setTabMenu(menu: TabMenuState | undefined): void;
   tabBarProps(): TabBarProps;
+  /** 重命名当前标签；无活动标签返回 false。 */
+  renameTab(title: string): boolean;
   tabMenuProps(): TabContextMenuProps | undefined;
   whichKeyProps(): WhichKeyProps | undefined;
   noteKey(combo: string): void;
@@ -236,6 +238,10 @@ export function createNavigationController(deps: NavigationControllerDeps): Navi
     tabMenu,
     setTabMenu,
     tabBarProps,
+    renameTab: (title) => {
+      const id = tabs.activeId();
+      return id === undefined ? false : tabs.rename(id, title);
+    },
     tabMenuProps,
     noteKey: (combo) => {
       if (pendingTimer !== undefined) clearTimeout(pendingTimer);

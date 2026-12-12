@@ -202,6 +202,12 @@ export function ZetaApp(props: ZetaAppProps) {
       },
       openThemeSelector: () => setSelectorOpen("theme"),
       openModelSelector: () => setSelectorOpen("model"),
+      renameSession: (title) => {
+        const trimmed = title.trim();
+        if (trimmed.length === 0) { notify("重命名需要标题"); return; }
+        if (!navigation.renameTab(trimmed)) notify("没有可重命名的会话");
+        else notify(`已重命名：${trimmed}`);
+      },
       setModel: (model) => {
         setActiveModel(model);
         setPickedModel(model);
