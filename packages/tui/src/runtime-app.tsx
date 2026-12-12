@@ -59,8 +59,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const dialogStack = createDialogStack();
   const overlayRouter = createOverlayRouter({ route: () => route() });
   createEffect(() => overlayRouter.syncRoute());
-  const dialogOpen = (): boolean =>
-    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || overlayRouter.blocking();
+  const dialogOpen = (): boolean => selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
@@ -77,10 +76,7 @@ export function ZetaApp(props: ZetaAppProps) {
   const [timelineLength, setTimelineLength] = createSignal(0);
   const [transcriptActions, setTranscriptActions] = createSignal<TranscriptActionsHandle | undefined>(undefined);
   const [findOpen, setFindOpen] = createSignal(false);
-  createEffect(on(findOpen, (open) => {
-    if (open) editorHandle()?.blur?.();
-    else editorHandle()?.focus?.();
-  }));
+  createEffect(on(findOpen, (open) => { (open ? editorHandle()?.blur : editorHandle()?.focus)?.(); }));
 
 
   if (props.source !== undefined) {
