@@ -16,7 +16,6 @@ interface RuntimeTranscriptProps {
   readonly BoundSlot: ReactiveSlotHost<ZetaNativeSlots>["BoundSlot"];
   readonly app: ZetaAppProps;
   readonly isHome: () => boolean;
-  readonly homeNotices: () => readonly string[];
   readonly lines: () => readonly RuntimeMessage[];
   readonly resetKey: () => number;
   readonly editorHandle: () => EditorHandle | undefined;
@@ -27,7 +26,11 @@ interface RuntimeTranscriptProps {
 
 export function RuntimeTranscript(props: RuntimeTranscriptProps) {
   const app = props.app;
-  const { BoundSlot, isHome, homeNotices, lines, resetKey, editorHandle, setTranscriptActions, setFindOpen, setTranscriptOverlayOpen } = props;
+  const { BoundSlot, isHome, lines, resetKey, editorHandle, setTranscriptActions, setFindOpen, setTranscriptOverlayOpen } = props;
+  const homeNotices = (): readonly string[] =>
+    lines()
+      .filter((message) => message.role === "notice")
+      .map((message) => String(message.content));
   return (
     <box flexDirection="column" flexGrow={1}>
       { }

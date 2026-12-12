@@ -31,6 +31,7 @@ import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
 import { createRuntimeFeedback } from "./runtime-feedback";
 import { createRuntimeLocalHost } from "./runtime-local-host";
+import { buildPaletteCommands } from "./runtime-palette";
 import { RuntimeDock } from "./runtime-dock";
 import { RuntimeTranscript } from "./runtime-transcript";
 import { createRuntimeTerminal, TerminalPanel } from "./runtime-terminal";
@@ -132,15 +133,9 @@ export function ZetaApp(props: ZetaAppProps) {
     return rows.sort((a, b) => a.name.localeCompare(b.name));
   });
 
-  const paletteCommands = (): readonly Command[] => [
-    ...catalog().map((command) => ({ id: command.name, title: `${command.name} — ${command.description ?? ""}` })),
-    ...(props.commandList ?? []).filter((entry) => !catalog().some((command) => command.name === entry.id)),
-  ];
+  const paletteCommands = (): readonly Command[] =>
+    buildPaletteCommands({ catalog, hostCommands: props.commandList, kernel: runtimeKeymap.kernel });
   const modelLabel = () => effectiveModel();
-  const homeNotices = () =>
-    lines()
-      .filter((message) => message.role === "notice")
-      .map((message) => String(message.content));
   const handleSelectOption = (option: SelectOption): void => {
     const openedKind = selectorOpen();
     if (openedKind === undefined) return;
@@ -389,7 +384,6 @@ export function ZetaApp(props: ZetaAppProps) {
             BoundSlot={BoundSlot}
             app={props}
             isHome={isHome}
-            homeNotices={homeNotices}
             lines={lines}
             resetKey={resetKey}
             editorHandle={() => editorHandle()}
@@ -482,7 +476,12 @@ export function ZetaApp(props: ZetaAppProps) {
             confirmExit: () => { setOverlayOpen(false); props.onExit(); },
             cancelConfirm: () => setOverlayOpen(false),
             closeHelp: () => setHelpOpen(false),
-            runPalette: (command) => { setPaletteOpen(false); if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`); },
+            runPalette: (command) => {
+              setPaletteOpen(false);
+              // 内核命令优先：应用级命令在任何模式下都经键位内核分发。
+              if (runtimeKeymap.kernel.dispatch(command.id) !== false) return;
+              if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`);
+            },
             cancelPalette: () => setPaletteOpen(false),
             closeInfo: () => setInfoView(undefined),
           }}
