@@ -245,6 +245,11 @@ const CASES: readonly {
       { type: "expect", run: () => emit({ type: "message_start", message: { role: "assistant", content: "会话" } }) },
       { type: "expect", run: () => emit({ type: "message_end", message: { role: "assistant", content: "会话已建立" } }) },
       { type: "frame", contains: "会话已建立" },
+      { type: "type", text: "/timeline" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "会话时间线" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "会话时间线" },
     ],
   },
   {
