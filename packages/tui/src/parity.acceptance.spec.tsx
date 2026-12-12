@@ -21,6 +21,7 @@ async function runSteps(setup: Setup, steps: readonly Step[]): Promise<void> {
         else if (key === "ctrl-c") setup.mockInput.pressCtrlC()
         else if (key === "ctrl-f") await setup.mockInput.pressKeys(["\x06"], 30)
         else if (key === "ctrl-p") setup.mockInput.pressKey("p" as never, { ctrl: true } as never)
+        else if (key === "alt-enter") setup.mockInput.pressEnter({ meta: true })
         else if (key === "ctrl-g") setup.mockInput.pressKey("g" as never, { ctrl: true } as never)
         else if (key === "ctrl-x") await setup.mockInput.pressKeys(["\x18"], 30)
         else if (key === "tab") setup.mockInput.pressTab()
@@ -236,6 +237,19 @@ const CASES: readonly {
     ],
   },
 
+  {
+    id: "AC-04-07", ac: "AC-04", title: "Alt+Enter 排队后 /queue 打开队列列表",
+    steps: () => [
+      { type: "type", text: "排队一问" },
+      { type: "keys", keys: ["alt-enter"] },
+      { type: "frame", notContains: "排队一问" },
+      { type: "type", text: "/queue" },
+      { type: "keys", keys: ["enter"] },
+      { type: "frame", contains: "排队提示词" },
+      { type: "keys", keys: ["\x1b"] },
+      { type: "frame", notContains: "排队提示词" },
+    ],
+  },
   {
     id: "AC-03-09", ac: "AC-03", title: "/skills 选择技能并插入提及",
     steps: () => [
