@@ -3,6 +3,7 @@ import { testRender } from "@opentui/solid";
 import { createApprovalBroker } from "@zeta-agent/agent";
 import { ZetaApp } from "./runtime";
 import { createApprovalUiChannel } from "./approval-ui";
+import { createSignal, type EventSource } from "./signal";
 
 const noop = () => {};
 
@@ -77,6 +78,50 @@ test("权限停靠：拒绝后编辑器恢复", async () => {
     await setup.waitForFrame((frame) => frame.includes("需要确认：工具 bash"));
     setup.mockInput.pressKey("n" as never);
     expect((await pending).state).toBe("rejected");
+    await setup.waitForFrame((frame) => frame.includes("输入消息"));
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
+test("权限阻塞时工具保持可见，回复后输入区恢复", async () => {
+  const ui = createApprovalUiChannel();
+  const broker = createApprovalBroker(ui.channel);
+  const signal = createSignal<unknown>(null);
+  const source: EventSource = {
+    subscribe(listener) {
+      return signal.subscribe((event) => {
+        if (event !== null) listener(event as never);
+      });
+    },
+  };
+  const setup = await testRender(
+    () => (
+      <ZetaApp
+        title="zeta"
+        messages={[]}
+        source={source}
+        approvalUi={ui}
+        onPush={noop}
+        onSubmit={noop}
+        onExit={noop}
+      />
+    ),
+    { width: 100, height: 24 },
+  );
+  try {
+    await setup.renderOnce();
+    // 进入会话路由后转录才挂载。
+    setup.mockInput.typeText("开局");
+    setup.mockInput.pressEnter();
+    await setup.renderOnce();
+    signal.set({ type: "tool_execution_start", toolCallId: "p1", toolName: "probe-tool", args: { path: "/probe/keep.ts" } });
+    await setup.waitForFrame((frame) => frame.includes("probe-tool"));
+    const pending = broker.request({ requestId: "req-keep-1", stage: "plan", tool: "write", args: {} });
+    await setup.waitForFrame((frame) => frame.includes("需要确认：工具 write"));
+    expect(setup.captureCharFrame()).toContain("probe-tool");
+    ui.respond("allowed-once");
+    await pending;
     await setup.waitForFrame((frame) => frame.includes("输入消息"));
   } finally {
     setup.renderer.destroy();
