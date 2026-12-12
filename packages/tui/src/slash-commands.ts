@@ -53,6 +53,7 @@ export type SlashAction =
   | "find"
   | "terminal"
   | "cd"
+  | "rename"
   | "host"
   | "unavailable";
 
@@ -110,7 +111,7 @@ export const SLASH_COMMAND_TABLE: readonly SlashCommandEntry[] = Object.freeze([
   { name: "themes", aliases: ["theme"], argumentHint: "[system|dark|light]", description: "选择配色主题", group: "外观", action: "themes", acceptsArgument: true, extension: true },
   { name: "help", description: "显示帮助与快捷键", group: "系统", action: "help" },
   { name: "exit", aliases: ["quit", "q"], description: "退出应用", group: "系统", action: "exit" },
-  { name: "rename", argumentHint: "[title]", description: "重命名当前会话；空白标题自动生成", group: "会话", action: "unavailable", acceptsArgument: true, requires: "session", unsupported: "会话标题写入接口未接入运行时" },
+  { name: "rename", argumentHint: "[title]", description: "重命名当前会话；空白标题自动生成", group: "会话", action: "rename", acceptsArgument: true, requires: "session" },
   { name: "timeline", description: "打开消息跳转列表", group: "会话", action: "timeline", requires: "session" },
   { name: "find", description: "在会话内查找", group: "会话", action: "find", requires: "find" },
   { name: "fork", description: "从会话或消息分叉", group: "会话", action: "unavailable", requires: "session", unsupported: "分叉宿主接口未接入运行时" },

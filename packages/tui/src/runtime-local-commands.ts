@@ -16,6 +16,7 @@ interface LocalSlashHost {
   setTheme(name: TuiThemeName): void;
   openThemeSelector(): void;
   openModelSelector(): void;
+  renameSession(title: string): void;
   setModel(model: string): void;
   knownModels(): readonly string[];
   openSettings(): void;
@@ -103,6 +104,9 @@ export function runLocalSlashCommand(input: string, host: LocalSlashHost): boole
       return host.runTranscript("transcript.find", "当前没有可查找的会话内容");
     case "terminal":
       if (!host.openTerminal()) host.notify("终端面板不可用");
+      return true;
+    case "rename":
+      host.renameSession(argument);
       return true;
     case "cd":
       host.notify(`切换目录失败：${entry.unsupported ?? "当前宿主未提供目录切换接口"}`);
