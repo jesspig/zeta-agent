@@ -30,6 +30,22 @@ describe("T-35 侧栏视图", () => {
     }
   });
 
+  test("抽屉遮罩点击关闭抽屉", async () => {
+    let closed = 0;
+    const setup = await testRender(
+      () => <Sidebar layout={drawer} content={content} onClose={() => { closed += 1; }} />,
+      { width: 80, height: 20 },
+    );
+    try {
+      await setup.waitForFrame((frame) => frame.includes("会话甲"));
+      await setup.mockMouse.click(70, 5);
+      await setup.renderOnce();
+      expect(closed).toBe(1);
+    } finally {
+      setup.renderer.destroy();
+    }
+  });
+
   test("抽屉模式仍渲染内容，隐藏状态不占位", async () => {
     const setup = await testRender(() => <Sidebar layout={drawer} content={content} />, { width: 80, height: 20 });
     try {
