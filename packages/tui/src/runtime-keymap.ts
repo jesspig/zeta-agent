@@ -1,0 +1,223 @@
+/**
+ * 运行时键位接线：在 `runtime-app` 中创建键位内核，注册应用命令与默认绑定，
+ * 并驱动焦点作用域、模态暂停与待定序列提示。
+ *
+ * - 键位实例只经 `keymap-seam` 构造；
+ * - 应用层、导航层、转录层与用户层按优先级分层注册，重复注册按裁决顺序解析；
+ * - 对话框打开时压入模态作用域并暂停托管输入，关闭后恢复；
+ * - 输入区的编辑手势仍由托管输入层处理，但只有内核判定可托管时才生效。
+ */
+import { createEffect, onCleanup } from "solid-js";
+import type { CliRenderer } from "@opentui/core";
+import { createEmptySeamKeymap } from "./keymap-seam";
+import { createKeymapKernel, type KeymapKernel } from "./keymap-kernel";
+import { DEFAULT_LEADER_KEY, DEFAULT_LEADER_TIMEOUT_MS, formatKeyStroke } from "./keymap-keys";
+import { primaryModifier } from "./keymap-config";
+import type { CommandDescriptor } from "./keymap-commands";
+import type { BindingDefinition, LayerDefinition } from "./keymap-layers";
+import type { KeyBinding, TuiCommand } from "./keymap";
+import type { NavigationController } from "./navigation-controller";
+import type { EditorHandle } from "./components/editor-state";
+import {
+  TRANSCRIPT_SESSION_BINDINGS,
+  dispatchTranscriptAction,
+  type TranscriptActionsHandle,
+} from "./transcript-commands";
+
+interface RuntimeKeymapHost {
+  readonly renderer: CliRenderer;
+  readonly commands: readonly TuiCommand[];
+  readonly keyBindings: () => readonly KeyBinding[];
+  readonly navigation: NavigationController;
+  readonly editorText: () => string;
+  readonly editor: () => EditorHandle | undefined;
+  readonly transcript: () => TranscriptActionsHandle | undefined;
+  readonly onExit: () => void;
+  readonly toggleOverlay: () => void;
+  readonly togglePalette: () => void;
+  readonly toggleModelSelector: () => void;
+  readonly openThemeSelector: () => void;
+  readonly closeHelp: () => void;
+  readonly closeOverlay: () => void;
+  readonly isHelpOpen: () => boolean;
+  readonly isOverlayOpen: () => boolean;
+  readonly noteKey: (combo: string) => void;
+}
+
+interface RuntimeKeymap {
+  readonly kernel: KeymapKernel;
+  dispose(): void;
+}
+
+/** 旧式键位表里由根处理器直接执行、没有命令实现的动作。 */
+function runtimeCommands(host: RuntimeKeymapHost): CommandDescriptor[] {
+  let lastCtrlC = 0;
+  return [
+    {
+      id: "app.confirm",
+      title: "确认",
+      run: () => { host.toggleOverlay(); return true; },
+    },
+    {
+      id: "app.abort",
+      title: "中止或关闭覆盖层",
+      run: () => {
+        if (host.isHelpOpen()) { host.closeHelp(); return true; }
+        if (host.isOverlayOpen()) { host.closeOverlay(); return true; }
+        return false;
+      },
+    },
+    {
+      id: "app.confirm-exit",
+      title: "确认并退出",
+      run: () => { host.closeOverlay(); host.onExit(); return true; },
+    },
+    {
+      id: "app.ctrl-c",
+      title: "中断或清空",
+      // 首次按下只是计时并放行给输入区；输入为空时 500ms 内再次按下才退出。
+      run: () => {
+        if (host.editorText().trim().length > 0) { lastCtrlC = 0; return false; }
+        const now = Date.now();
+        if (now - lastCtrlC < 500) { lastCtrlC = 0; host.onExit(); return true; }
+        lastCtrlC = now;
+        return false;
+      },
+    },
+    {
+      id: "palette.show",
+      title: "命令面板",
+      run: () => { host.togglePalette(); return true; },
+    },
+    ...TRANSCRIPT_SESSION_BINDINGS.map((binding): CommandDescriptor => ({
+      id: binding.action,
+      title: binding.action,
+      run: () => {
+        dispatchTranscriptAction(binding.action, host.transcript());
+        return true;
+      },
+    })),
+  ];
+}
+
+/** 合并命令：同 id 后者覆盖前者，与旧式命令注册表的 Map 语义一致。 */
+function mergeCommands(commands: readonly TuiCommand[], extras: readonly CommandDescriptor[]): CommandDescriptor[] {
+  const merged = new Map<string, CommandDescriptor>();
+  for (const command of commands) {
+    merged.set(command.id, {
+      id: command.id,
+      title: command.title,
+      group: command.group,
+      enabled: command.enabled,
+      run: () => { command.run(); return true; },
+    });
+  }
+  for (const command of extras) merged.set(command.id, command);
+  return [...merged.values()];
+}
+
+/** 注册键位内核、命令与分层绑定；返回的句柄负责全部逆注册。 */
+export function createKeymapRuntime(host: RuntimeKeymapHost): RuntimeKeymap {
+  const keymap = createEmptySeamKeymap(host.renderer);
+  const platform = keymap.getHostMetadata().platform;
+  const kernel = createKeymapKernel({
+    keymap,
+    platform,
+    config: { leader: DEFAULT_LEADER_KEY, leaderTimeoutMs: DEFAULT_LEADER_TIMEOUT_MS },
+  });
+  const disposers: Array<() => void> = [];
+
+  disposers.push(kernel.registerCommands(mergeCommands(host.commands, runtimeCommands(host))));
+
+  const appBindings: BindingDefinition[] = [
+    { key: "ctrl+d", cmd: "app.exit" },
+    { key: "leader+q", cmd: "app.exit" },
+    { key: "escape", cmd: "app.abort" },
+    { key: "ctrl+g", cmd: "app.confirm" },
+    { key: "ctrl+l", cmd: "model.list" },
+    { key: "leader+m", cmd: "model.list" },
+    { key: "leader+n", cmd: "session.new" },
+    { key: "leader+t", cmd: "theme.switch" },
+    { key: "leader+h", cmd: "help.show" },
+    { key: "f1", cmd: "help.show" },
+    { key: `${primaryModifier(platform)}+p`, cmd: "palette.show" },
+  ];
+  disposers.push(kernel.registerLayer({
+    id: "runtime:app",
+    mode: "base",
+    priority: 1,
+    bindings: appBindings,
+  }));
+
+  disposers.push(kernel.registerLayer({
+    id: "runtime:navigation",
+    mode: "base",
+    priority: 0,
+    bindings: host.navigation.feature.bindings.map((binding): BindingDefinition => ({
+      key: binding.combo,
+      cmd: binding.action,
+    })),
+  }));
+
+  disposers.push(kernel.registerLayer({
+    id: "runtime:transcript",
+    mode: "base",
+    priority: 1,
+    bindings: TRANSCRIPT_SESSION_BINDINGS.map((binding): BindingDefinition => ({
+      key: binding.combo,
+      cmd: binding.action,
+    })),
+  }));
+
+  let userLayer: (() => void) | undefined;
+  let userSeq = 0;
+  createEffect(() => {
+    const bindings = host.keyBindings();
+    userLayer?.();
+    userLayer = undefined;
+    if (bindings.length === 0) return;
+    userSeq += 1;
+    userLayer = kernel.registerLayer({
+      id: `runtime:user:${userSeq}`,
+      mode: "base",
+      priority: 2,
+      bindings: bindings.map((binding): BindingDefinition => ({
+        key: binding.combo,
+        cmd: binding.action,
+      })),
+    });
+  });
+  disposers.push(() => { userLayer?.(); userLayer = undefined; });
+
+  // 确认框打开时，回车表示确认并退出（旧根处理器语义）。
+  disposers.push(kernel.registerLayer({
+    id: "runtime:confirm",
+    mode: "base",
+    priority: 100,
+    enabled: () => host.isOverlayOpen(),
+    bindings: [{ key: "return", cmd: "app.confirm-exit" }],
+  }));
+
+  disposers.push(kernel.registerLayer({
+    id: "runtime:ctrl-c",
+    mode: "base",
+    priority: 100,
+    bindings: [{ key: "ctrl+c", cmd: "app.ctrl-c" }],
+  }));
+
+  // 待定序列变化时同步 which-key 前缀提示。
+  disposers.push(keymap.on("pendingSequence", (parts) => {
+    const first = parts[0];
+    host.noteKey(first === undefined ? "" : formatKeyStroke(first.stroke));
+  }));
+
+  disposers.push(kernel.pushScope({ id: "editor" }));
+
+  return {
+    kernel,
+    dispose() {
+      for (const dispose of disposers.reverse()) dispose();
+      kernel.dispose();
+    },
+  };
+}

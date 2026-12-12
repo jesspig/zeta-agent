@@ -14,7 +14,7 @@ import { currentPlaceholderText, metaRightLabel, metaRowVisible, placeholderPool
 import { createEditorInput, type EditorInput } from "./editor-input";
 import { createEditorCompletion } from "./editor-completion";
 import { searchDirectories } from "./editor-directories";
-import { createManagedInput } from "../keymap-focus";
+import { createManagedInput, type ManagedInput } from "../keymap-focus";
 import { createPromptHistory } from "../editor-history";
 import { isExitWord } from "./editor-controls";
 import { createEditorContextStore, formatSelectionContext, type EditorContextStore } from "./editor-context";
@@ -76,6 +76,8 @@ interface ZetaEditorProps {
   readonly followUps?: FollowUpQueue;
   /** 覆盖层打开时暂停自定义按键处理，把关闭键让给对话框。 */
   readonly suspended?: boolean;
+  /** 由运行时键位内核提供的托管输入状态；缺省时编辑器自建一份。 */
+  readonly managedInput?: ManagedInput;
 }
 
 export function ZetaEditor(props: ZetaEditorProps) {
@@ -85,7 +87,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const width = createMemo(() => Math.max(20, dimensions().width));
   const editorState = createEditorState(props.followUps);
   const history = createPromptHistory(100);
-  const managed = createManagedInput();
+  const managed = props.managedInput ?? createManagedInput();
   const pasteRegistry = createPasteRegistry();
   const serializePaste = createSerialQueue();
   const budget = createAttachmentBudget();

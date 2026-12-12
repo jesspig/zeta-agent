@@ -64,10 +64,11 @@ export function createSequenceController(options: SequenceControllerOptions): Se
   disposers.push(registerEscapeClearsPendingSequence(keymap));
   disposers.push(registerBackspacePopsPendingSequence(keymap));
 
-  // 序列未命中：整个序列被消费，最后一个键不落字。
+  // 序列未命中或 leader 绑定的命令被拒绝：整个序列被消费，最后一个键不落字。
   disposers.push(
     keymap.intercept("key:after", (ctx) => {
       if (ctx.reason === "sequence-miss") ctx.consume();
+      else if (ctx.reason === "binding-rejected" && ctx.sequence[0]?.tokenName === "leader") ctx.consume();
     }),
   );
 
