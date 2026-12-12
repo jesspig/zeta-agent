@@ -1,3 +1,4 @@
+import { CliRenderEvents } from "@opentui/core";
 import { useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { ApprovalOverlay } from "./approval-ui";
@@ -32,6 +33,7 @@ import type { SlashCommand } from "./slash";
 import { createReactiveSlotHost } from "./slots-reactive";
 import type { ZetaNativeSlots } from "./slots-native";
 import { useTheme } from "./theme-context";
+import { createNotifyCenter, DEFAULT_NOTIFY_SETTINGS, type NotifyBackend, type NotifySettings } from "./notify";
 
 export function ZetaApp(props: ZetaAppProps) {
   const theme = useTheme();
@@ -64,6 +66,27 @@ export function ZetaApp(props: ZetaAppProps) {
     selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || infoView() !== undefined || overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
+  // 终端焦点：只有明确失焦时才发送桌面通知，未知时按规格抑制。
+  const [terminalFocused, setTerminalFocused] = createSignal<boolean | undefined>(undefined);
+  const onTerminalFocus = (): void => { setTerminalFocused(true); };
+  const onTerminalBlur = (): void => { setTerminalFocused(false); };
+  renderer.on(CliRenderEvents.FOCUS, onTerminalFocus);
+  renderer.on(CliRenderEvents.BLUR, onTerminalBlur);
+  onCleanup(() => {
+    renderer.off(CliRenderEvents.FOCUS, onTerminalFocus);
+    renderer.off(CliRenderEvents.BLUR, onTerminalBlur);
+  });
+  const notifySettings = (): NotifySettings => ({ ...DEFAULT_NOTIFY_SETTINGS, ...props.notifications });
+  // 终端能力降级：桌面通知走 OSC 9，声音退化为响铃；终端不支持时自行忽略。
+  const notifyBackend: NotifyBackend = {
+    notify: (message) => { process.stdout.write(`\u001b]9;${message.title}: ${message.body}\u0007`); },
+    playSound: () => { process.stdout.write("\u0007"); },
+  };
+  const notifier = createNotifyCenter({
+    settings: notifySettings,
+    focused: () => terminalFocused(),
+    backend: notifyBackend,
+  });
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
   const BoundSlot = slotHost.BoundSlot;
   createEffect(() => {
@@ -170,7 +193,15 @@ export function ZetaApp(props: ZetaAppProps) {
     openSelector: (kind) => setSelectorOpen(kind),
   });
   createEffect(on(approvalPending, (now, prev) => {
-    if (now && !prev) seqAtApproval = editorMountSeq();
+    if (now && !prev) {
+      seqAtApproval = editorMountSeq();
+      const request = props.approvalUi?.pending();
+      notifier.handle({
+        type: "permission",
+        requestId: request?.requestId ?? "permission",
+        title: request === undefined ? undefined : `需要权限：${request.tool}`,
+      });
+    }
     if (prev === true && !now) {
       const snap = drafts.store.load(draftKey());
       if (snap === undefined) return;
@@ -263,6 +294,13 @@ export function ZetaApp(props: ZetaAppProps) {
     togglePalette: () => setPaletteOpen((open) => !open),
     onExit: () => props.onExit(),
   });
+  // 会话从运行态回到空闲时提醒一次；成功与中断共用完成音，失败分类尚未从事件源暴露到根层。
+  createEffect(on(status, (now, prev) => {
+    if (prev === undefined || prev === "idle" || now !== "idle") return;
+    const tabs = navigation.tabState();
+    const title = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.title ?? props.title;
+    notifier.handle({ type: "session", status: "success", title });
+  }));
   const zetaDeps: ZetaCommandDeps = {
     onExit: () => props.onExit(),
     exitEnabled: () => editorText().trim().length === 0,

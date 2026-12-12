@@ -82,6 +82,8 @@ export interface RuntimeTuiOptions {
   readonly protocol?: RuntimeProtocol;
   readonly keyBindings?: readonly KeyBinding[];
   readonly keymapConfig?: import("./keymap-config").KeymapConfig;
+  /** 通知与声音设置；缺省为桌面通知关闭、声音关闭。 */
+  readonly notifications?: Partial<import("./notify").NotifySettings>;
   readonly approvalUi?: ApprovalUiChannel;
   readonly debugHud?: { readonly contextLimit?: number };
 }

@@ -71,6 +71,7 @@ export function createZetaAppElement(options: RuntimeTuiOptions, deps: ZetaAppDe
           telemetry={deps.telemetry()}
           keyBindings={deps.keyBindings()}
           keymapConfig={options.keymapConfig}
+          notifications={options.notifications}
           approvalUi={deps.approvalUi}
           onExit={deps.onExit}
         />
