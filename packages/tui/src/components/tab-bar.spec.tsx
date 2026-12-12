@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createSignal } from "solid-js";
 import { testRender } from "@opentui/solid";
 import { TabBar, TabContextMenu, visibleTabRange } from "./tab-bar";
-import type { TabInfo, TabState } from "../tabs";
+import { spinnerFrame, type TabInfo, type TabState } from "../tabs";
 
 const state: TabState = {
   tabs: [
@@ -71,7 +71,7 @@ describe("T-34 标签栏视图", () => {
       const frame = setup.captureCharFrame();
       expect(frame).toContain("会话乙");
       expect(frame).toContain("●");
-      expect(frame).toContain("*");
+      expect(frame).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
       expect(frame).toContain("+");
     } finally {
       setup.renderer.destroy();
@@ -194,4 +194,27 @@ describe("T-34 标签栏视图", () => {
     } finally {
       setup.renderer.destroy();
     }
+  });
+  test("忙碌标签显示旋转指示，关闭动画时显示静态标记", async () => {
+    const busy: TabState = { tabs: [{ id: "a", title: "忙碌", busy: true }], activeId: "a", recentClosed: [] };
+    const setup = await testRender(() => <TabBar state={busy} width={40} />, { width: 40, height: 3 });
+    try {
+      await setup.waitForFrame((frame) => frame.includes("忙碌"));
+      await setup.waitForFrame((frame) => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/.test(frame), { maxPasses: 200 });
+    } finally {
+      setup.renderer.destroy();
+    }
+    const still = await testRender(() => <TabBar state={busy} width={40} animations={false} />, { width: 40, height: 3 });
+    try {
+      await still.waitForFrame((frame) => frame.includes("忙碌"));
+      expect(still.captureCharFrame()).toContain("*");
+    } finally {
+      still.renderer.destroy();
+    }
+  });
+  test("旋转帧按 80ms 推进并无缝循环", () => {
+    expect(spinnerFrame(0)).toBe("⠋");
+    expect(spinnerFrame(80)).toBe("⠙");
+    expect(spinnerFrame(800)).toBe("⠋");
+    expect(spinnerFrame(-5)).toBe("⠋");
   });

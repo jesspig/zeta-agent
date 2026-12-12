@@ -1,9 +1,11 @@
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
 import { truncateToWidth } from "../display-width";
 import { createDoubleClickTracker } from "../mouse";
 import {
   horizontalTabWidth,
+  SPINNER_FRAME_MS,
+  spinnerFrame,
   indicatorFor,
   tabOverflow,
   type ClosedTab,
@@ -20,6 +22,8 @@ export interface TabBarProps {
   readonly orientation?: TabOrientation;
   readonly width?: number;
   readonly indicatorStyle?: TabIndicatorStyle;
+  /** 忙碌标签的旋转动画；默认开启，可按实例关闭。 */
+  readonly animations?: boolean;
   readonly menu?: TabMenuState | undefined;
   readonly onActivate?: (id: string) => void;
   readonly onClose?: (id: string) => void;
@@ -69,6 +73,15 @@ export function TabBar(props: TabBarProps) {
   const width = () => props.width ?? (measured() > 0 ? measured() : dimensions().width);
   const count = () => props.state.tabs.length;
   const activeIndex = () => props.state.tabs.findIndex((tab) => tab.id === props.state.activeId);
+  // 忙碌标签的旋转指示：只在进行时推进，卸载即停。
+  const [elapsed, setElapsed] = createSignal(0);
+  const anyBusy = () => props.state.tabs.some((tab) => tab.busy === true);
+  createEffect(() => {
+    if (!anyBusy() || props.animations === false) return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Date.now() - started), SPINNER_FRAME_MS);
+    onCleanup(() => clearInterval(timer));
+  });
 
   // 内联重命名：菜单把标签标记为 renaming 后，由标签栏接管按键编辑标题。
   const renamingTab = () => props.state.tabs.find((tab) => tab.renaming === true);
@@ -181,7 +194,10 @@ export function TabBar(props: TabBarProps) {
           {(tab, index) => {
             const absolute = () => range().start + index();
             const active = () => props.state.activeId === tab.id;
-            const indicator = () => indicatorFor(tab, absolute(), props.indicatorStyle ?? "status");
+            const indicator = () =>
+              props.animations !== false && tab.busy === true && (props.indicatorStyle ?? "status") === "status"
+                ? spinnerFrame(elapsed())
+                : indicatorFor(tab, absolute(), props.indicatorStyle ?? "status");
             const compact = () => vertical() && tabWidth() < 12;
             const titleWidth = () => Math.max(1, tabWidth() - 2);
             const detail = () => detailFor(tab);
