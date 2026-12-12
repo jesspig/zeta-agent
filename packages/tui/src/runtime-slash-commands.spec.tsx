@@ -114,10 +114,10 @@ test("未接入宿主能力的命令给出明确反馈", async () => {
   );
   try {
     await setup.renderOnce();
-    setup.mockInput.typeText("/usage");
-    await setup.waitForFrame((frame) => frame.includes("/usage"));
+    setup.mockInput.typeText("/agents");
+    await setup.waitForFrame((frame) => frame.includes("/agents"));
     setup.mockInput.pressEnter();
-    await setup.waitForFrame((frame) => frame.includes("命令 /usage 在当前宿主不可用"));
+    await setup.waitForFrame((frame) => frame.includes("命令 /agents 在当前宿主不可用"));
   } finally {
     setup.renderer.destroy();
   }

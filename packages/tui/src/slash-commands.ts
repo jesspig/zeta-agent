@@ -57,6 +57,7 @@ export type SlashAction =
   | "sessions"
   | "skills"
   | "status"
+  | "usage"
   | "debug"
   | "host"
   | "unavailable";
@@ -99,7 +100,7 @@ export const SLASH_COMMAND_TABLE: readonly SlashCommandEntry[] = Object.freeze([
   { name: "open", aliases: ["projects", "project"], description: "在会话与项目间切换", group: "会话", action: "unavailable", unsupported: "会话或项目选择器未接入运行时" },
   { name: "models", aliases: ["model"], argumentHint: "[model]", description: "选择当前模型", group: "模型", action: "models", acceptsArgument: true, extension: true },
   { name: "agents", description: "选择当前代理", group: "模型", action: "unavailable", unsupported: "代理选择器未接入运行时" },
-  { name: "usage", description: "查看用量与额度", group: "模型", action: "unavailable", unsupported: "用量查询接口未接入运行时" },
+  { name: "usage", description: "查看用量与额度", group: "模型", action: "usage" },
   { name: "mcps", description: "管理外部工具服务器", group: "集成", action: "unavailable", unsupported: "外部工具服务器列表未接入运行时" },
   { name: "variants", aliases: ["thinking", "effort"], description: "选择模型变体", group: "模型", action: "unavailable", requires: "variants", unsupported: "模型变体列表未接入运行时" },
   { name: "speed", aliases: ["fast"], description: "选择模型速度", group: "模型", action: "unavailable", requires: "speed", unsupported: "模型速度列表未接入运行时" },

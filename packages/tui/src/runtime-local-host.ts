@@ -24,7 +24,7 @@ interface RuntimeLocalHostOptions {
     readonly sessionEpoch: (updater: (value: number) => number) => void;
     readonly themeName: (name: TuiThemeName) => void;
     readonly selector: (kind: SelectorKind | undefined) => void;
-    readonly info: (view: "status" | "debug" | undefined) => void;
+    readonly info: (view: "status" | "debug" | "usage" | undefined) => void;
     readonly help: (open: boolean) => void;
     readonly activeModel: (model: string) => void;
     readonly pickedModel: (model: string) => void;
@@ -74,6 +74,7 @@ export function createRuntimeLocalHost(options: RuntimeLocalHostOptions): LocalS
     openStatus: () => set.info("status"),
     openDebug: () => set.info("debug"),
     openSessions: () => set.selector("sessions"),
+    openUsage: () => set.info("usage"),
     openSkills: () => {
       if ((props.resources?.skills ?? []).length === 0) return false;
       set.selector("skills");
