@@ -55,11 +55,13 @@ export function ZetaApp(props: ZetaAppProps) {
   const approvalPending = () => props.approvalUi?.pending() !== undefined;
   const [selectorOpen, setSelectorOpen] = createSignal<SelectorKind | undefined>(undefined);
   const [route, setRoute] = createSignal<"home" | "session">(props.messages.length > 0 ? "session" : "home");
+  const [infoView, setInfoView] = createSignal<"status" | "debug" | undefined>(undefined);
   const isHome = () => route() === "home";
   const dialogStack = createDialogStack();
   const overlayRouter = createOverlayRouter({ route: () => route() });
   createEffect(() => overlayRouter.syncRoute());
-  const dialogOpen = (): boolean => selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || overlayRouter.blocking();
+  const dialogOpen = (): boolean =>
+    selectorOpen() !== undefined || overlayOpen() || helpOpen() || paletteOpen() || infoView() !== undefined || overlayRouter.blocking();
   onCleanup(() => { dialogStack.dispose(); overlayRouter.dispose(); });
   const renderer = useRenderer();
   const slotHost = createReactiveSlotHost<ZetaNativeSlots>(renderer);
@@ -219,6 +221,8 @@ export function ZetaApp(props: ZetaAppProps) {
       },
       openSettings: () => setSelectorOpen("settings"),
       openConnect: () => setSelectorOpen("connect"),
+      openStatus: () => setInfoView("status"),
+      openDebug: () => setInfoView("debug"),
       stashCurrent: () => drafts.stashCurrent(),
       popStash: () => drafts.popStash(),
       openStashList: () => drafts.openStashList(),
@@ -288,6 +292,32 @@ export function ZetaApp(props: ZetaAppProps) {
     keymapConfig: props.keymapConfig,
   });
   onCleanup(() => runtimeKeymap.dispose());
+  // 信息视图内容来自运行时真实状态：没有数据源的字段不列。
+  const infoLines = (): readonly { readonly label: string; readonly value: string }[] => {
+    const view = infoView();
+    if (view === undefined) return [];
+    const kernel = runtimeKeymap.kernel;
+    const leader = kernel.config.leader;
+    const base = [
+      { label: "模型：", value: effectiveModel() ?? "未设置" },
+      { label: "提供方：", value: props.provider ?? "未设置" },
+      { label: "工作目录：", value: props.cwd ?? "未设置" },
+      { label: "连接：", value: props.connection?.url ?? "未连接" },
+      { label: "运行状态：", value: status() },
+      { label: "路由：", value: route() },
+      { label: "打开标签：", value: String(navigation.tabState().tabs.length) },
+    ];
+    if (view === "status") return base;
+    return [
+      ...base,
+      { label: "终端尺寸：", value: `${dimensions().width}×${dimensions().height}` },
+      { label: "事件源：", value: props.source === undefined ? "未接入" : "已接入" },
+      { label: "键位层：", value: String(kernel.layers.layers().length) },
+      { label: "已注册命令：", value: String(kernel.commands.all().length) },
+      { label: "当前模式：", value: kernel.modes.current() },
+      { label: "leader：", value: leader === null ? "禁用" : typeof leader === "string" ? leader : leader.name },
+    ];
+  };
   // 对话框打开时压入模态作用域并暂停托管输入；关闭后恢复原焦点。
   createEffect(on(dialogOpen, (open) => {
     if (!open) return;
@@ -468,7 +498,7 @@ export function ZetaApp(props: ZetaAppProps) {
           stack={dialogStack}
           navigation={navigation}
           overlays={overlayRouter}
-          state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort() }}
+          state={{ selector: selectorOpen(), confirm: overlayOpen(), help: helpOpen(), palette: paletteOpen(), model: effectiveModel(), effort: effort(), info: infoView() === undefined ? undefined : { title: infoView() === "status" ? "服务状态" : "调试信息", lines: infoLines() } }}
           app={{ models: props.models, modelList: props.modelList, connection: props.connection, reasoningEffort: props.reasoningEffort }}
           editorKeys={EDITOR_HELP_KEYS}
           paletteCommands={paletteCommands()}
@@ -485,6 +515,7 @@ export function ZetaApp(props: ZetaAppProps) {
             closeHelp: () => setHelpOpen(false),
             runPalette: (command) => { setPaletteOpen(false); if (!navigation.runPaletteCommand(command)) void submit(`/${command.id}`); },
             cancelPalette: () => setPaletteOpen(false),
+            closeInfo: () => setInfoView(undefined),
           }}
         />
     </>

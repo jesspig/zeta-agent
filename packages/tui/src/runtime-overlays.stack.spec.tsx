@@ -44,6 +44,7 @@ function harness() {
     closeHelp: noop,
     runPalette: noop,
     cancelPalette: noop,
+    closeInfo: noop,
   };
   return { stack, router, navigation: navigation as NavigationController, actions, dispose };
 }
