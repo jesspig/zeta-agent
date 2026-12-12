@@ -100,6 +100,7 @@ export function ZetaEditor(props: ZetaEditorProps) {
   const [shellMode, setShellMode] = createSignal(false);
   const [attachments, setAttachments] = createSignal<readonly ImageAttachment[]>([]);
   const [previewOpen, setPreviewOpen] = createSignal(false);
+  const [previewIndex, setPreviewIndex] = createSignal(0);
   const [contextVersion, setContextVersion] = createSignal(0);
   const [interruptArmed, setInterruptArmed] = createSignal(false);
   const contextStore: EditorContextStore = createEditorContextStore();
@@ -414,7 +415,15 @@ export function ZetaEditor(props: ZetaEditorProps) {
       >
       <EditorBorder status={props.status ?? "idle"} shell={shellMode()} />
       <Show when={attachments().length > 0}>
-        <EditorAttachmentPreview attachments={attachments()} expanded={previewOpen()} />
+        <EditorAttachmentPreview
+          attachments={attachments()}
+          expanded={previewOpen()}
+          selected={previewIndex()}
+          onSelect={(index) => {
+            setPreviewIndex(index);
+            setPreviewOpen(true);
+          }}
+        />
       </Show>
       <box>
         <textarea

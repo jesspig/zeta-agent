@@ -4,34 +4,41 @@ import { useTheme } from "../theme-context";
 
 /**
  * 图片附件预览条：最多 3 个短标签，多余显示 +N；展开时列出全部名称。
- * 终端无法内嵌缩略图，这里以等宽标签代替，点击交互由宿主决定。
+ * 终端无法内嵌缩略图，这里以等宽标签代替；点击标签或 +N 由宿主定位并展开。
  */
 export function EditorAttachmentPreview(props: {
   readonly attachments: readonly ImageAttachment[];
   readonly expanded?: boolean;
+  readonly selected?: number;
+  readonly onSelect?: (index: number) => void;
 }) {
   const theme = useTheme();
   const slots = () => previewSlots(props.attachments);
   const label = (attachment: ImageAttachment, index: number) =>
     `图${index + 1} ${attachment.name}`;
+  const chip = (attachment: ImageAttachment, index: number) => (
+    <box onMouseUp={() => props.onSelect?.(index)}>
+      <text fg={props.selected === index ? theme.color("accent") : theme.color("muted")}>
+        {label(attachment, index)}
+      </text>
+    </box>
+  );
   return (
     <box height={props.expanded === true ? undefined : 1} flexDirection="column" flexShrink={0}>
       <Show
         when={props.expanded === true}
         fallback={
-          <text fg={theme.color("muted")}>
-            {[
-              ...slots().visible.map((attachment, index) => label(attachment, index)),
-              ...(slots().overflow > 0 ? [`+${slots().overflow}`] : []),
-            ].join("  ")}
-          </text>
+          <box flexDirection="row" gap={2}>
+            <For each={slots().visible}>{(attachment, index) => chip(attachment, index())}</For>
+            <Show when={slots().overflow > 0}>
+              <box onMouseUp={() => props.onSelect?.(slots().visible.length)}>
+                <text fg={theme.color("muted")}>{`+${slots().overflow}`}</text>
+              </box>
+            </Show>
+          </box>
         }
       >
-        <For each={props.attachments}>
-          {(attachment, index) => (
-            <text fg={theme.color("muted")}>{label(attachment, index())}</text>
-          )}
-        </For>
+        <For each={props.attachments}>{(attachment, index) => chip(attachment, index())}</For>
       </Show>
     </box>
   );
