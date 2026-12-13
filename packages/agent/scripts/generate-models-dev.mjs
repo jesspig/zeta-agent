@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pickCanonicalMakerEntry } from "./canonical-selection.js";
+import { buildModelsDevOutput } from "./models-dev-output.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outPath = resolve(here, "../src/providers/models-dev.generated.ts");
@@ -121,32 +122,10 @@ for (const [providerId, provider] of Object.entries(raw)) {
   }
 }
 
-const output = `export interface ModelMeta {
-  readonly id: string;
-  readonly name: string;
-  readonly provider: string;
-  readonly family?: string;
-  readonly reasoning?: boolean;
-  readonly toolCall?: boolean;
-  readonly input?: readonly string[];
-  readonly output?: readonly string[];
-  readonly context: number;
-  readonly maxOutput: number;
-  readonly cost?: { readonly input: number; readonly output: number; readonly cacheRead?: number };
-  readonly knowledge?: string;
-  readonly released?: string;
-  readonly effort?: readonly string[];
-  readonly canonical?: string;
-}
-
-export const MODELS_DEV_MODELS: Readonly<Record<string, ModelMeta>> = ${JSON.stringify(models, null, 2)} as const;
-
-export const LISTED_BARE_IDS: ReadonlySet<string> = new Set(${JSON.stringify([...listedBare])});
-
-export const CANONICAL_META: Readonly<Record<string, ModelMeta>> = ${JSON.stringify(canonicalMeta, null, 2)} as const;
-
-export const FREE_VARIANT_ALIASES: Readonly<Record<string, ModelMeta>> = ${JSON.stringify(freeVariantAliases, null, 2)} as const;
-`;
-
-writeFileSync(outPath, output, "utf8");
+writeFileSync(outPath, buildModelsDevOutput({
+  models,
+  canonicalMeta,
+  freeVariantAliases,
+  listedBareIds: listedBare,
+}), "utf8");
 console.log(`generated ${outPath} (${labIds.size} labs, ${Object.keys(models).length} bare models, ${Object.keys(canonicalMeta).length} canonical entries)`);
