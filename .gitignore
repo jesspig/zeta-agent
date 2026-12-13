@@ -19,6 +19,9 @@ reports/
 # test-generated runner (not an intentionally committed fixture)
 packages/components/observability/src/__fixtures__/
 
+# build-time generated model catalog (regenerated at build, never tracked)
+packages/agent/src/providers/models-dev.generated.ts
+
 # dotenv environment variable files
 .env
 .env.*

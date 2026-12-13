@@ -135,7 +135,7 @@
         "scripts/guard-architecture.mjs",
         "scripts/build-local.ts"
       ],
-      "note": "*.generated.ts 实为已跟踪快照（guard 排除、清单 SHA-256 校验），不是不入库；reports/dist/.turbo 不得入库由 .gitignore + 跟踪检查编码；LF 由 .gitattributes 编码"
+      "note": "*.generated.ts 默认已跟踪快照（guard 排除、清单 SHA-256 校验），例外 models-dev.generated.ts 构建时生成不跟踪（.gitignore 忽略、check/build 前重生成）；reports/dist/.turbo 不得入库由 .gitignore + 跟踪检查编码；LF 由 .gitattributes 编码"
     },
     {
       "id": "toolchain-and-commands",
