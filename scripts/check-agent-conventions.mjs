@@ -346,7 +346,7 @@ export function findTrackedGeneratedViolations(trackedFiles) {
   return violations;
 }
 
-export function collectTrackedFileViolations(root = ROOT) {
+function collectTrackedFileViolations(root = ROOT) {
   try {
     const out = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" });
     return findTrackedGeneratedViolations(out.split(/\r?\n/).filter(Boolean));
@@ -445,13 +445,13 @@ export function collectTextBanViolations(root = ROOT) {
   return violations;
 }
 
-export function loadBaseline(root = ROOT) {
+function loadBaseline(root = ROOT) {
   const baselinePath = join(root, "scripts/agent-conventions-baseline.json");
   if (!existsSync(baselinePath)) return { testSuffixExceptions: [] };
   return readJson(baselinePath);
 }
 
-export function collectAgentConventionViolations(root = ROOT) {
+function collectAgentConventionViolations(root = ROOT) {
   const baseline = loadBaseline(root);
   return [
     ...collectPackageManifestViolations(root),

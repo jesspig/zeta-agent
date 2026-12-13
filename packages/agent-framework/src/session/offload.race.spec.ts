@@ -18,7 +18,6 @@ describe("T-18 压缩条件提交", () => {
     surface.append({ role: "user", content: "A" });
     surface.append({ role: "user", content: "B" });
     surface.append({ role: "user", content: "C" });
-    const originalFirst = surface.entries()[0];
 
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
