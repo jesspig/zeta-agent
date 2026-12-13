@@ -232,16 +232,6 @@ export function generateOklchPalette(input: TerminalPaletteInput): GeneratedPale
   };
 }
 
-export function buildSystemPalette(input: TerminalPaletteInput): {
-  readonly mode: "dark" | "light";
-  readonly colors: GeneratedPalette;
-} {
-  return {
-    mode: lightnessOf(input.background) < 0.2 ? "dark" : "light",
-    colors: generateOklchPalette(input),
-  };
-}
-
 interface ThemeReloader {
   readonly delayMs: number;
   notify(): void;

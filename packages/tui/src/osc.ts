@@ -51,24 +51,6 @@ export function extractMarkdownLinks(text: string): string[] {
   return urls;
 }
 
-interface KittyModifiers {
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly meta: boolean;
-  readonly option: boolean;
-  readonly super: boolean;
-}
-
-export function parseKittyModifiers(mode: number): KittyModifiers {
-  return {
-    shift: (mode & 1) !== 0,
-    meta: (mode & 2) !== 0,
-    ctrl: (mode & 4) !== 0,
-    super: (mode & 8) !== 0,
-    option: (mode & 16) !== 0,
-  };
-}
-
 export { formatPasteBlock, foldLargePaste } from "./paste";
 
 export function oscSequence(kind: OscKind, value: string | number): string {

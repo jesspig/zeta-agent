@@ -3,7 +3,6 @@ import {
   atLeastWidth,
   displayWidth,
   graphemeDisplayWidth,
-  padToWidth,
   takeWidth,
   truncateRuns,
   truncateToWidth,
@@ -38,7 +37,6 @@ describe("T-22 终端显示宽度（CJK/emoji/组合符）", () => {
     expect(displayWidth(truncateToWidth("你好世界abc", 6))).toBeLessThanOrEqual(6);
     expect(truncateToWidth("a👍🏽bc", 3)).toBe("a…");
     expect(truncateToWidth("abc", 10)).toBe("abc");
-    expect(padToWidth("你好", 5)).toBe("你好 ");
   });
 
   test("样式 run 逐段截断后总宽不越界，并标记确实丢字", () => {

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -195,6 +196,14 @@ const existingGenerated = existsSync(generatedFile) ? readFileSync(generatedFile
 const originalGenerated = existingGenerated !== undefined && !existingGenerated.includes("dist/local")
   ? existingGenerated
   : undefined;
+// 模型目录为构建时生成且不跟踪：打包前缺失时先生成（权威硬失败点，离线时在此报错）
+const modelsDevGenerated = join(root, "packages/agent/src/providers/models-dev.generated.ts");
+if (!existsSync(modelsDevGenerated)) {
+  execFileSync(process.execPath, [join(root, "packages/agent/scripts/generate-models-dev.mjs")], {
+    cwd: root,
+    stdio: "inherit",
+  });
+}
 try {
   const plans = requestedPlans(process.argv.slice(2));
   for (const plan of plans) {

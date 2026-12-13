@@ -9,10 +9,6 @@ export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function digestString(bytes) {
-  return `sha256:${sha256Hex(bytes)}`;
-}
-
 function parseDigest(value) {
   if (typeof value !== "string") return undefined;
   const match = /^sha256:([0-9a-f]{64})$/i.exec(value.trim());

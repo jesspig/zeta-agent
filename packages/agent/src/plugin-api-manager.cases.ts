@@ -50,20 +50,6 @@ class ProbeManager extends AgentPluginManager {
 }
 
 describe("T-07 生产路径单一 manager 探针", () => {
-  const HOOK_CHAINS = [
-    "converter",
-    "contextTransform",
-    "beforeToolCall",
-    "afterToolCall",
-    "turnBoundary",
-    "prepareRequest",
-    "prepareNextTurn",
-    "steering",
-    "followUp",
-    "streamFn",
-    "wrap",
-  ] as const;
-
   function registerAllHooks(
     agent: ReturnType<typeof createAgent>,
     provider?: () => AsyncIterable<AgentStreamChunk>

@@ -26,12 +26,12 @@
 
 - 边界、白名单、子路径、依赖环、TUI seam、runtime 无持久化/provider 依赖等由 guard、`check-core-dependencies` 与 `check-architecture-roots` 编码，本文不再复述清单；组件计数口径以 guard 白名单为准。
 - 已知缺口（如实记录，不要以本文口径替代检查结论）：framework 内 `node:fs` 存量尚未编码为禁令；运行时 `defineKey` 不强制键前缀，靠静态扫描覆盖入库代码。
-- `*.generated.ts` 为已跟踪快照（不参与 guard，嵌入资源由产物清单 SHA-256 校验）；`reports/`、`dist/`、`.turbo/` 为生成物不得提交；嵌入 assets 在 Windows checkout 须保持 LF（由 `.gitattributes` 编码）。
+- `*.generated.ts` 为已跟踪快照（不参与 guard，嵌入资源由产物清单 SHA-256 校验），例外 `packages/agent/src/providers/models-dev.generated.ts` 为构建时生成且不跟踪（`.gitignore` 忽略，`bun run generate:models-dev` 手动重生成）；`reports/`、`dist/`、`.turbo/` 为生成物不得提交；嵌入 assets 在 Windows checkout 须保持 LF（由 `.gitattributes` 编码）。
 
 ## 命令与验证
 
 - 提交前必须跑 `bun run check`：静态检查（含 `check-agent-conventions` 与 `check-git-conventions`）→ turbo build/typecheck → `bun test` → 文档链接 → 零回归 → readme-closeout → gates；CI 随后另跑 `bun scripts/quality-gates.mjs`。单组门禁：`bun scripts/quality-gates.mjs --only=<组名>`；单测：`bun test <file...>`。
-- 运行/构建：`bun run zeta [--headless "提示词"]`、`bun scripts/build-local.ts --all|--target=<target>`、`bun scripts/smoke-local.ts`；发布 `bun scripts/release-check.mjs`，验收 `bun scripts/acceptance-report.mjs`，产物在 gitignore 的 `reports/`。
+- 运行/构建：`bun run generate:models-dev` 为模型目录构建时生成（新克隆 `bun install` 的 prepare 在缺失时生成，`bun run check` 每次重生成）；`bun run zeta [--headless "提示词"]`、`bun scripts/build-local.ts --all|--target=<target>`、`bun scripts/smoke-local.ts`；发布 `bun scripts/release-check.mjs`，验收 `bun scripts/acceptance-report.mjs`，产物在 gitignore 的 `reports/`。
 - `gates:platform` 前须先 `bun scripts/target-evidence.mjs` 生成本地 `reports/target-evidence.json`（各 job 自生成，不依赖上传）。RED 反例 `bun scripts/red-gates.mjs` 默认不参与 `bun test`，当前预期全 RED、退出码 1，needs-fixture 不计入。
 - 模型配置 `ZETA_BASE_URL` / `ZETA_API_KEY` / `ZETA_MODEL`，缺失回退 echo（由 config 测试编码）；密钥不得写入仓库（由高置信模式扫描编码，测试夹具例外见基线）。后端 profile 仅 `local-safe`（默认）与 `local-full`（显式 opt-in）；装配 profile 共 5 个（见 `builtins.ts` 的 `ASSEMBLY_PROFILES`），未知值失败关闭。
 

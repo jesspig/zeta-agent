@@ -27,8 +27,10 @@
     "@zeta-agent/security": "workspace:*"
   },
   "scripts": {
-    "build": "bun build ./src/index.ts --outdir dist --target bun",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun test --pass-with-no-tests"
+    "generate": "bun scripts/generate-models-dev.mjs",
+    "generate:models-dev": "bun scripts/generate-models-dev.mjs",
+    "build": "bun scripts/generate-models-dev.mjs && bun build ./src/index.ts --outdir dist --target bun",
+    "typecheck": "bun scripts/generate-models-dev.mjs && tsc --noEmit -p tsconfig.json",
+    "test": "bun scripts/generate-models-dev.mjs && bun test --pass-with-no-tests"
   }
 }

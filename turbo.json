@@ -1,14 +1,23 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "generate": {
+      "cache": false,
+      "outputs": ["src/providers/models-dev.generated.ts"]
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["generate", "^build"],
+      "cache": false,
       "outputs": ["dist/**"]
     },
     "typecheck": {
+      "dependsOn": ["generate"],
+      "cache": false,
       "outputs": []
     },
     "test": {
+      "dependsOn": ["generate"],
+      "cache": false,
       "outputs": []
     },
     "dev": {

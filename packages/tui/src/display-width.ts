@@ -70,11 +70,6 @@ export function truncateToWidth(text: string, maxWidth: number, ellipsis = "…"
   return `${takeWidth(text, Math.max(0, maxWidth - displayWidth(mark)))}${mark}`;
 }
 
-export function padToWidth(text: string, width: number): string {
-  const padding = Math.max(0, width - displayWidth(text));
-  return `${text}${" ".repeat(padding)}`;
-}
-
 interface StyledRunLike {
   readonly text: string;
 }

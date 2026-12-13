@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildSystemPalette,
   createDebouncedThemeReloader,
   generateOklchPalette,
   lightnessOf,
@@ -45,13 +44,6 @@ describe("T-05 主题增强", () => {
       ansi: ["#000000", "#cf222e", "#1a7f37", "#9a6700", "#0969da", "#8250df", "#1a7f8f", "#656d76"],
     });
     expect(lightnessOf(light.background)).toBeGreaterThan(lightnessOf(light.text));
-  });
-
-  test("明暗自动检测：背景亮度低于阈值判 dark，高于判 light", () => {
-    const dark = buildSystemPalette({ foreground: "#c9d1d9", background: "#0d1117", ansi: [] });
-    expect(dark.mode).toBe("dark");
-    const light = buildSystemPalette({ foreground: "#1f2328", background: "#ffffff", ansi: [] });
-    expect(light.mode).toBe("light");
   });
 
   test("主题文件 100ms 防抖热重载：默认 100ms，合并连续通知后单次触发", async () => {

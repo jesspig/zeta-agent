@@ -4,7 +4,7 @@
 // 上报确认、回读）无法事后机检，保留在 AGENTS.md 文本中。
 import { execFileSync } from "node:child_process";
 
-export const COMMIT_TYPES = Object.freeze([
+const COMMIT_TYPES = Object.freeze([
   "feat",
   "fix",
   "docs",
@@ -101,7 +101,7 @@ function git(args, root) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-export function collectGitConventionViolations(root = process.cwd()) {
+function collectGitConventionViolations(root = process.cwd()) {
   const violations = [];
   const notes = [];
   let branch = null;
