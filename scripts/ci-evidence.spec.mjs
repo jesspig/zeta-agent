@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CI_EVIDENCE_SCHEMA,
-  digestString,
   readCiEvidence,
+  sha256Hex,
   unverifiedCiEvidence,
   verifyCiEvidence,
 } from "./ci-evidence.mjs";
@@ -15,7 +15,7 @@ const HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 function fixture(root) {
   const bytes = Buffer.from("acceptance evidence fixture\n", "utf8");
   writeFileSync(join(root, "artifact.log"), bytes);
-  const digest = digestString(bytes);
+  const digest = `sha256:${sha256Hex(bytes)}`;
   return {
     schema: CI_EVIDENCE_SCHEMA,
     run: { id: 12345, headSha: HEAD, status: "completed", conclusion: "success" },
@@ -74,7 +74,7 @@ describe("T-01 CI 证据验真（纯函数，只读本地 JSON）", () => {
     const dir = mkdtempSync(join(tmpdir(), "zeta-ci-digest-"));
     try {
       const data = fixture(dir);
-      data.expectedDigests.acceptance = digestString(Buffer.from("tampered", "utf8"));
+      data.expectedDigests.acceptance = `sha256:${sha256Hex(Buffer.from("tampered", "utf8"))}`;
       const result = verifyCiEvidence(data, { baselineCommit: HEAD, root: dir });
       expect(result.result).toBe("fail");
       expect(result.reasonCodes).toContain("CI_ARTIFACT_DIGEST_MISMATCH:acceptance");

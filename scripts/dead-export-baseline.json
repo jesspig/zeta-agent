@@ -43,7 +43,6 @@
     "scripts/check-git-conventions.mjs#validateCommitMessage": "scripts/check-git-conventions.mjs",
     "scripts/check-grpc-wire.mjs#verifyGrpcWire": "scripts/check-grpc-wire.mjs",
     "scripts/ci-evidence.mjs#CI_EVIDENCE_SCHEMA": "scripts/ci-evidence.mjs",
-    "scripts/ci-evidence.mjs#digestString": "scripts/ci-evidence.mjs",
     "scripts/ci-evidence.mjs#readCiEvidence": "scripts/ci-evidence.mjs",
     "scripts/gate-lib.mjs#evidenceFileName": "scripts/gate-lib.mjs",
     "scripts/gate-lib.mjs#parseBunTestSummary": "scripts/gate-lib.mjs",
