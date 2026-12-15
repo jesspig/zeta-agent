@@ -1,0 +1,212 @@
+{
+  "schema": 1,
+  "corpusVersion": 1,
+  "note": "echo 档位冻结向量（v1）：期望输出只钉 stdout 帧与退出码；stderr 的模型配置通知行不入语料，错误向量只断言 stderr 片段；探针 configDigest 与 capability 因含上游目录/能力证据数据不入语料",
+  "vectors": [
+    {
+      "id": "print-basic",
+      "mode": "print",
+      "argv": [
+        "--headless",
+        "hello golden"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "user: hello golden",
+        "assistant: [echo] hello golden"
+      ],
+      "sha256": "0e5a418e58b3dcfec8088d19e717a4e18138c574a9652753c55a3b5af0e73c7b"
+    },
+    {
+      "id": "print-unicode",
+      "mode": "print",
+      "argv": [
+        "--headless",
+        "你好，金标准"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "user: 你好，金标准",
+        "assistant: [echo] 你好，金标准"
+      ],
+      "sha256": "8a3180302ef29c751c9a9d9742c12032a1b97983d94f4b40d5ed89f4711e7aaa"
+    },
+    {
+      "id": "print-empty",
+      "mode": "print",
+      "argv": [
+        "--headless",
+        ""
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "user: ",
+        "assistant: [echo] "
+      ],
+      "sha256": "ca81277c8590d07cbe3ca4b87c1be0b9d6ca64c15d43f6bb95186f96591a6217"
+    },
+    {
+      "id": "print-special",
+      "mode": "print",
+      "argv": [
+        "--headless",
+        "a+b=c? 100% & <ok>"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "user: a+b=c? 100% & <ok>",
+        "assistant: [echo] a+b=c? 100% & <ok>"
+      ],
+      "sha256": "74b06b387649a59191797d1c45d2244e95043a6bda61a7ff344c9f9e07f4842e"
+    },
+    {
+      "id": "json-basic",
+      "mode": "json",
+      "argv": [
+        "--json",
+        "hello golden"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"agent_start\"}",
+        "{\"type\":\"turn_start\"}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":\"hello golden\"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":\"hello golden\"}}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":\"\"}}",
+        "{\"type\":\"message_update\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] hello golden\"},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"[echo] hello golden\"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] hello golden\"}}",
+        "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] hello golden\"},\"toolResults\":[]}",
+        "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"user\",\"content\":\"hello golden\"},{\"role\":\"assistant\",\"content\":\"[echo] hello golden\"}]}"
+      ],
+      "sha256": "b24bc13ec9dd022e1d57e7aecacb521a120342e47c692dfc5a53e9f64114c6a5"
+    },
+    {
+      "id": "json-unicode",
+      "mode": "json",
+      "argv": [
+        "--json",
+        "你好，金标准"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"agent_start\"}",
+        "{\"type\":\"turn_start\"}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":\"你好，金标准\"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":\"你好，金标准\"}}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":\"\"}}",
+        "{\"type\":\"message_update\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] 你好，金标准\"},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"[echo] 你好，金标准\"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] 你好，金标准\"}}",
+        "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] 你好，金标准\"},\"toolResults\":[]}",
+        "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"user\",\"content\":\"你好，金标准\"},{\"role\":\"assistant\",\"content\":\"[echo] 你好，金标准\"}]}"
+      ],
+      "sha256": "e98a1f9dc313d8ab4d88b722f2bc385ff994066cc9480fafb4f384fa87547949"
+    },
+    {
+      "id": "json-empty",
+      "mode": "json",
+      "argv": [
+        "--json"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"agent_start\"}",
+        "{\"type\":\"turn_start\"}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":\"\"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":\"\"}}",
+        "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":\"\"}}",
+        "{\"type\":\"message_update\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] \"},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"[echo] \"}}",
+        "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] \"}}",
+        "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":\"[echo] \"},\"toolResults\":[]}",
+        "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"user\",\"content\":\"\"},{\"role\":\"assistant\",\"content\":\"[echo] \"}]}"
+      ],
+      "sha256": "22aafac1e2db29380492724df7c2eae3d7fb312a77fca3c2feab7dd2e06c8206"
+    },
+    {
+      "id": "rpc-readiness",
+      "mode": "rpc",
+      "argv": [
+        "--rpc",
+        "{\"type\":\"probe\",\"probe\":\"readiness\"}"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"probe.result\",\"probe\":\"readiness\",\"value\":true}"
+      ],
+      "sha256": "8558e0502dbab68505138b142ce3d0a3598ba96c66b6e8dc37de3d2f84b0f827"
+    },
+    {
+      "id": "rpc-liveness",
+      "mode": "rpc",
+      "argv": [
+        "--rpc",
+        "{\"type\":\"probe\",\"probe\":\"liveness\"}"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"probe.result\",\"probe\":\"liveness\",\"value\":true}"
+      ],
+      "sha256": "2a09c6de49ad98e0df2f694b8eea0395f0acfeff01bf5b0ba2bf9a4326686af4"
+    },
+    {
+      "id": "rpc-unknown-probe",
+      "mode": "rpc",
+      "argv": [
+        "--rpc",
+        "{\"type\":\"probe\",\"probe\":\"unknown\"}"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "{\"type\":\"probe.result\",\"probe\":\"unknown\",\"error\":\"UNKNOWN_PROBE\"}"
+      ],
+      "sha256": "897b1ca6eca72aeac2cf45860f70a98868791a43d725670cf38c5e97fbfb103a"
+    },
+    {
+      "id": "version",
+      "mode": "info",
+      "argv": [
+        "--version"
+      ],
+      "expectedExitCode": 0,
+      "expectedStdoutLines": [
+        "zeta 0.1.0"
+      ],
+      "sha256": "490505fc767640c854d50e48529d6fa5e8cfc6d6f92c34b91d10cbc49a56f645"
+    },
+    {
+      "id": "unknown-option",
+      "mode": "error",
+      "argv": [
+        "--bogus"
+      ],
+      "expectedExitCode": 2,
+      "expectedStdoutLines": [],
+      "expectedStderrIncludes": "UNKNOWN_OPTION: --bogus",
+      "sha256": "a88d287db11e86b7c9c58b4616da2507e889460db739bdf1aa27d25414f6eddd"
+    },
+    {
+      "id": "mutually-exclusive",
+      "mode": "error",
+      "argv": [
+        "--headless",
+        "--json",
+        "x"
+      ],
+      "expectedExitCode": 2,
+      "expectedStdoutLines": [],
+      "expectedStderrIncludes": "MUTUALLY_EXCLUSIVE_FLAGS",
+      "sha256": "cefba25adb44fcfcff8fc477229da6050ce6799da8e7eff0660fc22368c02e1e"
+    },
+    {
+      "id": "rpc-bad-json",
+      "mode": "error",
+      "argv": [
+        "--rpc",
+        "not-json"
+      ],
+      "expectedExitCode": 1,
+      "expectedStdoutLines": [],
+      "expectedStderrIncludes": "帧解析失败",
+      "sha256": "732c203bd6d1204688ad7cf26e69cd874ba5148d225465f6b6a821ff815a7431"
+    }
+  ]
+}

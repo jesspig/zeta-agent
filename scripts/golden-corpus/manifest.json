@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "corpusVersion": 1,
+  "corpusSha256": "3899d521ea322851c77a25cf928a61ce26102454e6b0fc542055a5a8d12bee2a",
+  "vectors": [
+    {
+      "id": "print-basic",
+      "sha256": "0e5a418e58b3dcfec8088d19e717a4e18138c574a9652753c55a3b5af0e73c7b"
+    },
+    {
+      "id": "print-unicode",
+      "sha256": "8a3180302ef29c751c9a9d9742c12032a1b97983d94f4b40d5ed89f4711e7aaa"
+    },
+    {
+      "id": "print-empty",
+      "sha256": "ca81277c8590d07cbe3ca4b87c1be0b9d6ca64c15d43f6bb95186f96591a6217"
+    },
+    {
+      "id": "print-special",
+      "sha256": "74b06b387649a59191797d1c45d2244e95043a6bda61a7ff344c9f9e07f4842e"
+    },
+    {
+      "id": "json-basic",
+      "sha256": "b24bc13ec9dd022e1d57e7aecacb521a120342e47c692dfc5a53e9f64114c6a5"
+    },
+    {
+      "id": "json-unicode",
+      "sha256": "e98a1f9dc313d8ab4d88b722f2bc385ff994066cc9480fafb4f384fa87547949"
+    },
+    {
+      "id": "json-empty",
+      "sha256": "22aafac1e2db29380492724df7c2eae3d7fb312a77fca3c2feab7dd2e06c8206"
+    },
+    {
+      "id": "rpc-readiness",
+      "sha256": "8558e0502dbab68505138b142ce3d0a3598ba96c66b6e8dc37de3d2f84b0f827"
+    },
+    {
+      "id": "rpc-liveness",
+      "sha256": "2a09c6de49ad98e0df2f694b8eea0395f0acfeff01bf5b0ba2bf9a4326686af4"
+    },
+    {
+      "id": "rpc-unknown-probe",
+      "sha256": "897b1ca6eca72aeac2cf45860f70a98868791a43d725670cf38c5e97fbfb103a"
+    },
+    {
+      "id": "version",
+      "sha256": "490505fc767640c854d50e48529d6fa5e8cfc6d6f92c34b91d10cbc49a56f645"
+    },
+    {
+      "id": "unknown-option",
+      "sha256": "a88d287db11e86b7c9c58b4616da2507e889460db739bdf1aa27d25414f6eddd"
+    },
+    {
+      "id": "mutually-exclusive",
+      "sha256": "cefba25adb44fcfcff8fc477229da6050ce6799da8e7eff0660fc22368c02e1e"
+    },
+    {
+      "id": "rpc-bad-json",
+      "sha256": "732c203bd6d1204688ad7cf26e69cd874ba5148d225465f6b6a821ff815a7431"
+    }
+  ]
+}
