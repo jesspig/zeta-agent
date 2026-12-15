@@ -104,3 +104,28 @@ jobs:
             reports/target-evidence.json
             reports/target-evidence.md
             reports/gates-platform.json
+
+  cpp-sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure C++ tests with sanitizers
+        run: cmake -S cpp/test-framework -B build/cpp-asan -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+      - name: Build C++ tests with sanitizers
+        run: cmake --build build/cpp-asan
+      - name: Run C++ tests with sanitizers
+        run: ctest --test-dir build/cpp-asan --output-on-failure
+
+  test-counts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install (all optional platform packages)
+        run: bun install --frozen-lockfile --os=* --cpu=*
+      - name: Build C++ tests for counting gate
+        run: cmake -S cpp/test-framework -B build/cpp-counts && cmake --build build/cpp-counts
+      - name: Test count gate
+        run: bun scripts/check-test-counts.mjs --cpp-binary build/cpp-counts/zeta-cpp-tests
