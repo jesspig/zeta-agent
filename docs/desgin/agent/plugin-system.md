@@ -37,13 +37,15 @@
 
 插件按"万物皆插件"的三类划分：
 
-| 类别 | 插件 | 对应机制 | 可交换性 |
+| 类别 | 对应机制 | 可交换性 |
 | --- | --- | --- | --- |
-| **工具插件** | `builtin:read/bash/edit/write`, `codemode`, `tool-search`, `mcp__*`, 用户工具 | `registerTool` + builtin extensions | ✅ 唯一 id + 逆删除 |
-| **服务插件** | `model:broker`, `session:store`, `skills:registry`, `prompts:registry`, `themes:registry`, `memory` | `registerProvider` / resource loader / 持久化文档 | ✅ 注册表 compose |
-| **策略插件** | `permissions`, `trust`, `compaction`, `prompt-sections`, `tool-hooks` | `beforeToolCall`/`afterToolCall`、`session_before_compact` | ❌ 显式顺序 |
-| **模式插件** | `mode:interactive`, `mode:print`, `mode:json`, `mode:rpc` | `AppMode` 联合类型 + if/else | ❌ 互斥，运行时选一 |
-| **UI 插件** | TUI 组件/widget/footer/header 贡献 | `ExtensionUIContext` / `setWidget` | ✅ 槽位 |
+| **工具插件** | `registerTool` + builtin extensions | ✅ 唯一 id + 逆删除 |
+| **服务插件** | `registerProvider` / resource loader / 持久化文档 | ✅ 注册表 compose |
+| **策略插件** | `beforeToolCall`/`afterToolCall`、`session_before_compact` | ❌ 显式顺序 |
+| **模式插件** | `AppMode` 联合类型 + if/else | ❌ 互斥，运行时选一 |
+| **UI 插件** | `ExtensionUIContext` / `setWidget` | ✅ 槽位 |
+
+具体插件 id 清单与各 profile 的装配结果不在此复制：以 `packages/agent/src/assembly/builtins.ts`（`BUILTIN_PLUGINS`）与 [capability-matrix 机器块](../delivery/capability-matrix.md) 为准（由 `scripts/check-capability-matrix.mjs` 编码）。
 
 每个插件都是一个 `AgentPlugin`（[agent-framework §4 AgentPlugin 管线](../agent-framework/runtime.md#4-agentplugin-管线)）+ 可选的 fiber component（需要热重载/生命周期时）。
 

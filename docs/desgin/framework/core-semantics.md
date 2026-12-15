@@ -16,87 +16,23 @@
 
 ### 3.1 键与 coeffect 声明
 
-```ts
-export interface CoeffectKey<T> {
-  readonly namespace: string;
-  readonly name: string;
-  readonly symbol: symbol;          // 运行时唯一身份
-  readonly operations?: OperationSet<T>; // 键上公开的操作（用于观察等价 ≃k）
-  readonly commutative?: boolean;   // 同键操作可交换的见证（由 provider 保证）
-}
-export const defineKey = <T>(namespace: string, name: string, opts?: KeyOptions<T>): CoeffectKey<T>;
-// 例：export const ToolsKey = defineKey<ToolRegistry>("@zeta-agent/tools", "registry", { commutative: true });
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 `namespace + name` 防止 key collision（[framework-model §6.2](../architecture/framework-model.md)）；`operations` 是键上公开的操作集合，`commutative` 是可交换见证——**声明为 true 是 provider 的义务**，运行时不校验。
 
 ### 3.2 组件与 fiber
 
-```ts
-export interface Component<P = unknown, D extends CoeffectKey<any>[] = any, R extends CoeffectKey<any>[] = any> {
-  readonly name: string;
-  readonly version?: string;
-  readonly inject: D;               // 需要的键（规格 d）
-  readonly provide: R;              // 可提供的键（p）
-  apply(ctx: FiberContext, config: P): Effect | Promise<Effect>;  // Effect 为 §4.1 定义的 4 形态联合
-  accepts?: Record<string, (value: unknown) => unknown>; // 按字符串版本映射 value 的变换
-}
-
-// 6 态生命周期
-export type LifecycleState =
-  | { kind: "PENDING" }                                 // 依赖未齐备或已卸载
-  | { kind: "DISPOSED" }                                // 独立终态
-  | { kind: "FAILED"; error: unknown }                  // 失败并携带错误
-  | { kind: "LOADING"; iter: EffectIterator; dispose: Disposer; committed: View }
-  | { kind: "ACTIVE"; dispose: Disposer; committed: View }
-  | { kind: "UNLOADING"; dispose: Disposer; committed: View };
-
-export interface Fiber<P = unknown> {
-  readonly uid: FiberId;                 // 原子名，新鲜不复用
-  readonly component: Component<P>;
-  readonly parent: Fiber | null;
-  readonly ctx: FiberContext;            // derived realization：子上下文
-  state: LifecycleState;
-  target: View | null;                   // ⊥ 用 null 表示
-  inertia: TaskHandle | null;            // 在途转换
-  children: Set<FiberId>;
-}
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 `View = Map<CoeffectKey<any>, Impl>`：记录每个声明键由哪个服务实现提供；`Impl` 携带三层信息：
 
-```ts
-interface Impl {
-  uid: FiberId;            // provider uid（存 uid 不存值）
-  value: unknown;          // 绑定的值
-  check?(): boolean;       // 动态能力判定（读取时调用，impl.check()）
-  dependents: Set<FiberId>;// 依赖此服务的 fiber（guard 撤回机制的载体）
-  isolate: symbol;         // 所属 realm
-}
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 `check()` 让能力可动态失效（权限撤销时 provider 可让 check 返回 false）；`dependents` 是 provider 撤回延迟到消费者去活的真实机制（[framework-model §6.1b 运行状态写入权表](../architecture/framework-model.md) 的运行时载体）。
 
 ### 3.3 Context
 
-```ts
-export interface Context {
-  readonly fiber: Fiber;
-  readonly registry: Registry;
-  readonly [@@store]: Map<symbol, unknown>;      // σ，symbol 键 = realm
-  readonly [@@isolate]: Map<CoeffectKey<any>, symbol>; // ρ
-  readonly [@@intercept]: Map<CoeffectKey<any>, Metadata>; // ι
-  readonly dispose: Disposer;                    // 累积器（本层）
-  effect(callback: EffectCallback): Disposer;    // 唯一变更入口
-  use<P>(component: Component<P>, config: P): Fiber;
-  get<T>(key: CoeffectKey<T>): T;                // σ(ρ(k))，不失败则返回值
-  set<T>(key: CoeffectKey<T>, value: T): Disposer; // 受跟踪的 set
-  isolate<T>(key: CoeffectKey<T>, realm?: symbol): FiberContext; // derived
-  intercept<T>(key: CoeffectKey<T>, metadata: Metadata): FiberContext; // derived
-  provide<T>(key: CoeffectKey<T>, value: T): Disposer; // ctx.set 的语义化别名
-  [key: symbol]: unknown;                        // Proxy 属性访问（按 committed view 解析）
-}
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 `ctx[key]` 解析算法（算法 6）：沿 fiber 链向上，找到第一个 committed view 绑定该键的 fiber → 返回；遇到声明但未提交的 fiber → 抛 `INACTIVE_ACCESS`；到根仍未声明 → 抛 `UNDECLARED_ACCESS`。`ctx.get(key)` 是不失败的 store 查询；`ctx[key]` 强制规格检查。
 
@@ -105,18 +41,7 @@ export interface Context {
 
 ### 4.1 类型
 
-```ts
-export type Disposer<T = void> = () => T | Promise<T>;
-export type EffectIterator = AsyncIterable<Disposer>;   // 等价于 AsyncIterable<Disposer>
-// 4 种形态
-export type Effect =
-  | Disposer                                      // 同步 disposer
-  | Iterable<Disposer>                            // 同步 iterable
-  | Promise<Disposer>                             // Promise<disposer>
-  | AsyncIterable<Disposer>;                      // 异步 iterable（我们主要用 AsyncGenerator）
-export type EffectCallback = (ctx: FiberContext) => Effect;
-export const composeDispose = (...ds: Disposer[]): Disposer;  // effect 内前插组合 ⇒ LIFO
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 > **撤销契约**：`Effect` 接受这 4 种形态。撤销有**两层语义**——单个 effect 内严格 LIFO 串行；fiber 卸载多个顶层 effect 时是 `Promise.all(disposables.reverse())`，**逆序启动、并发执行**，一个 teardown 不等待另一个。有依赖顺序的清理交给 effect iterator 或 service（`Impl.dependents`）。`composeDispose` 保证 effect 内 LIFO，fiber 级并发语义如上。
 
