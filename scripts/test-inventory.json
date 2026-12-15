@@ -2,9 +2,9 @@
   "schema": 1,
   "baselineCommitNote": "本表由 scripts/test-inventory.mjs 在当前检出上复算生成；基线下限见 scripts/test-baseline.json，类别配置见 quality-gates.config.json",
   "totals": {
-    "files": 429,
-    "testCases": 2168,
-    "assertions": 7755,
+    "files": 430,
+    "testCases": 2172,
+    "assertions": 7767,
     "skipped": 0,
     "authenticity": {
       "publicApiImports": 110,
@@ -61,9 +61,9 @@
     },
     {
       "key": "scripts",
-      "files": 14,
-      "testCases": 112,
-      "assertions": 352
+      "files": 15,
+      "testCases": 116,
+      "assertions": 364
     }
   ],
   "byCategory": [
@@ -117,9 +117,9 @@
     },
     {
       "key": "unit",
-      "files": 395,
-      "testCases": 1993,
-      "assertions": 7080
+      "files": 396,
+      "testCases": 1997,
+      "assertions": 7092
     }
   ],
   "configCategoryCount": 9,
@@ -129,7 +129,7 @@
       "id": "DC-01",
       "item": "测试文件数",
       "planClaim": "约 420 个测试文件",
-      "actual": "429 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
+      "actual": "430 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
     },
     {
       "id": "DC-02",
@@ -159,13 +159,6 @@
       "title": "无模糊测试文件",
       "detail": "按路径 token fuzz 检索为 0，JSON/清单/流解析面无模糊目标与种子语料。",
       "ownerTask": "T-05",
-      "evidencePaths": []
-    },
-    {
-      "id": "BL-03",
-      "title": "无金标准语料文件",
-      "detail": "按路径 token golden/corpus 检索为 0，冻结向量与哈希清单尚不存在。",
-      "ownerTask": "T-02",
       "evidencePaths": []
     },
     {
@@ -8237,6 +8230,25 @@
       "hasRealAsync": false,
       "hasParallel": false,
       "hasFaultInjection": true,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
+      "path": "scripts/lib/golden-corpus.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 4,
+      "assertions": 12,
+      "hasPublicApi": false,
+      "hasRealAsync": false,
+      "hasParallel": false,
+      "hasFaultInjection": false,
       "mockOnly": false,
       "fakeTimer": false,
       "emptyAssertion": false,
