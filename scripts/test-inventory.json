@@ -2,15 +2,15 @@
   "schema": 1,
   "baselineCommitNote": "本表由 scripts/test-inventory.mjs 在当前检出上复算生成；基线下限见 scripts/test-baseline.json，类别配置见 quality-gates.config.json",
   "totals": {
-    "files": 430,
-    "testCases": 2172,
-    "assertions": 7767,
+    "files": 436,
+    "testCases": 2213,
+    "assertions": 7995,
     "skipped": 0,
     "authenticity": {
-      "publicApiImports": 110,
-      "realAsyncFiles": 279,
-      "parallelFiles": 33,
-      "faultInjectionFiles": 63,
+      "publicApiImports": 112,
+      "realAsyncFiles": 283,
+      "parallelFiles": 35,
+      "faultInjectionFiles": 64,
       "mockOnlyFiles": 0,
       "fakeTimerFiles": 1,
       "emptyAssertionFiles": 0
@@ -25,9 +25,9 @@
     },
     {
       "key": "packages/agent",
-      "files": 101,
-      "testCases": 472,
-      "assertions": 1945
+      "files": 102,
+      "testCases": 480,
+      "assertions": 2007
     },
     {
       "key": "packages/agent-framework",
@@ -49,9 +49,9 @@
     },
     {
       "key": "packages/framework",
-      "files": 16,
-      "testCases": 88,
-      "assertions": 407
+      "files": 17,
+      "testCases": 96,
+      "assertions": 489
     },
     {
       "key": "packages/tui",
@@ -61,9 +61,9 @@
     },
     {
       "key": "scripts",
-      "files": 15,
-      "testCases": 116,
-      "assertions": 364
+      "files": 19,
+      "testCases": 141,
+      "assertions": 448
     }
   ],
   "byCategory": [
@@ -99,9 +99,9 @@
     },
     {
       "key": "property",
-      "files": 1,
-      "testCases": 3,
-      "assertions": 12
+      "files": 4,
+      "testCases": 19,
+      "assertions": 60
     },
     {
       "key": "pty",
@@ -117,9 +117,9 @@
     },
     {
       "key": "unit",
-      "files": 396,
-      "testCases": 1997,
-      "assertions": 7092
+      "files": 399,
+      "testCases": 2022,
+      "assertions": 7272
     }
   ],
   "configCategoryCount": 9,
@@ -129,7 +129,7 @@
       "id": "DC-01",
       "item": "测试文件数",
       "planClaim": "约 420 个测试文件",
-      "actual": "430 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
+      "actual": "436 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
     },
     {
       "id": "DC-02",
@@ -148,18 +148,14 @@
     {
       "id": "BL-01",
       "title": "性质测试覆盖薄弱",
-      "detail": "property 类别仅 1 个文件，低于盘点阈值 5，未见输入空间无锁。",
+      "detail": "property 类别仅 4 个文件，低于盘点阈值 5，未见输入空间无锁。",
       "ownerTask": "T-04",
       "evidencePaths": [
-        "scripts/property/quality-gates.property.spec.ts"
+        "scripts/property/key-naming.property.spec.ts",
+        "scripts/property/quality-gates.property.spec.ts",
+        "scripts/property/reject-ignore.property.spec.ts",
+        "scripts/property/rpc-roundtrip.property.spec.ts"
       ]
-    },
-    {
-      "id": "BL-02",
-      "title": "无模糊测试文件",
-      "detail": "按路径 token fuzz 检索为 0，JSON/清单/流解析面无模糊目标与种子语料。",
-      "ownerTask": "T-05",
-      "evidencePaths": []
     },
     {
       "id": "BL-04",
@@ -2859,6 +2855,25 @@
       "skipped": 0
     },
     {
+      "path": "packages/agent/src/scenario-transactions.spec.ts",
+      "domain": "packages/agent",
+      "subDomain": "packages/agent",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 8,
+      "assertions": 62,
+      "hasPublicApi": true,
+      "hasRealAsync": true,
+      "hasParallel": true,
+      "hasFaultInjection": true,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
       "path": "packages/agent/src/session/jsonl.store.spec.ts",
       "domain": "packages/agent",
       "subDomain": "packages/agent",
@@ -4635,6 +4650,25 @@
       "categorySource": "heuristic",
       "testCases": 6,
       "assertions": 24,
+      "hasPublicApi": true,
+      "hasRealAsync": true,
+      "hasParallel": true,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
+      "path": "packages/framework/src/lifecycle-scenarios.spec.ts",
+      "domain": "packages/framework",
+      "subDomain": "packages/framework",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 8,
+      "assertions": 82,
       "hasPublicApi": true,
       "hasRealAsync": true,
       "hasParallel": true,
@@ -8236,6 +8270,25 @@
       "skipped": 0
     },
     {
+      "path": "scripts/lib/fuzz-targets.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 9,
+      "assertions": 36,
+      "hasPublicApi": false,
+      "hasRealAsync": true,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
       "path": "scripts/lib/golden-corpus.spec.ts",
       "domain": "scripts",
       "subDomain": "scripts",
@@ -8293,6 +8346,25 @@
       "skipped": 0
     },
     {
+      "path": "scripts/property/key-naming.property.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "property"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 4,
+      "assertions": 10,
+      "hasPublicApi": false,
+      "hasRealAsync": false,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
       "path": "scripts/property/quality-gates.property.spec.ts",
       "domain": "scripts",
       "subDomain": "scripts",
@@ -8302,6 +8374,44 @@
       "categorySource": "config",
       "testCases": 3,
       "assertions": 12,
+      "hasPublicApi": false,
+      "hasRealAsync": false,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
+      "path": "scripts/property/reject-ignore.property.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "property"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 9,
+      "assertions": 28,
+      "hasPublicApi": false,
+      "hasRealAsync": true,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
+      "path": "scripts/property/rpc-roundtrip.property.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "property"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 3,
+      "assertions": 10,
       "hasPublicApi": false,
       "hasRealAsync": false,
       "hasParallel": false,
