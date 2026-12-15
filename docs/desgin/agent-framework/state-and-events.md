@@ -87,18 +87,7 @@
 
 ## 15 设计契约对照
 
-| 设计面 | 契约 | 关联文档 |
-| --- | --- | --- |
-| 事件 / 状态 / 工具类型 | 10 种事件；状态归约先于 listener；工具结果按源码顺序落盘 | §13 不变量 |
-| runLoop 顺序 | 11 步固定顺序与装配/调度模型分离 | runtime.md §5 |
-| 插件逆注册 | 注册返回 disposer，按 LIFO 撤销 | [framework §4](../framework/core-semantics.md#4-核心原语-ctxeffect) |
-| 顺序敏感声明 | `priority` + `before` 拓扑排序，成环隔离为 FAILED | tools-and-policies.md §7 |
-| 模型 broker | 稳定 `StreamFn` 入口，后端切换不重载工具/agent | §12 |
-| 权限/intercept | 单调 guard，只能收紧；拦截可热更新 | [security.md](../agent/security.md) |
-| 会话插件 | 持久化由插件层提供 | [plugin-system.md](../agent/plugin-system.md) |
-| UI 事件消费 | AgentEvent 订阅与帧快照 | [tui.md](../agent/tui.md) |
-
-**返回索引**：[总索引](../README.md)
+各设计面的契约规范出处：事件/状态不变量见 §13，runLoop 顺序见 [runtime §5](./runtime.md)，插件逆注册见 [framework core-semantics §4](../framework/core-semantics.md#4-核心原语-ctxeffect)，顺序敏感声明见 [tools-and-policies §7](./tools-and-policies.md#7-顺序敏感部分中间件与提示词)，模型 broker 见 §12，权限见 [security.md](../agent/security.md)，会话插件见 [plugin-system.md](../agent/plugin-system.md)，UI 事件消费见 [tui.md](../agent/tui.md)。对照表不在此复制（曾与正文重复，已删除）。
 
 
 ## UML 视图

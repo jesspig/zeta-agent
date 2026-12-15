@@ -56,16 +56,7 @@ interface TrustBoundary {
 
 执行后端契约：
 
-```ts
-interface ExecutionBackend {
-  name: string;
-  capabilities(): LayerState[];           // active|degraded|unsupported|disabled
-  run(cmd: Command, opts: RunOptions): Handle;
-  createSession?(opts: SessionOptions): Session;  // bubblewrap per-exec
-  dispose(): Disposer;
-}
-ctx.set(executionBackendKey, backend);     // coeffect 注入，应用只依赖 facade
-```
+> 类型定义不在此复制，见 `packages/components/security/src/backend.types.ts`（契约以该文件为准）。
 
 宿主可注入的执行后端包括：`inproc-vm`（QuickJS/WASM）、`bwrap-session`（每工具调用一个 disposable session，`workspace.mode:'overlay'`、`env_passthrough.mode:'deny'`、`shareNet:false`）、`container`、`microvm/remote`（gRPC）。session 句柄与 `ctx.effect` 绑定，工具卸载时逆撤销。**核心不内置这些后端，也不提供系统级隔离**；执行隔离由宿主注入。
 
@@ -107,12 +98,7 @@ ctx.set(secretsKey, broker);   // 唯一写入者
 
 **采样日志不是审计轨迹**：agent 自身日志可被 prompt injection 篡改或采样丢弃；审计轨迹必须进程外、只读、带完整性标记：
 
-```ts
-interface AuditSink {
-  append(rec: {ts; actor; tenant; pluginId; toolName; argsDigest; decision; resultDigest; causalId}): void;
-  finalized(rev): 'complete'|'complete-with-drops'|'incomplete';
-}
-```
+> 类型定义不在此复制，见 `packages/components/security/src/audit.ts`（契约以该文件为准）。
 
 - 只追加、可签名；自演化晋升/withhold 副作用必写；
 - 与 operational log 分离；凭证值/域名不进 label；
@@ -121,10 +107,7 @@ interface AuditSink {
 
 ## 7 多租户：identity 与 realm
 
-```ts
-interface Principal { userId: string; spaceId: string; realm: symbol }
-// 启动时 ctx.isolate(ToolsKey, realmFor(spaceId))，所有 per-tenant 资源经 realm 解析
-```
+> 类型定义不在此复制，见 `packages/components/capabilities/src/principal.ts`（契约以该文件为准）。
 
 - **避免进程级全局单例与手工空间校验**：per-tenant 资源一律经 realm 解析，不依赖分散的手动检查；
 - **事件级过滤**：cordis `Context.filter` + 我们的 `Scoped<T>` 实现跨租户事件路由；

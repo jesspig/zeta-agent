@@ -30,17 +30,7 @@
 
 日志消息契约：`fiber: WeakRef<Fiber>` 提供**插件级归因**；`runId` 懒生成 8 位 UUID（不依赖全局随机）。系统合并两者：
 
-```ts
-interface LogMessage {
-  sn: number; ts: number;
-  level: 'error'|'warn'|'info'|'debug';
-  name: string;              // hyphenate(fiber.name)，可 ctx.intercept('logger',{name,level}) 覆盖
-  runId: string;             // 跨进程因果 ID（懒生成，如 crypto.randomUUID().slice(0,8)）
-  tenantRealm?: symbol;      // 多租户归因（[security.md §多租户](../agent/security.md)）
-  fiber?: WeakRef<Fiber>;    // 插件/component 归因
-  args: unknown[];
-}
-```
+> 类型定义不在此复制，见 `packages/components/observability/src/index.ts`（契约以该文件为准）。
 
 - **Formatter**：`timestamp level run <flattened k=v>`，`flatten(WeakSet)` 防循环引用，含空白/引号的值 `JSON.stringify`；
 - **文件 sink**：就地压缩而非轮转（多进程同 fd + O_APPEND，rename 会甩到已 unlink 的 inode），`mkdir` 原子锁 + stale 清理；
@@ -50,11 +40,7 @@ interface LogMessage {
 
 **契约**：`getEffects(): EffectMeta[]` 返回带 label 的 effect 树（`{label, children}`），fiber 本身有 parent 关系——effect 元树即 span 树；`ctx.effect(cb, label)` 注册时自动建 span，无需另建一套。
 
-```ts
-interface EffectMeta { label: string; children: EffectMeta[] }
-// ctx.effect(cb, label) 注册时自动建 span
-// span 属性：plugin.id / fiber.uid / gen_ai.tool.name / tenant.realm
-```
+> 类型定义不在此复制，见 `packages/components/cordis/src/types.ts`（契约以该文件为准）。
 
 OTLP 适配器：
 - `resource()`：`service.name`、`deployment.environment.name=channel`、`client.run`、`service.instance.id`；
@@ -72,15 +58,7 @@ OTLP 适配器：
 
 **非马尔可夫检索 seam**：
 
-```ts
-interface ExperienceStore {
-  query(opts: { candidate?: string; kind: 'code'|'score'|'trace'; regex?: string }): AsyncIterable<Evidence>;
-  frontier(metric: string): Candidate[];        // Pareto 前沿
-  diff(a: string, b: string): { code: string; result: string };
-}
-// 可选查询 CLI：列 frontier / top-k / 两轮 diff（regex 友好，供 proposer 用 grep/cat 检索）
-ctx.set(experienceKey, store);   // 旁路服务，不进 Σ
-```
+> 类型定义不在此复制，见 `packages/agent/src/tenant/experience-types.ts`（契约以该文件为准）。
 
 系统提供**任意历史候选的非马尔可夫检索**能力。评分依赖真实 search-set 评估，不使用冻结重放替代。
 

@@ -38,8 +38,8 @@ TUI 依赖的公开 API 契约事实基础（版本以根 `package.json` 为准�
 
 | 事实 | 说明 |
 | --- | --- |
-| `@opentui/solid` 0.9.9 | `solid-js` peer `^1.9.12`，建议 ≥1.9.16（Seroval 安全公告） |
-| `@opentui/keymap` 0.9.9 | 分层键位库；业务模块只经 `keymap-seam.ts` 接入，不直接 import |
+| `@opentui/solid`（版本以根 `package.json` 为准） | `solid-js` peer 约束见该包清单，安全基线建议 ≥1.9.16（Seroval 安全公告，见 engineering §3.4） |
+| `@opentui/keymap` | 分层键位库；业务模块只经 `keymap-seam.ts` 接入，不直接 import |
 | 安装/配置 | `bun install solid-js@^1.9 @opentui/solid`；`tsconfig`: `jsx:"preserve"`, `jsxImportSource:"@opentui/solid"`；`bunfig.toml`: `preload=["@opentui/solid/preload"]` |
 | 入口 | `await render(() => <App />)`；`render` 不返回 disposer，渲染器销毁负责 dispose Solid root |
 | Hooks | `useRenderer()`, `useKeyboard(handler, {release?})`, `onResize`, `onFocus/onBlur`, `useTerminalDimensions()`, `usePaste`, `useSelectionHandler`, `useTimeline()` |

@@ -155,24 +155,15 @@ flowchart TB
 
 > 组织形态：facade 包 + 内部组件子包 + 分组目录；分组目录规避 Turborepo 的嵌套包限制。
 
-**通用框架组件（`packages/components/*`，实际 6 个组件子包，另有聚合包 `@zeta-agent/components`）**：
-
-| 包 | 职责 | 依赖的其他组件 |
-| --- | --- | --- |
-| `@zeta-agent/cordis` | effect/coeffect/fiber、context、target/committed、guard | 无（最底层） |
-| `@zeta-agent/events` | emit/parallel/serial/bail/waterfall、声明合并静态约束 | cordis（listener 注册=effect） |
-| `@zeta-agent/capabilities` | 能力登记/范围路由/单一写入者断言（原 scope/seam/registry/health 职责并入） | cordis |
-| `@zeta-agent/observability` | effect 元树→span、脱敏、HealthBoard | cordis、capabilities |
-| `@zeta-agent/security` | 能力探测、隔离/seccomp、egress 默认拒绝 | cordis、capabilities |
-| `@zeta-agent/process` | SandboxExecutor 六方法契约、三平台隔离适配器、ProcessLauncher 兼容面 | cordis、capabilities、security |
+**通用框架组件（`packages/components/*`，另有聚合包 `@zeta-agent/components`）**：子包清单（包名与相互依赖边）不在此复制，以各子包 `package.json` 为准（由 check-agent-conventions 与 guard-architecture 编码）；下方依赖图仅示意，精确边以清单为准。一句职责：`cordis`=effect/coeffect/fiber 语义底座；`events`=事件发射与分发模式；`capabilities`=能力登记与范围路由；`observability`=effect 元树与健康；`security`=能力探测与隔离策略；`process`=子进程与沙箱执行。
 
 > `loader`（profile/bundle/patch 分层、entry 对账、热替换）不再是独立组件包，语义收敛在 `@zeta-agent/framework` 的 `./loader` 子路径。
 
 > **组件边界**：`@zeta-agent/scope`/`seam`/`registry`/`health`/`hmr` 的职责并入 `capabilities`/`loader`/`observability`；`@zeta-agent/framework/objects` 提供 contract/document/store/link/delta 的进程内最小集，以及 host/facet/Reference、admission、SQLite/WAL + group commit + outbox、IPC(worker_threads)/WS(loopback)、jobs/derive/rollout，默认 realm 不装配。聚合包 `@zeta-agent/components` 汇总上述组件；`@zeta-agent/deploy` 是部署/daemon/remote 独立包（`packages/deploy`），依赖两个框架 facade + security/process。
 
-**工程配置锁定**：根 `package.json` 的 `name=zeta-agent-workspace`、`bin.zeta=./apps/zeta-cli/src/index.ts`、`packageManager=bun@1.4.5` + `devEngines.runtime={name:bun,version:1.4.5,onFail:error}` + `engines.bun>=1.4.5` 锁定运行时；setup-bun 动作读取同一版本。
+**工程配置锁定**：见根 `package.json`（运行时版本与 bin 指向由 check-agent-conventions 编码）；setup-bun 动作读取同一版本。
 
-**Turbo 任务图**：根 `turbo.json` 的 `tasks.build.dependsOn=["^build"]` + `outputs=["dist/**"]`，`typecheck/test.outputs=[]`，`dev.cache=false,persistent=true`；性能预算由 `scripts/gate-performance.mjs` 在脚本层执行（非 turbo 任务），与 `bun run gates` 汇合。
+**Turbo 任务图**：见根 `turbo.json`；性能预算由 `scripts/gate-performance.mjs` 在脚本层执行（非 turbo 任务），与 `bun run gates` 汇合。
 
 **Agent 框架（聚合包 `@zeta-agent/agent-framework`）**：
 

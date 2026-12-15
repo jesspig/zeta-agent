@@ -16,19 +16,7 @@
 
 > **Entry 字段契约**：`id` 为稳定对账键；`name` 为模块说明符；`config` 为绑定进 `apply` 的载荷（group 的 `config` 即子 entry 列表，id 用 `:` 分层）；`isolate` 是按服务的 `Dict<true|string>`；`disabled` 支持 `JsExpr`。
 
-```ts
-export interface Entry {
-  readonly id: string;                            // 对账键，稳定；group 子项用 ':' 分层
-  readonly name: string;                          // 模块说明符
-  readonly config?: unknown;                      // 绑定进 apply 的载荷；group 的 config 即子 entry 列表
-  readonly isolate?: Record<string, true | string>; // 按服务名：true=局部 realm，string=全局 realm label
-  readonly intercept?: Record<string, unknown>;   // 按服务的拦截元数据
-  readonly inject?: Inject;                       // 依赖声明（数组或对象）
-  readonly disabled?: boolean | { __jsExpr: string }; // administratively off / JS 表达式
-  readonly group?: boolean | null;                // true=group，config 为子 entry 列表
-  readonly volatile?: boolean;                    // volatile 变更走 reflect.notify 不 remount
-}
-```
+> 类型定义不在此复制，见 `packages/framework/src/loader/index.ts`（契约以该文件为准）。
 
 entry ↔ fiber 双向绑定：字段变化 → 调整 fiber；组件自行改配置/禁用自己 → 回写 entry（loader 监听判别 7 种情形，排除 loader 主动移除/父卸载/tree 销毁）。
 
@@ -106,17 +94,7 @@ HMR 由 loader 组件提供，权威实现位于 `framework/src/loader/hmr.ts`�
 
 插件间**只通过契约与注册表交流**。
 
-```ts
-export function defineRegistry<C, V>(name: string, opts: { version: number; compose: (table: Table<C,V>, report) => V }): Registry<C,V>;
-
-interface FacetHost {
-  serve<C>(key: CoeffectKey<C>, provider: Provider<C>): void; // 唯一 provider
-  references<C>(key: CoeffectKey<C>): Watchable<View<C>>;     // 只读活引用
-}
-interface FacetSelf {
-  contribute<C>(registry: Registry<C, unknown>, value: Contribution<C>): void;
-}
-```
+> 类型定义不在此复制，见 `packages/framework/src/context-registry.ts`（契约以该文件为准）。
 
 规则：
 
