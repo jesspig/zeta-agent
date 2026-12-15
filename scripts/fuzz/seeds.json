@@ -1,0 +1,310 @@
+{
+  "rpcFrame": [
+    {
+      "id": "rpc-valid-request",
+      "expect": "success",
+      "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompt\",\"params\":{\"text\":\"hi\"}}"
+    },
+    {
+      "id": "rpc-valid-result",
+      "expect": "success",
+      "input": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}"
+    },
+    {
+      "id": "rpc-empty-object",
+      "expect": "success",
+      "input": "{}"
+    },
+    {
+      "id": "rpc-nested",
+      "expect": "success",
+      "input": "{\"nested\":{\"arr\":[1,2,{\"x\":null}]},\"flag\":false}"
+    },
+    {
+      "id": "rpc-unicode",
+      "expect": "success",
+      "input": "{\"unicode\":\"héllo 🌟\",\"empty\":\"\"}"
+    },
+    {
+      "id": "rpc-whitespace-padded",
+      "expect": "success",
+      "input": "  {\"spaced\":true}  "
+    },
+    {
+      "id": "rpc-not-json",
+      "expect": "declared-error",
+      "input": "not-json"
+    },
+    {
+      "id": "rpc-empty-string",
+      "expect": "declared-error",
+      "input": ""
+    },
+    {
+      "id": "rpc-null",
+      "expect": "declared-error",
+      "input": "null"
+    },
+    {
+      "id": "rpc-array",
+      "expect": "declared-error",
+      "input": "[1,2,3]"
+    },
+    {
+      "id": "rpc-number",
+      "expect": "declared-error",
+      "input": "42"
+    },
+    {
+      "id": "rpc-string",
+      "expect": "declared-error",
+      "input": "\"text\""
+    },
+    {
+      "id": "rpc-truncated",
+      "expect": "declared-error",
+      "input": "{\"id\":1,"
+    },
+    {
+      "id": "rpc-trailing-garbage",
+      "expect": "declared-error",
+      "input": "{\"id\":1} trailing"
+    }
+  ],
+  "sbomLockfile": [
+    {
+      "id": "sbom-empty-packages",
+      "expect": "success",
+      "input": "{\"lockfileVersion\":1,\"packages\":{}}"
+    },
+    {
+      "id": "sbom-one-package",
+      "expect": "success",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"alpha\":[\"alpha@1.0.0\",\"\",{},\"sha512-placeholder-alpha\"]}}"
+    },
+    {
+      "id": "sbom-scoped-package",
+      "expect": "success",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"@scope/pkg\":[\"@scope/pkg@1.2.3\",\"\",{},\"sha512-placeholder-scope\"]}}"
+    },
+    {
+      "id": "sbom-workspace-skipped",
+      "expect": "success",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"local-pkg\":[\"local-pkg@workspace:packages/local\",\"\",{}]}}",
+      "note": "workspace 规格在校验完整性前跳过，无完整性字段亦成功"
+    },
+    {
+      "id": "sbom-comment-trailing-comma",
+      "expect": "success",
+      "input": "{\n// comment line\n\"lockfileVersion\": 2,\n\"packages\": {\"beta\": [\"beta@2.0.0\", \"\", {}, \"sha512-placeholder-beta\",],},\n}"
+    },
+    {
+      "id": "sbom-version-peer-paren",
+      "expect": "success",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"gamma\":[\"gamma@3.1.0(peer)\",\"\",{},\"sha512-placeholder-gamma\"]}}"
+    },
+    {
+      "id": "sbom-not-json",
+      "expect": "declared-error",
+      "input": "not json"
+    },
+    {
+      "id": "sbom-empty-string",
+      "expect": "declared-error",
+      "input": ""
+    },
+    {
+      "id": "sbom-null",
+      "expect": "declared-error",
+      "input": "null"
+    },
+    {
+      "id": "sbom-array",
+      "expect": "declared-error",
+      "input": "[]"
+    },
+    {
+      "id": "sbom-missing-lockfile-version",
+      "expect": "declared-error",
+      "input": "{\"packages\":{}}"
+    },
+    {
+      "id": "sbom-lockfile-version-string",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":\"2\",\"packages\":{}}"
+    },
+    {
+      "id": "sbom-missing-packages",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2}"
+    },
+    {
+      "id": "sbom-integrity-missing",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"broken\":[\"broken@1.0.0\",\"\",{}]}}"
+    },
+    {
+      "id": "sbom-spec-not-array",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"broken\":\"broken@1.0.0\"}}"
+    },
+    {
+      "id": "sbom-version-no-at",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"noversion\":[\"noversion\",\"\",{},\"sha512-placeholder-x\"]}}"
+    },
+    {
+      "id": "sbom-version-empty",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"pkg\":[\"pkg@\",\"\",{},\"sha512-placeholder-x\"]}}"
+    },
+    {
+      "id": "sbom-truncated",
+      "expect": "declared-error",
+      "input": "{\"lockfileVersion\":2,\"packages\":{\"a\":[\"a@1\"}"
+    }
+  ],
+  "assemblyProfile": [
+    {
+      "id": "profile-local-safe",
+      "expect": "success",
+      "input": "local-safe"
+    },
+    {
+      "id": "profile-local-full",
+      "expect": "success",
+      "input": "local-full"
+    },
+    {
+      "id": "profile-daemon",
+      "expect": "success",
+      "input": "daemon"
+    },
+    {
+      "id": "profile-remote",
+      "expect": "success",
+      "input": "remote"
+    },
+    {
+      "id": "profile-multi-tenant",
+      "expect": "success",
+      "input": "multi-tenant"
+    },
+    {
+      "id": "profile-empty-fallback",
+      "expect": "success",
+      "input": "",
+      "note": "空串走回退分支，得到默认 local-safe"
+    },
+    {
+      "id": "profile-bogus",
+      "expect": "declared-error",
+      "input": "bogus"
+    },
+    {
+      "id": "profile-uppercase",
+      "expect": "declared-error",
+      "input": "LOCAL-SAFE"
+    },
+    {
+      "id": "profile-leading-space",
+      "expect": "declared-error",
+      "input": " local-safe"
+    },
+    {
+      "id": "profile-trailing-space",
+      "expect": "declared-error",
+      "input": "local-safe "
+    },
+    {
+      "id": "profile-prefix",
+      "expect": "declared-error",
+      "input": "local"
+    },
+    {
+      "id": "profile-prod",
+      "expect": "declared-error",
+      "input": "prod"
+    },
+    {
+      "id": "profile-null-word",
+      "expect": "declared-error",
+      "input": "null"
+    }
+  ],
+  "ssePayloads": [
+    {
+      "id": "sse-single",
+      "expect": "success",
+      "input": "data: hello\n\n"
+    },
+    {
+      "id": "sse-two-frames",
+      "expect": "success",
+      "input": "data: one\n\ndata: two\n\n"
+    },
+    {
+      "id": "sse-multi-data-lines",
+      "expect": "success",
+      "input": "event: message\ndata: alpha\ndata: beta\n\n"
+    },
+    {
+      "id": "sse-non-data-lines",
+      "expect": "success",
+      "input": ": comment\nevent: ping\ndata: kept\n\n"
+    },
+    {
+      "id": "sse-empty-payloads-skipped",
+      "expect": "success",
+      "input": "data:\n\ndata: \n\ndata: x\n\n"
+    },
+    {
+      "id": "sse-no-trailing-blank-line",
+      "expect": "success",
+      "input": "data: dropped\n",
+      "note": "无空行结尾的尾帧按现行实现在读尽后丢弃，结果为空载荷列表"
+    },
+    {
+      "id": "sse-final-incomplete-frame",
+      "expect": "success",
+      "input": "data: first\n\ndata: second\n",
+      "note": "结尾未闭合帧被丢弃，仅产出首帧"
+    },
+    {
+      "id": "sse-crlf-framing",
+      "expect": "success",
+      "input": "data: crlf\r\n\r\ndata: next\r\n\r\n",
+      "note": "CRLF 空行不构成双换行分隔，按现行实现无产出"
+    },
+    {
+      "id": "sse-unicode",
+      "expect": "success",
+      "input": "data: héllo 🌟\n\n"
+    },
+    {
+      "id": "sse-payload-spaces-json",
+      "expect": "success",
+      "input": "data:  {\"a\": 1}  \n\n"
+    },
+    {
+      "id": "sse-empty-input",
+      "expect": "success",
+      "input": ""
+    },
+    {
+      "id": "sse-no-data-lines",
+      "expect": "success",
+      "input": "event: ping\n\n: hi\n\n"
+    },
+    {
+      "id": "sse-data-nospace",
+      "expect": "success",
+      "input": "data:nospace\n\n"
+    },
+    {
+      "id": "sse-plain-line-inside-frame",
+      "expect": "success",
+      "input": "data: a\nb\n\ndata: c\n\n"
+    }
+  ]
+}
