@@ -2,9 +2,9 @@
   "schema": 1,
   "baselineCommitNote": "本表由 scripts/test-inventory.mjs 在当前检出上复算生成；基线下限见 scripts/test-baseline.json，类别配置见 quality-gates.config.json",
   "totals": {
-    "files": 436,
-    "testCases": 2213,
-    "assertions": 7995,
+    "files": 438,
+    "testCases": 2236,
+    "assertions": 8055,
     "skipped": 0,
     "authenticity": {
       "publicApiImports": 112,
@@ -61,9 +61,9 @@
     },
     {
       "key": "scripts",
-      "files": 19,
-      "testCases": 141,
-      "assertions": 448
+      "files": 21,
+      "testCases": 164,
+      "assertions": 508
     }
   ],
   "byCategory": [
@@ -117,9 +117,9 @@
     },
     {
       "key": "unit",
-      "files": 399,
-      "testCases": 2022,
-      "assertions": 7272
+      "files": 401,
+      "testCases": 2045,
+      "assertions": 7332
     }
   ],
   "configCategoryCount": 9,
@@ -129,7 +129,7 @@
       "id": "DC-01",
       "item": "测试文件数",
       "planClaim": "约 420 个测试文件",
-      "actual": "436 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
+      "actual": "438 个物理规格文件（扩展名与 gate-authenticity 同口径）；scripts/test-baseline.json 下限为 325 files / 1707 pass，基线是棘轮下限而非当前精确值"
     },
     {
       "id": "DC-02",
@@ -156,20 +156,6 @@
         "scripts/property/reject-ignore.property.spec.ts",
         "scripts/property/rpc-roundtrip.property.spec.ts"
       ]
-    },
-    {
-      "id": "BL-04",
-      "title": "无差异测试驱动",
-      "detail": "按路径分词 token diff/differential 检索为 0（diff-view 组件测试不计），双端同输入比对驱动尚不存在。",
-      "ownerTask": "T-06",
-      "evidencePaths": []
-    },
-    {
-      "id": "BL-05",
-      "title": "无 C++ 工程与测试框架",
-      "detail": "仓库根未发现 CMakeLists.txt 或 .cpp 源文件，C++ 最小测试框架与计数输出尚不存在。",
-      "ownerTask": "T-07",
-      "evidencePaths": []
     },
     {
       "id": "BL-06",
@@ -8270,6 +8256,25 @@
       "skipped": 0
     },
     {
+      "path": "scripts/lib/differential.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 11,
+      "assertions": 40,
+      "hasPublicApi": false,
+      "hasRealAsync": false,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
       "path": "scripts/lib/fuzz-targets.spec.ts",
       "domain": "scripts",
       "subDomain": "scripts",
@@ -8323,6 +8328,25 @@
       "hasFaultInjection": true,
       "mockOnly": false,
       "fakeTimer": true,
+      "emptyAssertion": false,
+      "skipped": 0
+    },
+    {
+      "path": "scripts/lib/test-counts.spec.ts",
+      "domain": "scripts",
+      "subDomain": "scripts",
+      "categories": [
+        "unit"
+      ],
+      "categorySource": "heuristic",
+      "testCases": 12,
+      "assertions": 20,
+      "hasPublicApi": false,
+      "hasRealAsync": false,
+      "hasParallel": false,
+      "hasFaultInjection": false,
+      "mockOnly": false,
+      "fakeTimer": false,
       "emptyAssertion": false,
       "skipped": 0
     },
