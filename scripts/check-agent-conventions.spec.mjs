@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  collectBannedNameViolations,
   collectCoeffectKeyViolations,
   collectDocsIndexViolations,
   collectPackageManifestViolations,
@@ -149,6 +150,21 @@ describe("check-agent-conventions: source naming", () => {
   });
 });
 
+describe("check-agent-conventions: tsconfig subpackage weakening", () => {
+  test("subpackage tsconfig may inherit but must not weaken strict flags", () => {
+    const root = fixture({
+      "tsconfig.base.json": JSON.stringify({ compilerOptions: { strict: true, verbatimModuleSyntax: true, noUncheckedIndexedAccess: true, noEmit: true } }),
+      "tsconfig.json": JSON.stringify({ compilerOptions: { jsx: "preserve", jsxImportSource: "@opentui/solid" } }),
+      "packages/demo/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", compilerOptions: { strict: false } }),
+      "packages/ok/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", compilerOptions: { composite: true } }),
+    });
+    const violations = collectTsconfigViolations(root);
+    expect(violations.join("\n")).toContain("packages/demo/tsconfig.json");
+    expect(violations.join("\n")).toContain("不得弱化");
+    expect(violations.join("\n")).not.toContain("packages/ok/tsconfig.json");
+  });
+});
+
 describe("check-agent-conventions: coeffect keys", () => {
   test("defineKey literals must carry @zeta-agent/ prefix", () => {
     const root = fixture({
@@ -158,6 +174,41 @@ describe("check-agent-conventions: coeffect keys", () => {
     const violations = collectCoeffectKeyViolations(root);
     expect(violations.length).toBe(1);
     expect(violations[0]).toContain("other:thing");
+  });
+
+  test("template-literal keys and scripts/ sources are also scanned", () => {
+    const tick = String.fromCharCode(96);
+    const root = fixture({
+      "packages/demo/src/keys.ts": "const a = defineKey(" + tick + "bad-tick" + tick + ");\nconst b = defineKey(" + tick + "@zeta-agent/ok:thing" + tick + ");\n",
+      "scripts/keys.mjs": "defineKey('bad-in-scripts');\n",
+    });
+    const violations = collectCoeffectKeyViolations(root);
+    expect(violations.length).toBe(2);
+    expect(violations.join("\n")).toContain("bad-tick");
+    expect(violations.join("\n")).toContain("bad-in-scripts");
+  });
+});
+
+
+describe("check-agent-conventions: banned names", () => {
+  test("hashed blacklist catches scoped name, exception honors and stale exception fails", () => {
+    const scoped = "@cordis" + "js";
+    const root = fixture({
+      "docs/note.md": "see " + scoped + "/core here\n",
+      "docs/ok.md": "see @zeta-agent/cordis here\n",
+    });
+    const violations = collectBannedNameViolations(root);
+    expect(violations.length).toBe(1);
+    expect(violations[0]).toContain("4bcd45ec");
+    expect(violations[0]).not.toContain(scoped);
+    const honored = collectBannedNameViolations(root, {
+      bannedNameExceptions: [{ path: "docs/note.md", pattern: "4bcd45ec" }],
+    });
+    expect(honored).toEqual([]);
+    const stale = collectBannedNameViolations(root, {
+      bannedNameExceptions: [{ path: "docs/missing.md", pattern: "4bcd45ec" }],
+    });
+    expect(stale.join("\n")).toContain("基线例外已失效");
   });
 });
 
@@ -247,6 +298,36 @@ describe("check-agent-conventions: registry", () => {
       "scripts/agent-text-registry.json": JSON.stringify({ entries: [{ id: "a1", agentsSection: "其他", disposition: "retained", retainedReason: "x" }] }),
     });
     expect(collectRegistryViolations(root).join("\n")).toContain("未登记处置");
+  });
+
+  test("desgin doc without registry entry is reported; registered doc passes", () => {
+    const root = fixture({
+      "AGENTS.md": "# 指南\n",
+      "scripts/agent-text-registry.json": JSON.stringify({
+        entries: [
+          { id: "doc-index", disposition: "reference", source: "docs/desgin/README.md", note: "索引" },
+        ],
+      }),
+      "docs/desgin/README.md": "# 索引\n",
+      "docs/desgin/orphan.md": "# 孤儿\n",
+    });
+    const joined = collectRegistryViolations(root).join("\n");
+    expect(joined).toContain("docs/desgin/orphan.md");
+    expect(joined).toContain("未登记处置（须在 scripts/agent-text-registry.json 补条目）");
+    expect(joined).not.toContain("docs/desgin/README.md: 未登记处置");
+  });
+
+  test("registry section missing from AGENTS.md is reported (reverse check)", () => {
+    const root = fixture({
+      "AGENTS.md": "# 指南\n\n## 第一节\n",
+      "scripts/agent-text-registry.json": JSON.stringify({
+        entries: [
+          { id: "a1", agentsSection: "第一节", disposition: "retained", retainedReason: "x" },
+          { id: "a2", agentsSection: "已删章节", disposition: "retained", retainedReason: "x" },
+        ],
+      }),
+    });
+    expect(collectRegistryViolations(root).join("\n")).toContain("注册表章节不存在于 AGENTS.md: 已删章节");
   });
 });
 

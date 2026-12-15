@@ -43,5 +43,12 @@
       "pattern": "private-key",
       "reason": "daemon TLS 测试夹具密钥（packages/deploy/src/daemon.spec.ts 使用），非生产凭证"
     }
+  ],
+  "bannedNameExceptions": [
+    {
+      "path": "quality-gates.config.json",
+      "pattern": "4bcd45ec",
+      "reason": "禁包清单词表自身（机构检查的执行依据），非散文引用"
+    }
   ]
 }

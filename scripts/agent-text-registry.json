@@ -1,7 +1,13 @@
 {
   "version": 1,
-  "note": "面向代理的非结构化文本逐条处置台账：enforced=已由检查/类型/测试编码（路径必须存在）；corrected=原文与实现不符，已修正文或代码并编码；retained=保留文本并给出理由；reference=文件级处置（多为按需读取的规格，理由/取舍不可编码）。新增 AGENTS 章节或文档须同步登记，否则 check-agent-conventions 失败。",
+  "note": "面向代理的非结构化文本逐条处置台账：enforced=已由检查/类型/测试编码（路径必须存在）；corrected=原文与实现不符，已修正文或代码并编码；retained=保留文本并给出理由；reference=文件级处置（多为按需读取的规格，理由/取舍不可编码）。新增 AGENTS 二级章节或 docs/desgin 文档须同步登记（章节集合与文档-登记双向核对），否则 check-agent-conventions 失败；章节内条目增删与三级标题靠评审。",
   "entries": [
+    {
+      "id": "agents-preamble",
+      "agentsSection": "",
+      "disposition": "retained",
+      "retainedReason": "引言的事实源裁决（代码与检查优先、文档冲突须留痕、本文只留判断规则与指针）是判断规则，不可机证；机检部分已登记 docs-truth-and-links"
+    },
     {
       "id": "cleanroom-separation",
       "agentsSection": "原创（Cleanroom）约束",
@@ -11,8 +17,13 @@
     {
       "id": "cleanroom-names-prose",
       "agentsSection": "原创（Cleanroom）约束",
-      "disposition": "retained",
-      "retainedReason": "被禁名称词表本身不能公开写入仓库（写入即引入被禁名称），无权威词表可编码；靠评审发现，依赖名层面已由 forbiddenPackages 编码（见 cleanroom-deps）"
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs",
+        "scripts/banned-names.mjs",
+        "scripts/agent-conventions-baseline.json"
+      ],
+      "note": "禁名哈希黑名单扫描正文与源码（词表只存 SHA-256 哈希，明文不入仓；禁包清单自身一处为基线例外）；依赖名层面另由 forbiddenPackages 编码（见 cleanroom-deps）"
     },
     {
       "id": "cleanroom-deps",
@@ -26,8 +37,12 @@
     {
       "id": "legacy-traces",
       "agentsSection": "原创（Cleanroom）约束",
-      "disposition": "retained",
-      "retainedReason": "存量与新增痕迹的区分、是否启动统一清理需语义判断与单独裁决"
+      "disposition": "enforced",
+      "enforcedBy": [
+        "scripts/check-agent-conventions.mjs",
+        "scripts/agent-conventions-baseline.json"
+      ],
+      "note": "存量命中走基线例外且只减不增（失效条目由检查报错）；是否启动统一清理仍需单独裁决，保留为 AGENTS 判断文本"
     },
     {
       "id": "repo-shape-facts",
@@ -97,6 +112,12 @@
         "scripts/check-agent-conventions.mjs"
       ],
       "note": "导出类型 PascalCase、.ts 导出函数 camelCase（.tsx 组件豁免）、文件名逐段 kebab、测试后缀基线例外 5 文件、JSX 连字符内生标签禁止；原 defineServicePluginOptions 已改名为 DefineServicePluginOptions"
+    },
+    {
+      "id": "naming-originality",
+      "agentsSection": "代码风格与命名约定",
+      "disposition": "retained",
+      "retainedReason": "新增命名必须原创、既有命名不顺手改写、统一调整单独裁决属命名判断；命名形式规则已由 naming-conventions 编码"
     },
     {
       "id": "core-type-uniqueness",
@@ -243,7 +264,7 @@
       "id": "doc-framework-model",
       "disposition": "reference",
       "source": "docs/desgin/architecture/framework-model.md",
-      "note": "保留文本（架构规格）；6/7 子包计数与 loader/process 清单矛盾已修正；§5.1 包表为快照，建议后续改为指向 package.json 清单"
+      "note": "保留文本（架构规格）；6/7 子包计数与 loader/process 清单矛盾已修正；§5.1 包表已改为指向 package.json 清单"
     },
     {
       "id": "doc-engineering",
@@ -253,9 +274,13 @@
     },
     {
       "id": "doc-fact-registry",
-      "disposition": "reference",
+      "disposition": "enforced",
       "source": "docs/desgin/architecture/fact-registry.md",
-      "note": "保留文本（被 check-fact-registry 消费的机器注册表本体）；检查已扩展覆盖 §2 来源级别与路径引用、§6 全部行，失效的汇合性判据行已删除、自演化行已改指真实锚点；§1 来源分级是判断文本"
+      "enforcedBy": [
+        "scripts/check-fact-registry.mjs",
+        "scripts/release-check.spec.mjs"
+      ],
+      "note": "机器注册表本体（被 check-fact-registry 消费，按机器源定级 enforced）；检查已扩展覆盖 §2 来源级别与路径引用、§6 全部行，失效的汇合性判据行已删除、自演化行已改指真实锚点；§1 来源分级是判断文本"
     },
     {
       "id": "doc-arch-readme",
@@ -285,7 +310,7 @@
       "id": "doc-api-and-testing",
       "disposition": "reference",
       "source": "docs/desgin/framework/api-and-testing.md",
-      "note": "保留取舍理由；profile 两值措辞与 watcher 漏列已修正，§11.1/§14 仍建议后续改指 builtins/矩阵"
+      "note": "保留取舍理由；profile 两值措辞与 watcher 漏列已修正，§11.1 清单已改指矩阵；§14 为契约到验证手段索引表，保留"
     },
     {
       "id": "doc-observability",
@@ -298,6 +323,18 @@
       "disposition": "reference",
       "source": "docs/desgin/framework/README.md",
       "note": "索引：类图已改指 core-semantics §3 与 cordis types.ts（唯一声明）；状态机图原本即为指针，保留"
+    },
+    {
+      "id": "doc-af-readme",
+      "disposition": "reference",
+      "source": "docs/desgin/agent-framework/README.md",
+      "note": "索引：时序图与活动图已改指 runtime 与 tools-and-policies 的规范章节（不重画）；本文件为 agent-framework 子目录导航"
+    },
+    {
+      "id": "doc-af-overview",
+      "disposition": "reference",
+      "source": "docs/desgin/agent-framework/overview.md",
+      "note": "保留文本：定位不变量与 facade 边界三理由；exports 清单以 package.json 为源（check-facade-exports 编码），边界由 guard-architecture 编码"
     },
     {
       "id": "doc-runtime",
@@ -315,7 +352,7 @@
       "id": "doc-state-and-events",
       "disposition": "reference",
       "source": "docs/desgin/agent-framework/state-and-events.md",
-      "note": "保留文本：事件屏障语义、§13 invariant 与 §14 风险理由；§15 与正文重复建议删"
+      "note": "保留文本：事件屏障语义、§13 invariant 与 §14 风险理由；§15 对照表已删除改为逐行指针"
     },
     {
       "id": "doc-agent-readme",
@@ -339,13 +376,17 @@
       "id": "doc-tui",
       "disposition": "reference",
       "source": "docs/desgin/agent/tui.md",
-      "note": "保留文本（seam 与 §13 交互契约含时序常量）；§2 与 engineering §3.3 重复，建议只留一处规范出处"
+      "note": "保留文本（seam 与 §13 交互契约含时序常量）；§2 为 OpenTUI 事实规范出处（engineering §3.3 已改指针至此），版本号以 package.json 为准"
     },
     {
       "id": "doc-capability-matrix",
-      "disposition": "reference",
+      "disposition": "enforced",
       "source": "docs/desgin/delivery/capability-matrix.md",
-      "note": "JSON 块保留（被 check-capability-matrix 消费）；散文能力表已删除改为口径指针（此前散文表与 JSON 不一致）"
+      "enforcedBy": [
+        "scripts/check-capability-matrix.mjs",
+        "scripts/release-check.spec.mjs"
+      ],
+      "note": "JSON 块为机器源（被 check-capability-matrix 消费，按机器源定级 enforced）；散文能力表已删除改为口径指针（此前散文表与 JSON 不一致）"
     },
     {
       "id": "doc-root-readme",
@@ -371,15 +412,21 @@
     },
     {
       "id": "runtime-system-prompt",
-      "disposition": "reference",
+      "disposition": "enforced",
       "source": "apps/zeta-cli/assets/prompts/system.md",
-      "note": "产品运行时提示词（非仓库开发指令），面向终端用户代理；越界拒绝由 confinement/security specs 编码，文本本身是行为引导"
+      "enforcedBy": [
+        "apps/zeta-cli/src/system-prompt-asset.spec.ts"
+      ],
+      "note": "产品运行时提示词（非仓库开发指令），面向终端用户代理；行为关键句由 system-prompt-asset.spec 锁定，越界拒绝另由 confinement/security specs 编码"
     },
     {
       "id": "runtime-builtins-skill",
-      "disposition": "reference",
+      "disposition": "enforced",
       "source": "apps/zeta-cli/assets/skills/builtins/SKILL.md",
-      "note": "产品技能索引：builtin id 存在于 local-safe 不等于进入模型 schema，启用由能力诊断决定（bootstrap/探针测试编码）"
+      "enforcedBy": [
+        "packages/agent/src/assembly/builtins-skill.spec.ts"
+      ],
+      "note": "产品技能索引：工具集合与档位表述由 builtins-skill.spec 与装配清单比对锁定；启用由能力诊断决定（bootstrap/探针测试编码）"
     }
   ]
 }

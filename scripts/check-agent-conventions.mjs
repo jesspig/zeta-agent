@@ -2,6 +2,9 @@
 // 将 AGENTS.md 中可机检的规范编码为可执行检查；判断类规则保留在文本与
 // scripts/agent-text-registry.json 的 retained 条目中。逐条处置见注册表。
 import { execFileSync } from "node:child_process";
+import { collectBannedNameViolations } from "./banned-names.mjs";
+import { collectRegistryViolations } from "./registry-check.mjs";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,6 +93,18 @@ export function collectTsconfigViolations(root = ROOT) {
   if (rootOptions.jsx !== "preserve") violations.push("tsconfig.json: jsx 必须为 preserve");
   if (rootOptions.jsxImportSource !== "@opentui/solid") {
     violations.push("tsconfig.json: jsxImportSource 必须为 @opentui/solid");
+  }
+  // 子包不得弱化 base 严格标志：未声明即继承 extends，声明则必须同为 true（noEmit 属各包构建模式，不在此列）。
+  for (const file of walk(join(root, "packages"))
+    .concat(walk(join(root, "apps")))
+    .filter((entry) => entry.endsWith("tsconfig.json"))) {
+    const rel = toRel(root, file);
+    const options = readJson(file).compilerOptions ?? {};
+    for (const flag of ["strict", "verbatimModuleSyntax", "noUncheckedIndexedAccess"]) {
+      if (flag in options && options[flag] !== true) {
+        violations.push(rel + ": compilerOptions." + flag + " 不得弱化为 " + String(options[flag]) + "（base 要求 true）");
+      }
+    }
   }
   return violations;
 }
@@ -202,8 +217,9 @@ export function collectCoeffectKeyViolations(root = ROOT) {
   const violations = [];
   const sources = walk(join(root, "packages"))
     .concat(walk(join(root, "apps")))
-    .filter((file) => /\.(ts|tsx)$/.test(file));
-  const defineKeyCall = /defineKey\s*(?:<[^<>]*>)?\s*\(\s*["']([^"']+)["']/g;
+    .concat(walk(join(root, "scripts")))
+    .filter((file) => /\.(ts|tsx|mjs)$/.test(file) && !/\.spec\./.test(file) && !/-tests\./.test(file));
+  const defineKeyCall = /defineKey\s*(?:<[^<>]*>)?\s*\(\s*["'`]([^"'`]+)["'`]/g;
   for (const file of sources) {
     const rel = toRel(root, file);
     const text = readFileSync(file, "utf8");
@@ -245,56 +261,7 @@ export function collectDocsIndexViolations(root = ROOT) {
   return violations;
 }
 
-export function collectRegistryViolations(root = ROOT) {
-  const violations = [];
-  const registryPath = join(root, "scripts/agent-text-registry.json");
-  if (!existsSync(registryPath)) return ["scripts/agent-text-registry.json: 注册表不存在"];
-  let registry;
-  try {
-    registry = readJson(registryPath);
-  } catch (error) {
-    return [`scripts/agent-text-registry.json: 解析失败 ${error instanceof Error ? error.message : String(error)}`];
-  }
-  const entries = registry.entries ?? [];
-  if (entries.length === 0) violations.push("scripts/agent-text-registry.json: entries 不能为空");
-  const seenIds = new Set();
-  const coveredSections = new Set();
-  for (const entry of entries) {
-    if (!entry.id || seenIds.has(entry.id)) violations.push(`注册表条目 id 缺失或重复: ${String(entry.id)}`);
-    seenIds.add(entry.id);
-    if (entry.agentsSection) coveredSections.add(entry.agentsSection);
-    if (entry.disposition === "enforced" || entry.disposition === "corrected") {
-      if (!Array.isArray(entry.enforcedBy) || entry.enforcedBy.length === 0) {
-        violations.push(`${entry.id}: enforced 条目必须给出 enforcedBy`);
-      }
-      for (const target of entry.enforcedBy ?? []) {
-        if (!existsSync(join(root, target))) violations.push(`${entry.id}: enforcedBy 路径不存在 ${target}`);
-      }
-    } else if (entry.disposition === "retained") {
-      if (!entry.retainedReason) violations.push(`${entry.id}: retained 条目必须给出 retainedReason`);
-    } else if (entry.disposition === "reference") {
-      if (!entry.source || !existsSync(join(root, entry.source))) {
-        violations.push(`${entry.id}: reference 条目 source 路径不存在 ${String(entry.source)}`);
-      }
-      if (!entry.note) violations.push(`${entry.id}: reference 条目必须给出 note`);
-    } else {
-      violations.push(`${entry.id}: disposition 必须为 enforced|corrected|retained|reference，实际 ${String(entry.disposition)}`);
-    }
-  }
-  const agentsPath = join(root, "AGENTS.md");
-  if (existsSync(agentsPath)) {
-    const headings = readFileSync(agentsPath, "utf8")
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith("## "))
-      .map((line) => line.slice(3).trim());
-    for (const heading of headings) {
-      if (!coveredSections.has(heading)) {
-        violations.push(`AGENTS.md 章节未登记处置: ${heading}`);
-      }
-    }
-  }
-  return violations;
-}
+export { collectRegistryViolations };
 
 const SECRET_PATTERNS = [
   { id: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/ },
@@ -417,6 +384,8 @@ export function collectRatchetFloorViolations(root = ROOT, floors = RATCHET_FLOO
   return violations;
 }
 
+export { collectBannedNameViolations };
+
 export function collectTextBanViolations(root = ROOT) {
   const violations = [];
   if (existsSync(join(root, "docs/design"))) {
@@ -464,6 +433,7 @@ function collectAgentConventionViolations(root = ROOT) {
     ...collectRatchetFloorViolations(root),
     ...collectTextBanViolations(root),
     ...findSecretViolations(root, baseline),
+    ...collectBannedNameViolations(root, baseline),
     ...collectTrackedFileViolations(root),
   ];
 }
